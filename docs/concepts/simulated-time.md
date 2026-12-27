@@ -80,7 +80,16 @@ no station is mid-handshake, no frame moved for one more turn of the event loop 
 nothing is due at that instant. An answer that arms work due at or before the target
 is run before time moves on, so the call loops until quiet. Two runs from one origin
 against a CSMS that answers the same way write the same frames: message ids and jitter
-come from a per-station seeded generator. Concurrent calls are serialised.
+come from a per-station seeded generator. A station
+that is built again under its id (deleted and created, or reconfigured) draws other
+ones, so it does not repeat its transaction ids. Concurrent calls are serialised.
+
+A charging session with `meter.energyFromPower` arms no timer for each second it charges, so `fired` is small and
+`nextDueAt` can be a minute away although the register moves
+([When the register is computed](meter-realism.md#when-the-register-is-computed)). To step to the next event of a
+fleet, use `nextDueAt`; to read a register at an instant, advance to it and read. The number of timers is what an
+advance costs: an hour of charging with a sample a minute fires about 200 per connector, and one per second more for
+each station a client follows.
 
 What a call waits for, per online station: CALLs it sent and has no answer to (or
 timeout of its own `MessageTimeout`), CALLs it **received** and has not answered yet (a
@@ -154,6 +163,13 @@ Everything a station does by itself, and every time it writes:
   EVConnectionTimeOut, firmware and diagnostics windows, authorization-cache and
   idToken expiry, scenario `delay`, `forSeconds` and wait timeouts;
 - the station's own **call timeout** and **retry** timers (CALL timeout, TransactionMessage retries, CALLERROR resends). A 30 s CALL timeout is therefore 30 simulated seconds: 125 ms of wall time at N = 240. A CSMS that needs a long time to answer (it asks a third party first) looks unresponsive at a high N; raise the station's own `MessageTimeout` or keep N lower;
+- the time of a station's **log lines**: `logs.get`, the console line and `--log-file`, the
+  `logs` table, `--trace-output`, and with them the time windows of `GetDiagnostics` and
+  `GetLog`. The console and `--log-file` mark
+  such a line ([log format](log-format.md#lines-on-a-simulated-clock)), because the
+  daemon's own lines (`[server] …`) keep the wall
+  clock, and so does `ocppcp_ocpp_call_duration_seconds`: it measures how long the CSMS
+  really takes to answer;
 - the WebSocket **reconnect back-off** and the reconnect delay of a simulated outage (a fault rule's `reconnectDelayMs`, `network_sim.disconnect.trigger`).
 
 ## The web console
@@ -166,20 +182,20 @@ running scenario step, and the live message log. Between events it asks `clock.g
 every 2 s and runs a scaled clock on from the answer; a stepped clock stands still
 until it is advanced. The power is the station's own figure
 ([control plane](control-plane.md#reading-power-and-the-register)), not the slope
-of two readings. Stored log lines and the run history keep the wall-clock times
-listed below.
+of two readings. Stored log lines carry the stations' time too; the run history
+keeps the wall-clock times listed below.
 
 ## What stays on the wall clock, and why
 
-| What                                                                                                                                                 | Why                                                                                                                                                                                                                                                                   |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WebSocket handshake timeout, `WebSocketPingInterval` pings, TLS handshakes and certificate validity                                                  | They talk to a real peer in real time; a peer's keep-alive does not accelerate. Certificate validity is a decision: the TLS stack and the trust-root expiry check read the wall clock, so a stepped clock far in the future does not make a valid certificate expire. |
-| Network-simulation delays and jitter                                                                                                                 | They model the network, which is real.                                                                                                                                                                                                                                |
-| Transport timeouts of SOAP (HTTP request timeout, DataTransfer response wait)                                                                        | The HTTP exchange takes wall time.                                                                                                                                                                                                                                    |
-| Control-plane deadlines (`wait_for`, `wait_quiet` timeouts, the `connect` timeout, rate limits), file watchers, graceful shutdown                    | They belong to the client driving the daemon, not to a station.                                                                                                                                                                                                       |
-| Log line times on the console, in files and in the database, the run history's `startedAt` / `endedAt` / `durationMs`, `wait_for` result `timestamp` | Daemon bookkeeping in wall time.                                                                                                                                                                                                                                      |
-| The k6 host (`packages/k6-host`)                                                                                                                     | Its own wall-clock load generator.                                                                                                                                                                                                                                    |
-| The CSMS                                                                                                                                             | A CSMS answers `currentTime` with its own clock; only a CSMS built for simulated time answers with the stations' time. A station that syncs to it jumps there.                                                                                                        |
+| What                                                                                                                              | Why                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WebSocket handshake timeout, `WebSocketPingInterval` pings, TLS handshakes and certificate validity                               | They talk to a real peer in real time; a peer's keep-alive does not accelerate. Certificate validity is a decision: the TLS stack and the trust-root expiry check read the wall clock, so a stepped clock far in the future does not make a valid certificate expire. |
+| Network-simulation delays and jitter                                                                                              | They model the network, which is real.                                                                                                                                                                                                                                |
+| Transport timeouts of SOAP (HTTP request timeout, DataTransfer response wait)                                                     | The HTTP exchange takes wall time.                                                                                                                                                                                                                                    |
+| Control-plane deadlines (`wait_for`, `wait_quiet` timeouts, the `connect` timeout, rate limits), file watchers, graceful shutdown | They belong to the client driving the daemon, not to a station.                                                                                                                                                                                                       |
+| The run history's `startedAt` / `endedAt` / `durationMs`, `wait_for` result `timestamp`                                           | Daemon bookkeeping in wall time.                                                                                                                                                                                                                                      |
+| The k6 host (`packages/k6-host`)                                                                                                  | Its own wall-clock load generator.                                                                                                                                                                                                                                    |
+| The CSMS                                                                                                                          | A CSMS answers `currentTime` with its own clock; only a CSMS built for simulated time answers with the stations' time. A station that syncs to it jumps there.                                                                                                        |
 
 ## Limits
 
@@ -208,8 +224,8 @@ time, and the advance waits for it). The remaining direct wall-clock uses in the
 are, by area: the control plane and CLI (rate limits, `wait_for`, graceful shutdown, file
 watchers, soap tunnel, error reporting), the transport (WebSocket handshake timer and
 ping interval, upgrade-refusal diagnostic, connection probe, SOAP HTTP timeouts, network
-simulation), persistence bookkeeping columns, log line times, the vehicle catalogue
-cache, id suffixes in scenario templates and the form-filler's default `date-time`
+simulation), persistence bookkeeping columns, the times of the
+daemon's own log lines, the vehicle catalogue cache, id suffixes in scenario templates and the form-filler's default `date-time`
 (UI helpers, no wire frame).
 
 ## Tests

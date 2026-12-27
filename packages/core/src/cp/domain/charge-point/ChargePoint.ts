@@ -445,6 +445,7 @@ export class ChargePoint {
   ) {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
+    this._logger.setClock(this._clock);
     this.timers = new StationTimers(this._clock, this._stationState);
     const { topology } = transportOptions;
     this._topology = stationTopologyOf(topology, connectorCount);
@@ -1492,10 +1493,11 @@ export class ChargePoint {
     if (this._parts.power.poweredOff) throw new PowerStateError("powered_off");
   }
 
-  /**
-   * Send BootNotification.req. `reason` (2.x B01.FR.09) is remembered until
-   * the boot is Accepted; an Accepted boot falls back to PowerUp.
-   */
+  bootAnswerLost(): void {
+    this._parts.boot.onBootAnswerLost();
+  }
+
+  /** Send BootNotification.req; `reason` (2.x B01.FR.09) is kept until Accepted. */
   boot(reason?: BootReason): void {
     this._parts.boot.sendBootNotification(reason);
   }

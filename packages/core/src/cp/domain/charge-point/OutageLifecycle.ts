@@ -259,6 +259,12 @@ export class OutageLifecycle {
       return this.resumeAfterReconnect();
     }
     this.clearOutage();
+    // B01.FR.08: a start, a reset or a power restore (what a boot owed at the
+    // open means) closes the 2.x gate until the boot is answered. A boot a
+    // plain reconnect sends (`bootOnReconnect: always`) does not.
+    if (restart && isOcpp2Version(this.host.ocppVersion())) {
+      this.host.outbox().setBootStatus({ status: "Idle" });
+    }
     this.host.boot().bootOnOpen();
     return null;
   }

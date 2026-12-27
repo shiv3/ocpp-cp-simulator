@@ -194,4 +194,6 @@ export const EXPLICIT_METHODS = [
   "blueprint.import_oecs",
   "clock.get",
   "clock.set",
+  "clock.advance",
+  "clock.settle",
 ] as const;

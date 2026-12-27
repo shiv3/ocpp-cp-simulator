@@ -1624,7 +1624,7 @@
     },
     {
       "method": "clock.advance",
-      "explicit": false,
+      "explicit": true,
       "socketOnly": false,
       "params": {
         "$ref": "#/definitions/clock.advance.params"
@@ -1635,7 +1635,7 @@
     },
     {
       "method": "clock.settle",
-      "explicit": false,
+      "explicit": true,
       "socketOnly": false,
       "params": {
         "$ref": "#/definitions/clock.settle.params"

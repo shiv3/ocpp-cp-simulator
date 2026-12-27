@@ -121,7 +121,7 @@
   "scenarioEditor.stationOption.option": "选项",
   "scenarioEditor.stationOption.value": "值",
   "scenarioEditor.stationOption.listHelp": "以逗号分隔的列表;留空表示从不丢失。",
-  "scenarioEditor.stationOption.endsWithRun": "运行结束、被取消或失败,以及充电桩重置时撤销。",
+  "scenarioEditor.stationOption.endsWithRun": "运行结束、被取消或失败,以及充电桩被删除时撤销。",
   "scenarioEditor.node.externalLimit": "外部限值",
   "scenarioEditor.node.remoteStartTrigger": "远程启动触发",
   "scenarioEditor.node.remoteStopTrigger": "远程停止触发",

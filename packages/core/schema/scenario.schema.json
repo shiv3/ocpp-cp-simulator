@@ -1418,7 +1418,7 @@
           "then": {
             "properties": {
               "data": {
-                "$comment": "v1.18. Sets one station option for this run (the scenario layer of cp.options.get), as text: true/false for a flag, a comma separated list for a list. unset takes back what this run set. Whatever the run wrote is gone when it ends, is cancelled or fails, and when the station is reset.",
+                "$comment": "v1.18. Sets one station option for this run (the scenario layer of cp.options.get), as text: true/false for a flag, a comma separated list for a list. unset takes back what this run set. Whatever the run wrote is gone when it ends, is cancelled or fails, and when the station is removed.",
                 "required": ["option"],
                 "properties": {
                   "action": { "enum": ["set", "unset"] },

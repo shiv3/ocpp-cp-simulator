@@ -577,8 +577,6 @@ export class OutageLifecycle {
 
   reset(reason: BootReason): void {
     const host = this.host;
-    // What running scenarios set as station options does not outlive a reset.
-    host.chargePoint.stationOptions.releaseAll();
     this.prepareRestart(reason);
     const webSocket = host.webSocket();
     if (webSocket) {

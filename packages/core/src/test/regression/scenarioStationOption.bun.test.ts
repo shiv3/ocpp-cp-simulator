@@ -98,7 +98,7 @@ describe("stationOption node", () => {
     expect(mode(run)).toBe("spec");
   });
 
-  test("gone when the station is reset, while the run goes on", async () => {
+  test("a reboot the run causes keeps what it set; removing the station drops it", async () => {
     const run = await station("2.0.1");
     const sc = await launch(
       run,
@@ -107,8 +107,10 @@ describe("stationOption node", () => {
     );
     expect(mode(run)).toBe("never");
     run.cp.reset("LocalReset");
-    expect(mode(run)).toBe("spec");
+    expect(mode(run)).toBe("never");
     expect(sc.state()).toBe("running");
+    run.cp.dispose();
+    expect(mode(run)).toBe("spec");
     await sc.stop();
   });
 

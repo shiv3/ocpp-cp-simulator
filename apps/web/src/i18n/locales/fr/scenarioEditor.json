@@ -123,7 +123,7 @@
   "scenarioEditor.stationOption.option": "Option",
   "scenarioEditor.stationOption.value": "Valeur",
   "scenarioEditor.stationOption.listHelp": "Liste séparée par des virgules ; vide : jamais perdus.",
-  "scenarioEditor.stationOption.endsWithRun": "Disparaît à la fin de l'exécution, à son annulation ou son échec, et à la réinitialisation de la borne.",
+  "scenarioEditor.stationOption.endsWithRun": "Disparaît à la fin de l'exécution, à son annulation ou son échec, et à la suppression de la borne.",
   "scenarioEditor.node.externalLimit": "Limite externe",
   "scenarioEditor.node.remoteStartTrigger": "Déclencheur de démarrage à distance",
   "scenarioEditor.node.remoteStopTrigger": "Déclencheur d’arrêt à distance",

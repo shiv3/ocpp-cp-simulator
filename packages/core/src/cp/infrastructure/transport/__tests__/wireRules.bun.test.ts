@@ -251,4 +251,31 @@ describe("wire rules on a 1.6J station", () => {
     ).toThrow(/answer/);
     expect(cp.wireRules.armedCount).toBe(0);
   }, 20_000);
+
+  it("set reads values from the station: time with an offset and a connector's state", async () => {
+    const { csms, cp } = await station([
+      {
+        when: { on: "sent:Heartbeat" },
+        do: "rewrite",
+        set: {
+          at: {
+            $from: "station.now",
+            offsetSeconds: -60,
+            format: "noFraction",
+            utcOffset: "+09:00",
+          },
+          status: { $from: "station.connector.1.status" },
+          tag: { $from: "station.connector.1.idTag" },
+          none: { $from: "station.connector.7.transactionId" },
+        },
+      },
+    ]);
+    cp.sendHeartbeat();
+    await sleep(200);
+    const [, payload] = calls(csms)[0] as [string, Record<string, unknown>];
+    expect(payload.at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+09:00$/);
+    expect(payload.status).toBe("Available");
+    expect(payload.tag).toBeNull();
+    expect(payload.none).toBeNull();
+  }, 20_000);
 });

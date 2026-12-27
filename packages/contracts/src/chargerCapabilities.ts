@@ -339,7 +339,7 @@ export const wireFaultSchema = z
       .record(z.string(), z.unknown())
       .optional()
       .describe(
-        "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+        'rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: "station.connector.1.transactionId|idTag|meterWh|status" } or { $from: "station.now", offsetSeconds, format: iso|noFraction, utcOffset: "+09:00" }',
       ),
     remove: z
       .array(z.string())

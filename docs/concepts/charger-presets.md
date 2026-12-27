@@ -426,6 +426,20 @@ descriptively because a CSMS test needs exactly those strings. No logos,
 product images or figures from the documents are used. A vendor's request to
 remove its preset is honoured by deleting the file; the id is not reused.
 
+### Values read from the station
+
+A `rewrite` `set` value may be a whole `{ "$from": ... }` read when the rule
+fires: `station.connector.<n>.transactionId`, `.idTag`, `.meterWh` (the
+register in Wh, as the station would report it) or `.status`, and
+`station.now` on the station clock (the stepped clock included). `station.now`
+takes `offsetSeconds` (within a week, negative = behind the clock), `format`
+(`iso`, the default, or `noFraction`) and `utcOffset` (`"+09:00"`: local time
+with that offset instead of `Z`). A value the station has nothing for (no
+transaction, no such connector) becomes `null` on the wire; a reference to
+anything else is refused when the station is made, and so is a `$from` with
+other keys next to it (except the options of `station.now`). Paths and
+indexes are checked in one place (`frameEdit.ts`) for every use of a path.
+
 ### Rules armed while the station runs
 
 The station's own `faults` are in force from the start. A scenario adds rules

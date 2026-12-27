@@ -9,7 +9,12 @@ import {
 } from "../../shared/deepPartialMatch";
 import { redactSensitiveText } from "../../shared/redaction";
 import type { SimClock } from "../../shared/clock";
-import { applyFrameEdit, frameEditProblem } from "./frameEdit";
+import {
+  applyFrameEdit,
+  formatStationTime,
+  frameEditProblem,
+  resolveStationRefs,
+} from "./frameEdit";
 import type { StationTimers } from "../services/StationTimers";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
 import type { GenerationToken } from "../transport/networkSim";
@@ -271,6 +276,9 @@ export interface WireFaultsHost {
   /** The connection a frame leaves on now; a delayed frame keeps the one it
    *  was due on and is lost with it. */
   readonly generation: () => GenerationToken;
+  /** A value of the station for a `$from` in a rule (`station.connector.1.idTag`);
+   *  `undefined` when there is none. */
+  readonly stationValue: (path: string) => unknown;
   readonly log: (message: string) => void;
 }
 
@@ -581,7 +589,12 @@ export class WireFaults {
     if (frame === null) return raw;
     const at = frame[0] === 2 ? 3 : frame[0] === 3 ? 2 : -1;
     if (at === -1) return raw;
-    frame[at] = applyFrameEdit(frame[at], fault.set, fault.remove);
+    const set = resolveStationRefs(fault.set, (path, ref) =>
+      path === "station.now"
+        ? formatStationTime(this.host.clock.now(), ref)
+        : this.host.stationValue(path),
+    ) as Record<string, unknown> | undefined;
+    frame[at] = applyFrameEdit(frame[at], set, fault.remove);
     return JSON.stringify(frame);
   }
 

@@ -1994,6 +1994,15 @@
             ","
           ]
         },
+        "bootOnReconnect": {
+          "description": "When an automatic reconnect sends a BootNotification. \"spec\" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. \"always\": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). \"never\": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value",
+          "type": "string",
+          "enum": [
+            "spec",
+            "always",
+            "never"
+          ]
+        },
         "emptyMeterValues": {
           "description": "Negative testing (#1134): the periodic and clock-aligned meter samples of a running transaction go out with an empty sampledValue list (1.6 MeterValues; 2.x MeterValues or TransactionEvent.meterValue). Deliberately non-conformant (sampledValue has minItems 1): the frame is sent and the outbound schema warning logged. Refused for OCPP 1.2 / 1.5. Defaults to false; cp.update without it keeps the current value",
           "type": "boolean"
@@ -3459,6 +3468,15 @@
               "enum": [
                 ".",
                 ","
+              ]
+            },
+            "bootOnReconnect": {
+              "description": "When an automatic reconnect sends a BootNotification. \"spec\" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. \"always\": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). \"never\": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value",
+              "type": "string",
+              "enum": [
+                "spec",
+                "always",
+                "never"
               ]
             },
             "emptyMeterValues": {
@@ -5286,6 +5304,15 @@
                           "enum": [
                             ".",
                             ","
+                          ]
+                        },
+                        "bootOnReconnect": {
+                          "description": "When an automatic reconnect sends a BootNotification. \"spec\" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. \"always\": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). \"never\": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value",
+                          "type": "string",
+                          "enum": [
+                            "spec",
+                            "always",
+                            "never"
                           ]
                         },
                         "emptyMeterValues": {
@@ -8802,6 +8829,15 @@
             ","
           ]
         },
+        "bootOnReconnect": {
+          "description": "When an automatic reconnect sends a BootNotification. \"spec\" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. \"always\": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). \"never\": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value",
+          "type": "string",
+          "enum": [
+            "spec",
+            "always",
+            "never"
+          ]
+        },
         "emptyMeterValues": {
           "description": "Negative testing (#1134): the periodic and clock-aligned meter samples of a running transaction go out with an empty sampledValue list (1.6 MeterValues; 2.x MeterValues or TransactionEvent.meterValue). Deliberately non-conformant (sampledValue has minItems 1): the frame is sent and the outbound schema warning logged. Refused for OCPP 1.2 / 1.5. Defaults to false; cp.update without it keeps the current value",
           "type": "boolean"
@@ -10354,6 +10390,15 @@
           "enum": [
             ".",
             ","
+          ]
+        },
+        "bootOnReconnect": {
+          "description": "When an automatic reconnect sends a BootNotification. \"spec\" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. \"always\": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). \"never\": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value",
+          "type": "string",
+          "enum": [
+            "spec",
+            "always",
+            "never"
           ]
         },
         "emptyMeterValues": {
@@ -11929,6 +11974,15 @@
           "enum": [
             ".",
             ","
+          ]
+        },
+        "bootOnReconnect": {
+          "description": "When an automatic reconnect sends a BootNotification. \"spec\" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. \"always\": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). \"never\": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value",
+          "type": "string",
+          "enum": [
+            "spec",
+            "always",
+            "never"
           ]
         },
         "emptyMeterValues": {
@@ -14934,6 +14988,14 @@
         "emptyMeterValues": {
           "type": "boolean"
         },
+        "bootOnReconnect": {
+          "type": "string",
+          "enum": [
+            "spec",
+            "always",
+            "never"
+          ]
+        },
         "capabilityProfile": {
           "type": "object",
           "properties": {
@@ -16204,6 +16266,14 @@
         },
         "emptyMeterValues": {
           "type": "boolean"
+        },
+        "bootOnReconnect": {
+          "type": "string",
+          "enum": [
+            "spec",
+            "always",
+            "never"
+          ]
         },
         "capabilityProfile": {
           "type": "object",
@@ -18470,6 +18540,15 @@
                 ","
               ]
             },
+            "bootOnReconnect": {
+              "description": "When an automatic reconnect sends a BootNotification. \"spec\" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. \"always\": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). \"never\": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value",
+              "type": "string",
+              "enum": [
+                "spec",
+                "always",
+                "never"
+              ]
+            },
             "emptyMeterValues": {
               "description": "Negative testing (#1134): the periodic and clock-aligned meter samples of a running transaction go out with an empty sampledValue list (1.6 MeterValues; 2.x MeterValues or TransactionEvent.meterValue). Deliberately non-conformant (sampledValue has minItems 1): the frame is sent and the outbound schema warning logged. Refused for OCPP 1.2 / 1.5. Defaults to false; cp.update without it keeps the current value",
               "type": "boolean"
@@ -20301,6 +20380,15 @@
                           "enum": [
                             ".",
                             ","
+                          ]
+                        },
+                        "bootOnReconnect": {
+                          "description": "When an automatic reconnect sends a BootNotification. \"spec\" (default): not while the boot data, the identity and the CSMS URL are those of the last Accepted boot (OCPP-J 1.6 section 5.4, 2.0.1 Part 4 section 5.4); a first connection, a reboot, an unanswered, Pending or Rejected last boot, changed data and a TriggerMessage still boot. \"always\": every connect boots, as many real stations do (on 2.x the key BootOnReconnect=true is the same). \"never\": no automatic reconnect boots, whatever changed (breaks the spec; for negative tests). SOAP stations always boot at connect. cp.update without it keeps the current value",
+                          "type": "string",
+                          "enum": [
+                            "spec",
+                            "always",
+                            "never"
                           ]
                         },
                         "emptyMeterValues": {

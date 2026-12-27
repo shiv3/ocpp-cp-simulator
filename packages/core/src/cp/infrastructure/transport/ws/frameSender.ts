@@ -16,8 +16,11 @@ import type { OcppWebSocketHost } from "./socketHost";
 /**
  * A CALLRESULT or CALLERROR the SDK refused to encode. Thrown before anything
  * reaches the transport, as `JSON.stringify` threw on a value it could not
- * write: the CALL stays open, and its exchange answers it another way (an
- * `InternalError` CALLERROR).
+ * write. An answer written at once leaves the CALL open, and its exchange
+ * answers it another way (an `InternalError` CALLERROR). An answer held back
+ * by a `delay` override is encoded only when it is written, after the CALL was
+ * answered: that refusal is logged and settles `write_failed`, with no
+ * `InternalError`.
  */
 export class FrameRefusedError extends Error {
   constructor(readonly frame: Extract<EncodedFrame, { ok: false }>) {

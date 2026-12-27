@@ -436,7 +436,9 @@ not sent: <message> (<reason>)`. A refused CALL makes `sendAction` return
   An answer held back by a `delay` (or `delayMs`) override is encoded only
   when it is written, after the CALL was answered: a refusal then is logged
   and settles `write_failed`, with no `InternalError`, as a `JSON.stringify`
-  throw did there before.
+  throw did there before. A `callResult` override is the exception: it is a
+  raw frame, encoded when the override is applied, before any delay, so only
+  the write itself is held back.
 - **One normalization, on purpose.** The station's payload builders set
   optional members to `undefined`, which `JSON.stringify` drops and the SDK
   refuses. `withoutUndefinedMembers` drops them before encoding, which changes

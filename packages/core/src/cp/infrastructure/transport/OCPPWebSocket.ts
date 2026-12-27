@@ -9,8 +9,7 @@ import type {
   OcppTlsOptions,
   OcppWebSocketConnectOptions,
 } from "./wsUrlWithBasic";
-import type { OCPPAction, OCPPErrorCode } from "../../domain/types/OcppTypes";
-import type { OCPPMessageType } from "../../domain/types/OcppTypes";
+import type { OCPPErrorCode } from "../../domain/types/OcppTypes";
 import type {
   AuthorizeRequestV16,
   BootNotificationRequestV16,
@@ -63,6 +62,7 @@ import { UpgradeRefusalDiagnostic } from "./ws/upgradeRefusalDiagnostic";
 import {
   dispatchIncomingFrame,
   writeUpstreamPhysical,
+  type MessageHandler,
 } from "./ws/wsNetworkSim";
 
 import { ConnectionOpener } from "./ws/connectionOpener";
@@ -114,12 +114,7 @@ export type OcppMessageErrorPayload = {
   readonly errorDetails?: object;
 };
 
-export type MessageHandler = (
-  messageType: OCPPMessageType,
-  messageId: string,
-  action: OCPPAction,
-  payload: OcppMessagePayload,
-) => void;
+export type { MessageHandler };
 
 export class OCPPWebSocket implements ChargePointSocket {
   private _ws: OcppSocket | null = null;

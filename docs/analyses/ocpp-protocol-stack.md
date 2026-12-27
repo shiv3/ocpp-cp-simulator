@@ -463,7 +463,11 @@ not sent: <message> (<reason>)`. A refused CALL makes `sendAction` return
   elements, malformed or not, and a frame it consumes goes no further (no
   verdict, no policy: decoding comes first only so the text is parsed once);
   a refused frame gets the reply the SDK's diagnostic says is due, encoded by
-  the SDK and sent through `FrameSender.sendRaw`; a signed 2.x CALL
+  the SDK and sent through `FrameSender.sendRaw`, except a refused CALL whose
+  id and action can be read (a 2.x CALL whose payload is not an object): it
+  reaches the message handler with the SDK's reply as its default answer, so
+  the station's inbound policy, response override and capability profile
+  apply first, as before the SDK; a signed 2.x CALL
   (`[2, id, {}, "X-Signed", {}]`), valid OCPP-J, is answered per the station's
   `SIGNED_CALL_POLICY`: it supports no signed message, and answers as before,
   `RpcFrameworkError` "CALL does not have 4 elements". The SDK's own sessions

@@ -124,7 +124,13 @@ export class InboundCallsV201 {
       : wrap(handled);
   }
 
-  public handleCall(messageId: string, action: string, payload: unknown): void {
+  /** `refusal`: the codec's reply to a CALL it refused, the default answer. */
+  public handleCall(
+    messageId: string,
+    action: string,
+    payload: unknown,
+    refusal?: string,
+  ): void {
     // #349: the scenario mechanisms the 1.6 handler consults at this point —
     // the csmsCallTrigger event, inbound policies and one-shot response
     // overrides — apply on 2.0.1 too, through the one gate both handlers
@@ -142,6 +148,10 @@ export class InboundCallsV201 {
     const gen = this._webSocket.currentGeneration();
     const exchange = this.openExchange(messageId, action, gen);
     if (this._gate.admit(exchange, payload).kind === "settled") return;
+    if (refusal !== undefined) {
+      exchange.replyRaw(refusal);
+      return;
+    }
 
     const entry = this._inbound.get(action);
     if (entry) {

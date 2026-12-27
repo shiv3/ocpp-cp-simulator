@@ -386,9 +386,10 @@ export class OCPPMessageHandlerV201 implements IChargePointMessageHandler {
     messageId: string,
     action: string,
     payload: unknown,
+    refusal?: string,
   ): void {
     if (messageType === OCPPMessageType.CALL) {
-      this._inboundCalls.handleCall(messageId, action, payload);
+      this._inboundCalls.handleCall(messageId, action, payload, refusal);
     } else if (messageType === OCPPMessageType.CALLRESULT) {
       try {
         this._answers.observeAnswer(messageId, "result", payload);

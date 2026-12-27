@@ -63,6 +63,11 @@ export async function runExportK6(args: ExportK6Args): Promise<number> {
     if (!scenario.nodes.some((n) => n.type === "start")) {
       return fail("scenario cannot be exported:\n  scenario has no start node");
     }
+    if (scenario.nodes.some((n) => n.type === "frameRule")) {
+      return fail(
+        "scenario cannot be exported:\n  frameRule nodes (wire rules) are not supported by the k6 engine; remove them or run the scenario in the simulator or CLI",
+      );
+    }
     const preflight = preflightScenario(scenario);
     if (preflight.errors.length > 0) {
       return fail(

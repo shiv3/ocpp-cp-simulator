@@ -2864,7 +2864,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -3004,13 +3004,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -4340,7 +4341,7 @@
                         "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                       },
                       "set": {
-                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                         "type": "object",
                         "propertyNames": {
                           "type": "string"
@@ -4480,13 +4481,14 @@
                       ]
                     },
                     "profilesLostOn": {
-                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                       "minItems": 1,
                       "type": "array",
                       "items": {
                         "type": "string",
                         "enum": [
                           "boot",
+                          "connectionLoss",
                           "transactionEnd",
                           "transactionEnd:all"
                         ]
@@ -6161,7 +6163,7 @@
                                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                                   },
                                   "set": {
-                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                                     "type": "object",
                                     "propertyNames": {
                                       "type": "string"
@@ -6301,13 +6303,14 @@
                                   ]
                                 },
                                 "profilesLostOn": {
-                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                                   "minItems": 1,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
                                     "enum": [
                                       "boot",
+                                      "connectionLoss",
                                       "transactionEnd",
                                       "transactionEnd:all"
                                     ]
@@ -9699,7 +9702,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -9839,13 +9842,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -11262,7 +11266,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -11402,13 +11406,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -12846,7 +12851,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -12986,13 +12991,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -13148,6 +13154,14 @@
         },
         "keepWaitingMessages": {
           "description": "Keep the messages waiting for the CSMS and send them on the next connection. Off (default): they are dropped",
+          "type": "boolean"
+        },
+        "keepReservations": {
+          "description": "Keep the reservations of the file and go on with them: the connectors stay Reserved, and a reservation ends at its expiry time on the station's clock. A reservation that has expired by then is gone (and reported as after a connection loss). Off (default): the station has none, as after a restart",
+          "type": "boolean"
+        },
+        "keepChargingProfiles": {
+          "description": "Keep the charging profiles of the file and apply them as they were installed (a profile that is over by the station's clock is left out; a TxProfile is put back only on a connector whose open session is restored, so it needs keepOpenSession, and is left out otherwise). Off (default): the station has none, as after a restart",
           "type": "boolean"
         }
       },
@@ -15847,7 +15861,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -15987,13 +16001,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -17126,7 +17141,7 @@
                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                   },
                   "set": {
-                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -17266,13 +17281,14 @@
                   ]
                 },
                 "profilesLostOn": {
-                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                   "minItems": 1,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
                       "boot",
+                      "connectionLoss",
                       "transactionEnd",
                       "transactionEnd:all"
                     ]
@@ -19418,7 +19434,7 @@
                         "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                       },
                       "set": {
-                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                        "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                         "type": "object",
                         "propertyNames": {
                           "type": "string"
@@ -19558,13 +19574,14 @@
                       ]
                     },
                     "profilesLostOn": {
-                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                      "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                       "minItems": 1,
                       "type": "array",
                       "items": {
                         "type": "string",
                         "enum": [
                           "boot",
+                          "connectionLoss",
                           "transactionEnd",
                           "transactionEnd:all"
                         ]
@@ -21245,7 +21262,7 @@
                                     "description": "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; suppress: a sent CALL is never sent and the station gets `answer` as the CALLRESULT; hold: the frame is kept until a release (or forMs); reorder: the frame goes out behind the next frame; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect"
                                   },
                                   "set": {
-                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+                                    "description": "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON, or a station value: { $from: \"station.connector.1.transactionId|idTag|meterWh|status\" } or { $from: \"station.now\", offsetSeconds, format: iso|noFraction, utcOffset: \"+09:00\" }",
                                     "type": "object",
                                     "propertyNames": {
                                       "type": "string"
@@ -21385,13 +21402,14 @@
                                   ]
                                 },
                                 "profilesLostOn": {
-                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
+                                  "description": "When the station silently forgets its profiles: boot (all of them, when it reboots or power returns), connectionLoss (the station-wide ones, as soon as the connection is lost: the station then draws its full rating until it is back; the OCPP default keeps them in force, 1.6 3.13.6, K06.FR.01), transactionEnd (the TxProfile of the ended transaction, which a station does anyway) or transactionEnd:all (every profile of that connector)",
                                   "minItems": 1,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
                                     "enum": [
                                       "boot",
+                                      "connectionLoss",
                                       "transactionEnd",
                                       "transactionEnd:all"
                                     ]
@@ -23423,6 +23441,16 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "lapsedReservations": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "droppedProfiles": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
         }
       },
       "required": [
@@ -23431,7 +23459,9 @@
         "notRestored",
         "droppedOpenSessions",
         "appliedAvailability",
-        "droppedMessages"
+        "droppedMessages",
+        "lapsedReservations",
+        "droppedProfiles"
       ],
       "additionalProperties": false
     },

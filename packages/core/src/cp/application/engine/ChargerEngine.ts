@@ -52,6 +52,7 @@ import {
   BehaviorStopped,
   BehaviorTimeout,
   Scope,
+  callResultEvent,
   describe,
   isThenable,
   jsonCopy,
@@ -595,12 +596,7 @@ export class ChargerEngine implements ChargePointEngine {
         });
         break;
       case "callResult":
-        this.emitHook("callResult", {
-          action: event.action,
-          messageId: event.messageId,
-          outcome: event.outcome,
-          payload: jsonCopy(event.payload),
-        });
+        this.emitHook("callResult", callResultEvent(event));
         break;
       case "callReceived":
         this.emitHook("callReceived", {

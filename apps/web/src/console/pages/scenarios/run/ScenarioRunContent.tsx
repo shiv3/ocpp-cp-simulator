@@ -12,6 +12,8 @@ import SegmentedControl from "../../../components/SegmentedControl";
 import WaitControls from "../../../components/WaitControls";
 import WaitingExpectation from "../../../components/WaitingExpectation";
 import { formatElapsed } from "../../../lib/scenarioExpectation";
+import { useNow } from "../../../lib/useNow";
+import { useClockInfo } from "@/data/hooks/useClockInfo";
 import { isLiveRunState } from "../../../lib/scenarioRunState";
 import { deriveDisplayedSteps } from "../../../lib/scenarioSteps";
 import { recognizeBlockTree } from "../../../lib/blockTree";
@@ -219,13 +221,8 @@ const ScenarioRunContent: React.FC<ScenarioRunContentProps> = ({
   } = run;
   const isRunning = isLiveRunState(state);
   // The elapsed time ticks only while the run is live.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!isRunning) return undefined;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
-  }, [isRunning]);
+  const now = useNow(1_000, isRunning);
+  const simulatedClock = useClockInfo() !== null;
 
   const tree = useMemo(
     () => (scenario ? recognizeBlockTree(scenario) : null),
@@ -245,7 +242,11 @@ const ScenarioRunContent: React.FC<ScenarioRunContentProps> = ({
   ).length;
   const progress =
     steps.length > 0 ? Math.min(100, (executedCount / steps.length) * 100) : 0;
-  const startedAt = currentNodeStartedAt ?? runs[0]?.startedAt.getTime();
+  // The history's `startedAt` is the browser's time: no start to count from
+  // when the stations run on another clock.
+  const startedAt =
+    currentNodeStartedAt ??
+    (simulatedClock ? undefined : runs[0]?.startedAt.getTime());
   const elapsed =
     isRunning && startedAt != null ? formatElapsed(now - startedAt) : null;
 

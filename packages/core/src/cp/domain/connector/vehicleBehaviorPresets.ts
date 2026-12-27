@@ -1,5 +1,5 @@
 /**
- * The vehicle behavior presets (#835) for the surfaces that may not import the
+ * The vehicle behavior presets and stored form (#835) for the surfaces that may not import the
  * vehicle package directly (the web console reaches it through core).
  */
 export {
@@ -7,4 +7,7 @@ export {
   VEHICLE_BEHAVIOR_PRESETS,
   type VehicleBehaviorPresetId,
 } from "@ocpp-cp-simulator/vehicle/presets";
-export type { VehicleBehaviorConfig } from "@ocpp-cp-simulator/vehicle/config";
+export {
+  resolveVehicleBehaviorConfig,
+  type VehicleBehaviorConfig,
+} from "@ocpp-cp-simulator/vehicle/config";

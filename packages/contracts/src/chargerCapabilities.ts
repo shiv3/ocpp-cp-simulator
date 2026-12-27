@@ -319,13 +319,42 @@ export const wireFaultSchema = z
         "malformedJson",
         "truncateFrame",
         "silence",
+        "rewrite",
+        "lose",
+        "delay",
+        "duplicate",
+        "sendBefore",
+        "sendAfter",
         "reboot",
         "dropConnection",
         "noReconnect",
       ])
       .describe(
-        "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect",
+        "malformedJson / truncateFrame: the matching frame goes out invalid or cut in half; rewrite: set and/or remove payload fields (the station still believes it sent the original); lose: the frame is lost on the wire, the station waits and follows its own retry policy; delay: the frame leaves forMs later; duplicate: copies extra copies follow it; sendBefore / sendAfter: the frame given goes out just before or after it; silence: after it no frame leaves for forMs; reboot: LocalReset; dropConnection: the connection closes (reconnect after forMs when given); noReconnect: the connection closes and stays closed until a connect",
       ),
+    set: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        "rewrite: payload fields to set by path (idTagInfo.status, meterValue[0].sampledValue[1].value); the value is any JSON",
+      ),
+    remove: z
+      .array(z.string())
+      .optional()
+      .describe("rewrite: payload paths to remove"),
+    frame: z
+      .union([z.string().min(1).max(65535), z.array(z.unknown())])
+      .optional()
+      .describe(
+        "sendBefore / sendAfter: a complete frame as text or as a JSON array",
+      ),
+    copies: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("duplicate: extra copies (default 1)"),
     every: z
       .boolean()
       .optional()
@@ -344,7 +373,7 @@ export const wireFaultSchema = z
       .max(86_400_000)
       .optional()
       .describe(
-        "silence (required): how long no frame leaves; dropConnection: how long the reconnect is held back",
+        "silence and delay (required): how long no frame leaves, or how long the frame is held; dropConnection: how long the reconnect is held back",
       ),
   })
   .strict();

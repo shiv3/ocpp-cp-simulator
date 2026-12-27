@@ -25,7 +25,11 @@ import {
 } from "./cpRowFormat";
 
 /** The Charge points view: one table row per charge point. */
-const CpTable: React.FC<{ rows: CpListRow[] }> = ({ rows }) => {
+const CpTable: React.FC<{
+  rows: CpListRow[];
+  /** The stations' time (`useNow`), for the last Heartbeat's age. */
+  now: number;
+}> = ({ rows, now }) => {
   const { t } = useTranslation();
   const { open, close, isOpen } = usePanelParams();
 
@@ -92,7 +96,7 @@ const CpTable: React.FC<{ rows: CpListRow[] }> = ({ rows }) => {
                 )}
               </TableCell>
               <TableCell className="text-xs text-cx-muted">
-                {formatRelativeTime(lastHeartbeat(row))}
+                {formatRelativeTime(lastHeartbeat(row), now)}
               </TableCell>
               <TableCell>
                 <LabelChips labels={cp.config?.labels} />

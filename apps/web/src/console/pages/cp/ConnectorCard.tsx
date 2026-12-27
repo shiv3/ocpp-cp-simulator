@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import React, { useEffect, useId, useState } from "react";
+import React, { useId, useState } from "react";
 import { ChevronDown, ChevronUp, Settings } from "lucide-react";
 import { ChargingPlug } from "@evicons/react";
 
@@ -21,13 +21,14 @@ import {
   setSocWithSync,
   unplug,
 } from "./connectorActions";
-import { batteryTone, evDisplayName } from "./connectorCardModel";
+import { batteryTone, chargeTarget, evDisplayName } from "./connectorCardModel";
 import EvBattery from "./EvBattery";
 import Figure from "./Figure";
 import PowerSparkline from "./PowerSparkline";
 import { curvePointsToPower, describePowerCurve, formatKw } from "./powerCurve";
 import SessionFlow from "./SessionFlow";
 import { formatSessionDuration } from "@/lib/connectorFormat";
+import { useNow } from "../../lib/useNow";
 import { useConnectorPower } from "./useConnectorPower";
 
 export interface ConnectorCardProps {
@@ -70,32 +71,34 @@ const ConnectorCard: React.FC<ConnectorCardProps> = ({
   const [pending, setPending] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
   const [autoError, setAutoError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
 
   const hasTx = view.transactionId != null;
   // The session clock ticks only while a transaction runs.
-  useEffect(() => {
-    if (!hasTx) return undefined;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [hasTx]);
+  const ticked = useNow(1000, hasTx);
+  // A reading can be newer than the last tick (a stepped clock jumps).
+  const now = Math.max(ticked, power.samples.at(-1)?.t ?? 0);
 
   const ev = view.evSettings;
   const capacity = ev.batteryCapacityKwh;
   const maxKw = ev.maxChargingPowerKw;
   const powerKw = hasTx ? power.powerKw : 0;
-  const tone = batteryTone(view.status, view.soc, ev.targetSoc);
   const addedKwh =
     hasTx && power.startWh != null
       ? Math.max(0, view.meterValue - power.startWh) / 1000
       : 0;
+  const target = chargeTarget(ev, view.soc, hasTx ? addedKwh : null);
+  const tone = batteryTone(view.status, target.reached);
   const startedAt =
     view.transactionStartTime?.getTime() ?? power.samples[0]?.t ?? null;
   const autoConfig = view.autoMeterValueConfig;
+  const autoOn = autoConfig?.enabled ?? false;
   const autoPoints = curvePointsToPower(
     (autoConfig ?? defaultAutoMeterValueConfig).curvePoints,
   );
+
+  const autoSummary = `${t("cp.connector.autoEvery", {
+    seconds: (autoConfig ?? defaultAutoMeterValueConfig).intervalSeconds,
+  })} · ${describePowerCurve(autoPoints, autoConfig?.stopAtTargetSoc ?? false)}`;
 
   const step = async (label: string, action: () => Promise<void>) => {
     setPending(true);
@@ -254,7 +257,7 @@ const ConnectorCard: React.FC<ConnectorCardProps> = ({
       <div className="mt-3.5 grid grid-cols-1 items-start gap-y-4 @min-[340px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] @min-[340px]:gap-x-4 @min-[560px]:grid-cols-[minmax(240px,1.1fr)_minmax(220px,1fr)] @min-[560px]:gap-x-6">
         <EvBattery
           soc={view.soc}
-          targetSoc={ev.targetSoc}
+          target={target}
           capacityKwh={capacity}
           powerKw={powerKw}
           evName={evDisplayName(ev)}
@@ -309,26 +312,22 @@ const ConnectorCard: React.FC<ConnectorCardProps> = ({
           now={now}
           maxKw={maxKw}
           powerKw={powerKw}
-          ghost={autoPoints}
+          ghost={autoOn && !power.energyFromPower ? autoPoints : []}
         />
         <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-2 text-[12.5px] text-cx-muted">
           <Switch
             label={t("cp.connector.autoMeterValues")}
-            checked={autoConfig?.enabled ?? false}
+            checked={autoOn}
             onChange={(enabled) => void toggleAuto(enabled)}
           >
             {t("cp.connector.autoMeterValues")}
           </Switch>
-          <span>
-            {t("cp.connector.autoEvery", {
-              seconds: (autoConfig ?? defaultAutoMeterValueConfig)
-                .intervalSeconds,
-            })}{" "}
-            ·{" "}
-            {describePowerCurve(
-              autoPoints,
-              autoConfig?.stopAtTargetSoc ?? false,
-            )}
+          <span data-testid="auto-meter-note">
+            {power.energyFromPower
+              ? t("cp.connector.meterFromPower")
+              : autoOn
+                ? autoSummary
+                : t("cp.connector.autoOff", { curve: autoSummary })}
           </span>
           <button
             type="button"

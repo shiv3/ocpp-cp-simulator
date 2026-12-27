@@ -65,6 +65,7 @@ import { ScheduleLimiter } from "./ScheduleLimiter";
 import { ConnectorChargingProfiles } from "./ConnectorChargingProfiles";
 import { ConnectorEnergy } from "./ConnectorEnergy";
 import { ConnectorVehicle } from "./ConnectorVehicle";
+import { ConnectorLiveState } from "./ConnectorLiveState";
 import { ConnectorEvSettings } from "./ConnectorEvSettings";
 import { ConnectorRuntimeSnapshot } from "./connectorRuntimeSnapshot";
 import {
@@ -292,8 +293,14 @@ export class Connector {
     transaction: () => this.transaction,
     hasRunningTransaction: () => this.hasRunningTransaction,
     meterValueWh: () => this.meterValueWh,
-    effectiveSocPercent: () => this.effectiveSocPercent(),
+    effectiveSocPercent: () => this.energy.effectiveSocPercent(),
   });
+  /** What a snapshot carries of this connector and no row holds. */
+  readonly liveState = new ConnectorLiveState(
+    this.energy,
+    this.evSettingsWriter,
+    this.vehicle,
+  );
   private readonly profiles = new ConnectorChargingProfiles({
     connectorId: () => this.connectorId,
     nowDate: () => this.nowDate(),
@@ -313,6 +320,9 @@ export class Connector {
     snapshot: Parameters<ConnectorRuntimeSnapshot["restoreRuntimeSnapshot"]>[0],
   ): void {
     this.runtimeSnapshot.restoreRuntimeSnapshot(snapshot);
+    // From now on, and not from the first read of the register: the next
+    // sample may be a whole interval away.
+    if (this.hasRunningTransaction) this.energy.startImportIntegration();
   }
 
   /**
@@ -754,7 +764,7 @@ export class Connector {
   }
 
   set meterValue(value: number) {
-    this.applyMeterValue(value);
+    this.energy.applyMeterValue(value);
   }
 
   get soc(): number | null {
@@ -768,7 +778,7 @@ export class Connector {
     // session's car and is replaced when the next one begins (#301).
     this.socAwaitsNextTransaction = !this.hasRunningTransaction;
     this.eventsEmitter.emit("socChange", { soc: value });
-    this.checkAutoStop();
+    this.energy.checkAutoStop();
   }
 
   /**
@@ -1145,18 +1155,13 @@ export class Connector {
     this.ensureVehicleSession();
     this.store.write({ kind: "energyHold", held: false });
     this.invalidIdHoldAtWh = null;
-    this.openSessionSoc(this.txView ?? transaction);
+    this.energy.openSessionSoc(this.txView ?? transaction);
     // The export integral starts with the session, never at the previous one's
     // last tick (#826 review).
     this.exportTickedAt = this.clock.now();
     this.energy.startImportIntegration();
     this.startConfiguredMeterValue();
     this.eventsEmitter.emit("transactionChange", { transaction });
-  }
-
-  /** See {@link ConnectorEnergy.openSessionSoc}. */
-  private openSessionSoc(transaction: Transaction): void {
-    this.energy.openSessionSoc(transaction);
   }
 
   stopTransaction(): void {
@@ -1213,9 +1218,9 @@ export class Connector {
     return this.meterScheduler.isActive();
   }
 
-  cleanup(): void {
+  cleanup({ power = false } = {}): void {
     this.meterScheduler.cleanup();
-    this.energy.stopImportIntegration();
+    if (!power) this.energy.stopImportIntegration();
   }
 
   dispose(): void {
@@ -1229,17 +1234,5 @@ export class Connector {
     // runtime cleanup or full dispose. Disconnect/reconnect paths rely on those
     // values so post-boot StatusNotifications can describe the live connector
     // state instead of orphaning an in-flight transaction at the CSMS side.
-  }
-
-  private applyMeterValue(value: number): void {
-    this.energy.applyMeterValue(value);
-  }
-
-  private effectiveSocPercent(): number | null {
-    return this.energy.effectiveSocPercent();
-  }
-
-  private checkAutoStop(): void {
-    this.energy.checkAutoStop();
   }
 }

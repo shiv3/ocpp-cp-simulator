@@ -373,17 +373,18 @@ Lines) is `{ started, denialStatus?, refusal? }`, the REPL prints the reason, an
 a scenario's Transaction node logs it and goes on. `denialStatus` is the
 authorization status that was not `Accepted`; `refusal` is one of:
 
-| `refusal`     | The connector                                                 |
-| ------------- | ------------------------------------------------------------- |
-| `inSession`   | has a transaction                                             |
-| `starting`    | has another start that waits for its authorization            |
-| `evseBusy`    | shares its [EVSE](evse-topology.md) with one that is in use   |
-| `inoperative` | is Inoperative                                                |
-| `faulted`     | became `Faulted` during the wait                              |
-| `cancelled`   | restarted, or lost the transaction the tag was for, meanwhile |
+| `refusal`          | The connector                                                       |
+| ------------------ | ------------------------------------------------------------------- |
+| `inSession`        | has a transaction                                                   |
+| `starting`         | has another start that waits for its authorization                  |
+| `evseBusy`         | shares its [EVSE](evse-topology.md) with one that is in use         |
+| `inoperative`      | is Inoperative                                                      |
+| `faulted`          | became `Faulted` during the wait                                    |
+| `cancelled`        | restarted, or lost the transaction the tag was for, meanwhile       |
+| `reservedForOther` | is reserved for another tag                                         |
+| `noConnectorLeft`  | is the last one a reservation without a connector keeps for its tag |
 
-Neither is there for a start that another rule stopped (a reservation, a master
-pass) or that waits for the cable; the log names those. A remote start that is
+Neither is there for a start that another rule stopped (a master pass) or that waits for the cable; the log names those. A remote start that is
 refused after it was `Accepted` sends nothing more, as before.
 
 ## EV-side disconnect and connection loss

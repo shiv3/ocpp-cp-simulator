@@ -13,12 +13,25 @@ import { type GenerationToken, type Settlement } from "../network-sim";
 import { type OcppMessageErrorPayload } from "../OCPPWebSocket";
 import type { OcppWebSocketHost } from "./socketHost";
 
+/**
+ * A CALLRESULT or CALLERROR the SDK refused to encode. Thrown before anything
+ * reaches the transport, as `JSON.stringify` threw on a value it could not
+ * write: the CALL stays open, and its exchange answers it another way (an
+ * `InternalError` CALLERROR).
+ */
+export class FrameRefusedError extends Error {
+  constructor(readonly frame: Extract<EncodedFrame, { ok: false }>) {
+    super(`Frame not sent: ${frame.message} (${frame.reason})`);
+    this.name = "FrameRefusedError";
+  }
+}
+
 export class FrameSender {
   constructor(private readonly host: OcppWebSocketHost) {}
 
   /**
-   * The text of a nominal frame, encoded by the SDK (open-ocpp-stack/ocpp-ts#34),
-   * or null when the SDK refused it: the refusal is logged and nothing is sent.
+   * The text of a CALL, encoded by the SDK (open-ocpp-stack/ocpp-ts#34), or
+   * null when the SDK refused it: the refusal is logged and nothing is sent.
    */
   private textOf(frame: EncodedFrame): string | null {
     if (frame.ok) return frame.raw;
@@ -48,18 +61,19 @@ export class FrameSender {
     return true;
   }
 
-  /**
-   * Writes a reply: a refused one (null) settles `write_failed`, one the
-   * pipeline does not take settles `queue_overflow`.
-   */
+  /** The text of a reply, or a logged {@link FrameRefusedError}. */
+  private replyText(frame: EncodedFrame): string {
+    if (frame.ok) return frame.raw;
+    const error = new FrameRefusedError(frame);
+    this.host.logger.error(error.message, LogType.WEBSOCKET);
+    throw error;
+  }
+
+  /** Writes a reply: one the pipeline does not take settles `queue_overflow`. */
   private writeReply(
-    message: string | null,
+    message: string,
     onSettled?: (s: Settlement) => void,
   ): void {
-    if (message === null) {
-      onSettled?.({ outcome: "write_failed" });
-      return;
-    }
     const accepted = this.host.controller.sendUpstream(message, onSettled);
     if (!accepted && onSettled) {
       try {
@@ -104,20 +118,31 @@ export class FrameSender {
   ): void {
     if (this.replyGateClosed(gen, onSettled)) return;
     this.writeReply(
-      this.textOf(encodeCallResult(this.host.ocppVersion, messageId, payload)),
+      this.replyText(
+        encodeCallResult(this.host.ocppVersion, messageId, payload),
+      ),
       onSettled,
     );
   }
 
+  /**
+   * The station's own CALLERROR, encoded by the SDK, which refuses a code the
+   * version does not define; `expert` hands it to {@link sendExpertError}.
+   */
   public sendError(
     messageId: string,
     payload: OcppMessageErrorPayload,
     gen: GenerationToken,
     onSettled?: (s: Settlement) => void,
+    encoding: "nominal" | "expert" = "nominal",
   ): void {
+    if (encoding === "expert") {
+      this.sendExpertError(messageId, payload, gen, onSettled);
+      return;
+    }
     if (this.replyGateClosed(gen, onSettled)) return;
     this.writeReply(
-      this.textOf(
+      this.replyText(
         encodeCallError(
           this.host.ocppVersion,
           messageId,

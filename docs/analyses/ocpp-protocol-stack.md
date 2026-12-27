@@ -427,10 +427,12 @@ lot.
   SDK's typed frames (`CallFrame`, `CallResultFrame`, `CallErrorFrame` of the
   version's codes) with no cast: a payload that is not an object or `null` is
   refused before the SDK is called. A frame the SDK refuses (a message id
-  longer than 36 characters, a non-plain value, a 2.x error description longer
-  than 255 characters) is not sent: the station logs `Frame not sent: <message>
-(<reason>)`, `sendAction` returns `false`, and a refused CALLRESULT or
-  CALLERROR settles as `write_failed`.
+  longer than 36 characters, a non-plain value, a cycle, a 2.x error
+  description longer than 255 characters) is not sent and is logged as `Frame
+not sent: <message> (<reason>)`. A refused CALL makes `sendAction` return
+  `false`. A refused CALLRESULT or CALLERROR throws `FrameRefusedError` before
+  the transport sees it, as `JSON.stringify` threw on a value it could not
+  write, so the CALL stays open and the station answers it `InternalError`.
 - **One normalization, on purpose.** The station's payload builders set
   optional members to `undefined`, which `JSON.stringify` drops and the SDK
   refuses. `withoutUndefinedMembers` drops them before encoding, which changes

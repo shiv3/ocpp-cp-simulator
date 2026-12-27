@@ -5,6 +5,7 @@
 // server, the request queue and the handlers stay the simulator's.
 // See docs/analyses/ocpp-protocol-stack.md#the-sdk-soap-codec.
 import {
+  cxfFaultAction,
   decodeSoap,
   encodeSoapFault,
   encodeSoapRequest,
@@ -81,10 +82,17 @@ function wireScalar(value: unknown, type: string): unknown {
   return value;
 }
 
-function memberOf(value: Record<string, unknown>, field: SoapField): unknown {
-  if (field.attribute) return value[`@_${field.name}`] ?? value[field.name];
-  if (field.text) return value["#text"] ?? value[field.name];
-  return value[field.name];
+/** The key of `value` a field is read from: its legacy spelling (`@_name`
+ *  for an attribute, `#text` for an element's text) when that is present. */
+function keyOf(value: Record<string, unknown>, field: SoapField): string {
+  const legacy = field.attribute
+    ? `@_${field.name}`
+    : field.text
+      ? "#text"
+      : undefined;
+  return legacy !== undefined && value[legacy] !== undefined
+    ? legacy
+    : field.name;
 }
 
 /**
@@ -92,7 +100,8 @@ function memberOf(value: Record<string, unknown>, field: SoapField): unknown {
  * writes numbers as strings (`transactionId: String(id)`), dates as `Date`,
  * 1.5 attributes as `@_name` and an element's text as `#text`; the SDK takes
  * the JSON value of the body, typed by the WSDL. Members the type does not
- * know are kept, for the SDK to refuse.
+ * know are kept, for the SDK to refuse, a legacy `@_name` or `#text` the type
+ * does not declare included.
  */
 export function toWirePayload(
   value: unknown,
@@ -109,20 +118,24 @@ export function toWirePayload(
       : value;
   }
   const out: Record<string, unknown> = {};
+  const consumed = new Set<string>();
   for (const field of fields) {
-    const member = memberOf(value, field);
+    const key = keyOf(value, field);
+    const member = value[key];
     if (member === undefined) continue;
+    consumed.add(key);
     out[field.name] = field.list
       ? (Array.isArray(member) ? member : [member]).map((item) =>
           toWirePayload(item, field.type, service),
         )
       : toWirePayload(member, field.type, service);
   }
+  // Every member no field read is kept under its own key, for the SDK to
+  // refuse (`element`): an unknown member, and a legacy `@_name` or `#text`
+  // the type has no attribute or text for, which would otherwise be dropped.
   for (const [key, member] of Object.entries(value)) {
-    if (key === "#text" || key.startsWith("@_") || key in out) continue;
-    if (member !== undefined && !fields.some((f) => f.name === key)) {
-      out[key] = member;
-    }
+    if (member === undefined || consumed.has(key) || key in out) continue;
+    out[key] = member;
   }
   return out;
 }
@@ -270,18 +283,41 @@ export function contentTypeOf(
 }
 
 /**
+ * The Fault actions of an Apache CXF peer, such as SteVe, answering
+ * `operation` of `service` (open-ocpp-stack/ocpp-ts#341): the one action CXF
+ * gives an undeclared Fault of that operation, and nothing else.
+ */
+export function cxfFaultActions(
+  dialect: SdkDialect,
+  service: Role,
+  operation: string,
+): readonly string[] {
+  return [cxfFaultAction(dialect.services[service], operation)];
+}
+
+/**
  * Reads an envelope: as the station (requests to its service, responses of
  * the CSMS's) and, failing that, as the CSMS, since the simulator's mock
- * central systems read with the same function. The station's refusal is the
- * one reported.
+ * central systems read with the same function. The refusal reported is the
+ * one of the role that knows the operation: the station's, unless the
+ * station does not know it and the CSMS does (a malformed request to the
+ * CSMS's service). `faultActions`: more actions a Fault may be addressed
+ * with, besides the WS-Addressing ones ({@link cxfFaultActions}).
  */
 export function decodeEnvelope(
   dialect: SdkDialect,
   xml: string,
+  faultActions?: readonly string[],
 ): { readonly message: SoapMessage; readonly reader: Role } {
-  const asStation = decodeSoap(dialect, xml, { role: "station" });
+  const extra = faultActions === undefined ? {} : { faultActions };
+  const asStation = decodeSoap(dialect, xml, { role: "station", ...extra });
   if (asStation.ok) return { message: asStation.value, reader: "station" };
-  const asCsms = decodeSoap(dialect, xml, { role: "csms" });
+  const asCsms = decodeSoap(dialect, xml, { role: "csms", ...extra });
   if (asCsms.ok) return { message: asCsms.value, reader: "csms" };
-  throw new SoapDecodeError(asStation.error);
+  const stationKnowsIt = asStation.error.reason !== "unknown-operation";
+  throw new SoapDecodeError(
+    stationKnowsIt || asCsms.error.reason === "unknown-operation"
+      ? asStation.error
+      : asCsms.error,
+  );
 }

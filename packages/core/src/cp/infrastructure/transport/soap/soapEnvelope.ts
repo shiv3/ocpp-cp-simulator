@@ -3,6 +3,7 @@ import type { Role } from "@open-ocpp-stack/ocpp-ts/model";
 import {
   SoapDecodeError,
   contentTypeOf,
+  cxfFaultActions,
   decodeEnvelope,
   encodeFault,
   encodeRequest,
@@ -287,13 +288,24 @@ const NOT_A_FAULT_REFUSALS: ReadonlySet<SoapDecodeFailure["reason"]> = new Set([
 /**
  * The Fault an envelope carries, or null when it carries an operation. Throws
  * when the text is not a SOAP envelope at all (an HTML error page, a DOCTYPE).
+ * `operation`: the operation of the CSMS's service the station called, whose
+ * Fault may also be addressed with the action an Apache CXF CSMS (SteVe)
+ * gives it (open-ocpp-stack/ocpp-ts#341); no other action is accepted.
  */
 export function parseSoapFaultEnvelope(
   xml: string,
   dialect: SoapDialect = OCPP15_DIALECT,
+  operation?: SoapOperation,
 ): ParsedSoapFault | null {
+  const sdk = sdkDialectOf(dialect);
   try {
-    const { message } = decodeEnvelope(sdkDialectOf(dialect), xml);
+    const { message } = decodeEnvelope(
+      sdk,
+      xml,
+      operation === undefined
+        ? undefined
+        : cxfFaultActions(sdk, "csms", operation),
+    );
     if (message.kind !== "fault") return null;
     return {
       code: `s:${message.fault.code}`,

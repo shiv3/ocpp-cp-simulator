@@ -548,16 +548,38 @@ What changes on the wire and in what the handlers see:
 | Required element missing in a request      | Sender Fault during dispatch, announced to scenarios | Sender Fault as it is parsed, never announced (like any parse refusal, #257)                         |
 | Undeclared entity (`&nbsp;`)               | left literal                                         | refused                                                                                              |
 | Fault text of a refused envelope           | the simulator's (`Unsupported SOAP body wrapper: …`) | `SOAP envelope refused: <reason>[ at <path>]`, e.g. `doctype`, `unknown-operation`                   |
-| Fault `Detail` of a CSMS Fault             | parsed (never used)                                  | not read                                                                                             |
+| Fault `Detail` of a CSMS Fault             | parsed (never used)                                  | not read: see below                                                                                  |
+| Fault of an Apache CXF CSMS (SteVe)        | read whatever its action                             | read when addressed with CXF's action of the operation called, or a WS-Addressing fault action       |
+| Refusal of a request to the CSMS's service | the station's (`unknown-operation`)                  | the CSMS's, which knows the operation (`invalid-body at <path>`)                                     |
 
 The adapter's `toWirePayload` bridges the payloads the simulator builds:
 numeric strings become numbers and `"true"` / `"false"` booleans where the WSDL
 says so, a number becomes a string for a string field, a `Date` its ISO form,
 `@_name` an attribute and `#text` the text of a simple-content type. Members
-the WSDL does not know are kept, for the SDK to refuse. A refused outbound
+the WSDL does not know are kept, for the SDK to refuse, and so are an `@_name`
+or a `#text` the type does not declare: a misspelt 1.5 attribute is refused
+(`invalid-payload at …/@_bogus`), not dropped. A refused outbound
 request is logged and fails like a transport error; the tests' fake CSMSes now
 answer with payloads the WSDLs accept (`interval` on 1.6, `heartbeatInterval`
 on 1.2 / 1.5, an `idTagInfo` in `StartTransaction`).
+
+**A CSMS Fault's `Detail` is a compatibility break, and a deliberate one.**
+`ParsedSoapFault` (the `fault` of a `SoapFaultError`) keeps `code` and
+`reason` and loses `detail`, because the SDK reports only whether a `Detail` is
+present. No consumer read it: no code in `packages/`, `apps/` or `e2e/` reads
+`fault.detail`, and `SoapFaultError`'s message never carried it. The Fault is
+still logged whole (`SOAP response <op>: <envelope>`) before the error is
+thrown, so the trace and the log keep the `Detail` of a non-standard CSMS for
+troubleshooting.
+
+**The Faults of an Apache CXF CSMS.** SteVe addresses a Fault with CXF's
+default fault action of the operation called
+(`<namespace>:CentralSystemService:<Operation>:Fault:SoapFault`), which the
+WSDLs do not declare. `OCPPSoapHandler` reads a Fault on any HTTP status with
+that one action allowed for the operation it posted (the SDK's
+`cxfFaultAction`, open-ocpp-stack/ocpp-ts#341), and no other: a Fault
+addressed with an arbitrary action is not a Fault, and a non-2xx answer is then
+a `SoapHttpStatusError`.
 
 The schema coercion of 1.6S dispatch (`coerceSoapPayloadWithSchema` in
 `v16RegistryDispatch.ts`) still runs; on payloads the SDK has already typed it

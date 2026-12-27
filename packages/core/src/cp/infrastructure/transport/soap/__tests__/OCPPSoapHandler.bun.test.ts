@@ -465,6 +465,51 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
     });
   });
 
+  it("surfaces an Apache CXF CSMS's Fault on HTTP 500 as a typed error (open-ocpp-stack/ocpp-ts#341)", async () => {
+    await withGlobalFetch(async () => {
+      const centralSystemUrl = "http://csms.example/CentralSystemService";
+      const callbackUrl =
+        "http://127.0.0.1:9700/ocpp/soap/CP-CXF-500/ChargePointService";
+      const cp = createSoapChargePoint(
+        "CP-CXF-500",
+        centralSystemUrl,
+        callbackUrl,
+      );
+      const handler = new OCPPSoapHandler(cp, new Logger(), {
+        centralSystemUrl,
+        soapCallbackUrl: callbackUrl,
+        requestTimeoutMs: 100,
+      });
+      // SteVe's Fault as Apache CXF writes it, addressed with CXF's default
+      // fault action of the 1.5 operation called.
+      const fault =
+        `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Header>` +
+        `<Action xmlns="http://www.w3.org/2005/08/addressing">urn://Ocpp/Cs/2012/06/:CentralSystemService:Heartbeat:Fault:SoapFault</Action>` +
+        `<MessageID xmlns="http://www.w3.org/2005/08/addressing">urn:uuid:3f0b6c1e-1d1a-4d55-9f2b-6a3e0c8d7f10</MessageID>` +
+        `<To xmlns="http://www.w3.org/2005/08/addressing">http://www.w3.org/2005/08/addressing/anonymous</To></soap:Header>` +
+        `<soap:Body><soap:Fault><soap:Code><soap:Value>soap:Sender</soap:Value></soap:Code>` +
+        `<soap:Reason><soap:Text xml:lang="en">Sender failed authentication or is not authorized to use the requested operation.</soap:Text></soap:Reason>` +
+        `</soap:Fault></soap:Body></soap:Envelope>`;
+      const restoreFetch = withFakeRawBodyFetch(500, fault);
+
+      try {
+        let error: unknown;
+        try {
+          await soapPostForTest(handler).postSoap("Heartbeat", {});
+        } catch (err) {
+          error = err;
+        }
+        expect(error).toBeInstanceOf(SoapFaultError);
+        expect((error as SoapFaultError).httpStatus).toBe(500);
+        expect((error as SoapFaultError).fault).toMatchObject({
+          code: "s:Sender",
+        });
+      } finally {
+        restoreFetch();
+      }
+    });
+  });
+
   it("preserves the raw HTTP response when a 200 body fails SOAP parsing (#178 B-i)", async () => {
     await withGlobalFetch(async () => {
       const centralSystemUrl = "http://csms.example/CentralSystemService";

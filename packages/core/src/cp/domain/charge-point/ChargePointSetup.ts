@@ -307,6 +307,7 @@ function installWireFaults(
       parts.outage.reset("LocalReset");
     },
     disconnect: () => parts.outage.disconnect(),
+    sendRaw: (raw) => socket.sendRaw(raw, socket.currentGeneration()),
     log: (message) => ctx.logger().info(message, LogType.WEBSOCKET),
   }).install();
 }

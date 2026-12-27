@@ -197,6 +197,8 @@
   "scenarioEditor.params.reset.delayMs": "Delay before the reset (ms)",
   "scenarioEditor.params.lifecycle.rebootDelayMs": "Shutdown gap before the reboot (ms)",
   "scenarioEditor.params.lifecycle.queueResumeDelayMs": "Wait before flushing the queue after boot (ms)",
+  "scenarioEditor.params.lifecycle.sendBeforeBootAnswer": "Send before the first boot answer (2.x)",
+  "scenarioEditor.params.lifecycle.retryBootAfterPending": "Retry the boot after Pending (1.6)",
   "scenarioEditor.params.unlock.outcome": "Outcome",
   "scenarioEditor.params.transaction.remoteStart": "Remote start",
   "scenarioEditor.node.notify": "Notify",

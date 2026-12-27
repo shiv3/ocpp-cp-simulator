@@ -53,6 +53,10 @@ export interface EquivalenceCase {
   readonly configuration: ReadonlyArray<readonly [string, string]>;
   /** The interval of a meter strategy on every connector; absent: none. */
   readonly strategySeconds?: number;
+  /** That strategy ends the session at the target SoC. */
+  readonly stopsAtTarget?: boolean;
+  /** What the CSMS answers to an action, instead of its script. */
+  readonly answers?: Readonly<Record<string, unknown>>;
   /** In order of `atMs`, ms since the start. */
   readonly script: ReadonlyArray<{
     readonly atMs: number;
@@ -95,6 +99,8 @@ interface Options {
   /** Run a meter strategy that ticks this often. Export is integrated on its
    *  tick, so a case about export needs one. */
   readonly strategySeconds?: number;
+  readonly stopsAtTarget?: boolean;
+  readonly answers?: Readonly<Record<string, unknown>>;
   /** 2.x: leave the connector `Preparing` during the session (energy flows by
    *  the transaction's charging state) instead of moving it to `Charging`. */
   readonly staysPreparing?: boolean;
@@ -159,6 +165,8 @@ function build(
     ...(options.strategySeconds === undefined
       ? {}
       : { strategySeconds: options.strategySeconds }),
+    ...(options.stopsAtTarget ? { stopsAtTarget: true } : {}),
+    ...(options.answers === undefined ? {} : { answers: options.answers }),
     script: [...script, ...charging].sort((a, b) => a.atMs - b.atMs),
     durationMs: (options.minutes ?? 20) * MINUTE,
   };
@@ -276,6 +284,29 @@ function discharge(setpoint: number): Action {
   };
 }
 
+const EVSE_POWER = {
+  component: { name: "EVSE", evse: { id: 1 } },
+  variable: { name: "Power" },
+};
+
+function readPower(): Action {
+  return {
+    do: "csms",
+    action: "GetVariables",
+    payload: { getVariableData: [{ attributeType: "Actual", ...EVSE_POWER }] },
+  };
+}
+
+function monitorPower(type: string, value: number): Action {
+  return {
+    do: "csms",
+    action: "SetVariableMonitoring",
+    payload: {
+      setMonitoringData: [{ value, type, severity: 5, ...EVSE_POWER }],
+    },
+  };
+}
+
 /** Waits on the register and on the clock, as a behavior does. */
 const watcher: Behavior = {
   api: 1,
@@ -310,6 +341,28 @@ export function writtenCases(version: WireVersion): EquivalenceCase[] {
     make("a meter strategy paces the register", arrival(500), {
       strategySeconds: 7,
     }),
+    make("a meter strategy ends the session at the target", arrival(500), {
+      strategySeconds: 11,
+      stopsAtTarget: true,
+      minutes: 60,
+    }),
+    make(
+      "an id the CSMS refuses, with some energy still allowed",
+      arrival(500),
+      {
+        configuration: [
+          ["StopTransactionOnInvalidId", "false"],
+          ["MaxEnergyOnInvalidId", "3210"],
+        ],
+        answers: {
+          StartTransaction: {
+            transactionId: 1,
+            idTagInfo: { status: "Invalid" },
+          },
+          TransactionEvent: { idTokenInfo: { status: "Invalid" } },
+        },
+      },
+    ),
     make("looked at between samples", [
       ...arrival(500),
       ...[3.11, 3.12, 7.0083, 9.5, 12.0217].map((m) => at(m, { do: "look" })),
@@ -509,6 +562,35 @@ export function writtenCases(version: WireVersion): EquivalenceCase[] {
       at(13, { do: "configure", key: "MeterValueSampleInterval", value: "90" }),
     ]),
   ];
+  if (version !== "1.6") {
+    cases.push(
+      make("EVSE.Power is read", [
+        ...arrival(500),
+        ...[0.5, 2.0083, 5.5, 5.512, 11].map((m) => at(m, readPower())),
+        at(6, {
+          do: "vehicle",
+          connector: 1,
+          settings: { maxChargingPowerKw: 21 },
+        }),
+        at(6.0021, readPower()),
+      ]),
+      make(
+        "EVSE.Power is monitored",
+        [
+          ...arrival(500),
+          at(4, monitorPower("Delta", 1_500)),
+          at(5.5, monitorPower("UpperThreshold", 40_000)),
+          at(6.003, monitorPower("Periodic", 77)),
+          at(7, {
+            do: "vehicle",
+            connector: 1,
+            settings: { maxChargingPowerKw: 21 },
+          }),
+        ],
+        { minutes: 60 },
+      ),
+    );
+  }
   if (version === "2.1") {
     cases.push(
       make(
@@ -574,6 +656,30 @@ export function mixedCase(seed: number): EquivalenceCase {
           type: "manual-suspend" as const,
           pauses: [{ afterMs: int(1, 900_000), durationMs: int(1, 300_000) }],
         },
+      },
+      {
+        policy: {
+          type: "demand-steps" as const,
+          steps: [
+            { afterMs: int(1, 600) * 1_000, maxPowerW: int(0, 50_000) },
+            { afterMs: int(1, 1_200_000), maxPowerW: null },
+          ],
+        },
+      },
+      {
+        policy: {
+          type: "scheduled-window" as const,
+          // The run starts at 06:00.
+          windows: [{ startMinute: int(355, 380), endMinute: int(381, 400) }],
+        },
+      },
+      {
+        policy: { type: "departure-planned" as const },
+        intent: {
+          requestedEnergyWh: int(500, 15_000),
+          departureAfterMs: int(300_000, 1_500_000),
+        },
+        stopWhenDone: next() < 0.5,
       },
     ]),
   });

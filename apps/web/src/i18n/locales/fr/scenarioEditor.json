@@ -198,6 +198,8 @@
   "scenarioEditor.params.reset.delayMs": "Délai avant la réinitialisation (ms)",
   "scenarioEditor.params.lifecycle.rebootDelayMs": "Délai d'arrêt avant le redémarrage (ms)",
   "scenarioEditor.params.lifecycle.queueResumeDelayMs": "Attente avant l'envoi de la file après le démarrage (ms)",
+  "scenarioEditor.params.lifecycle.sendBeforeBootAnswer": "Envoyer avant la première réponse au démarrage (2.x)",
+  "scenarioEditor.params.lifecycle.retryBootAfterPending": "Réessayer le démarrage après Pending (1.6)",
   "scenarioEditor.params.unlock.outcome": "Résultat",
   "scenarioEditor.params.transaction.remoteStart": "Démarrage à distance",
   "scenarioEditor.node.notify": "Notification d'état",

@@ -142,6 +142,16 @@ export function secondBucket(atMs: number): number {
   return Math.floor(atMs / 1000);
 }
 
+/** Whether the power of a second depends on which second it is: a ramp-up or a
+ *  seeded draw. Without, equal inputs give an equal power at any time. */
+export function hasTimeOfItsOwn(realism: MeterRealism | undefined): boolean {
+  return (
+    realism?.rampUp !== undefined ||
+    realism?.fluctuation !== undefined ||
+    realism?.phases !== undefined
+  );
+}
+
 /** Fraction of full power `elapsedMs` into a ramp, in [0, 1]. */
 export function rampFactor(ramp: RampUpConfig, elapsedMs: number): number {
   const duration = ramp.durationSeconds * 1000;

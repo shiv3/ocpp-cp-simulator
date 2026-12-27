@@ -1,5 +1,6 @@
 import { stationNow } from "../stationNow";
 import { resumeAfterEvseSuspension } from "../../../domain/charge-point/resumeAfterEvseSuspension";
+import { isCharging } from "../../../domain/connector/energyFlow";
 import type {
   ClearChargingProfileRequestV201,
   ClearChargingProfileResponseV201,
@@ -140,7 +141,7 @@ export function applyProfileStatusV201(
     // pause (#1159); 0 for every classic period.
     const flowing =
       watts > 0 || connector.operatingPoint().dischargeRequestW > 0;
-    if (!flowing && connector.status === OCPPStatus.Charging) {
+    if (!flowing && isCharging(connector)) {
       ctx.chargePoint.updateConnectorStatus(
         connector.id,
         OCPPStatus.SuspendedEVSE,

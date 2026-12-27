@@ -93,7 +93,7 @@ export function registerCpTools(
   // and its input.
   mcp.tool("cp_snapshot_export", {
     description:
-      "Export a charge point's state as one versioned snapshot file (connectors and open transactions, waiting messages, configuration, local authorization list and cache, modem). Taken from the live station, connected or not. Secrets (AuthorizationKey, a SIM's iccid and imsi) are left out unless includeSecrets is true, and the file lists what was withheld. idTags are always in the file. Private keys, network profile passwords and the SIM PIN are not portable. Needs the daemon to run with --state-db to import it again.",
+      "Export a charge point's state as one versioned snapshot file (connectors and open transactions, waiting messages, configuration, local authorization list and cache, modem). Taken from the live station, connected or not. Secrets (AuthorizationKey, a SIM's iccid and imsi) are left out unless includeSecrets is true, and the file lists what was withheld. idTags are always in the file. Private keys, network profile passwords and the SIM PIN are not portable.",
     inputSchema: cpSnapshotExportParamsSchema,
     handler: async (args) => {
       try {
@@ -108,7 +108,7 @@ export function registerCpTools(
 
   mcp.tool("cp_snapshot_import", {
     description:
-      "Write a snapshot file (from cp_snapshot_export) into an existing, disconnected charge point with the same OCPP version and connectors. Everything is checked first and written in one transaction; a refusal (not a snapshot file, newer schema, other OCPP version, other topology, connected, or the station already holds a stored state) says why and changes nothing. replace: true replaces everything the file covers, rows it has nothing for included. An open transaction and waiting messages in the file are dropped unless keepOpenSession / keepWaitingMessages are true, so another station's messages are never sent to a CSMS by accident. Reservations and charging profiles are left out (as after a restart) unless keepReservations / keepChargingProfiles are true (a TxProfile belongs to its transaction: it is put back only with keepOpenSession, on a connector whose session is restored). Returns what was left out. Needs the daemon to run with --state-db.",
+      "Write a snapshot file (from cp_snapshot_export) into an existing, disconnected charge point with the same OCPP version and connectors. Everything is checked first and written in one transaction; a refusal (not a snapshot file, newer schema, other OCPP version, other topology, connected, or the station already holds a stored state) says why and changes nothing. replace: true replaces everything the file covers, rows it has nothing for included. An open transaction and waiting messages in the file are dropped unless keepOpenSession / keepWaitingMessages are true, so another station's messages are never sent to a CSMS by accident. Reservations and charging profiles are left out (as after a restart) unless keepReservations / keepChargingProfiles are true (a TxProfile belongs to its transaction: it is put back only with keepOpenSession, on a connector whose session is restored). Returns what was left out. In a daemon without --state-db the imported state lives in memory, like the rest of the station.",
     inputSchema: cpSnapshotImportParamsSchema,
     handler: async (args) => {
       try {

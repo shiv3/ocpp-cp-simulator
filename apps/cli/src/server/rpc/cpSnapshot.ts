@@ -5,14 +5,10 @@ import {
   exportSnapshotFile,
   importSnapshotFile,
   SnapshotStationNotFoundError,
-  SnapshotUnavailableError,
 } from "../registry/snapshotFile";
 
 /** A refused file is the caller's to fix, and nothing has changed. */
 function asRpcFailure(err: unknown): unknown {
-  if (err instanceof SnapshotUnavailableError) {
-    return new RpcFailure("unavailable", err.message);
-  }
   if (err instanceof SnapshotStationNotFoundError) {
     return new RpcFailure(
       "not_found",

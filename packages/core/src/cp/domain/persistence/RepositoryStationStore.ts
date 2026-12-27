@@ -36,6 +36,7 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
   private readonly behind = new Map<number, () => ConnectorRuntimeSnapshot>();
   private readonly watched = new Set<RunningRegister>();
   private closed = false;
+  private ran = false;
 
   /** `cpId` keys the rows of the tables that hold several stations. */
   constructor(
@@ -52,10 +53,21 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
     connectorId: number,
     read: () => ConnectorRuntimeSnapshot,
   ): void {
+    this.ran = true;
     const { checkpoints } = this.repositories.connectorRuntime;
     if (this.closed || !checkpoints) return;
     this.behind.set(connectorId, read);
     checkpoints.note(this);
+  }
+
+  /** A connector of a station without a database has run, or its modem was
+   *  changed: with a database there would be a row. Only the import asks. */
+  noteRun(): void {
+    this.ran = true;
+  }
+
+  get hasRun(): boolean {
+    return this.ran;
   }
 
   /** Ask `register` at every checkpoint whether it moved. Returns the way to
@@ -254,6 +266,7 @@ export class RepositoryStationStore implements StationStore, CheckpointedStore {
         r.engineState.save(this.cpId, change.state);
         return;
       case "modem":
+        this.ran = true;
         r.modem.save(change.document);
         return;
       case "configuration":

@@ -37,6 +37,7 @@ import type {
   TlsClientIdentity,
 } from "./certificateStoreTypes";
 import {
+  entryToRow,
   hierarchyRootUse,
   isPromiseLike,
   rowToEntry,
@@ -658,25 +659,14 @@ export class CertificateStore {
 
   /** Stores `entry`; `false` (logged) when the repository refuses it. */
   private persist(entry: Entry): boolean {
-    const [body, installedAt] =
-      entry.kind === "root"
-        ? [
-            { pem: entry.value.pem, hashData: entry.value.hashData },
-            entry.value.installedAt,
-          ]
-        : [
-            { pems: entry.value.pems, hashData: entry.value.hashData },
-            entry.value.storedAt,
-          ];
     return this.runSafely("persist certificate", () =>
-      this.repository.insert({
-        seq: entry.seq,
-        kind: entry.kind,
-        use: entry.value.use,
-        body: JSON.stringify(body),
-        installedAt,
-      }),
+      this.repository.insert(entryToRow(entry)),
     );
+  }
+
+  /** The certificates as they are stored: no pending CSR, no private key. */
+  storedCertificates(): StoredCertificate[] {
+    return this.#entries.map(entryToRow);
   }
 
   /** Drops cached OCSP responses no stored chain member matches any more. */

@@ -47,6 +47,7 @@ import type {
   PowerRestoreOptions,
   PowerRestoreResult,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
+import type { ChargePointRepositories } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargePointRepositories";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import type {
   BootNotification,
@@ -401,6 +402,7 @@ export class CLIChargePointService {
     /** #495: the daemon-wide scenario definitions; defaults to a store of
      *  this service's own on `database`. */
     scenarios?: ScenarioRepository,
+    private readonly repositories?: ChargePointRepositories,
   ) {
     this._init = { ...init, labels: normalizeLabels(init.labels) };
     noteStationSecrets(this, () => this._init);
@@ -489,6 +491,7 @@ export class CLIChargePointService {
       },
       {
         database: this.database,
+        repositories,
         simulation: processSimulationOptions(init.cpId),
       },
     );
@@ -1659,6 +1662,7 @@ export class CLIChargePointService {
   private runtimePersistenceHost(): RuntimePersistenceHost {
     const self = (): CLIChargePointService => this;
     return {
+      imported: this.repositories !== undefined,
       get runtime() {
         return self()._runtime;
       },
@@ -1753,7 +1757,7 @@ export class CLIChargePointService {
     connectorId: number,
   ): void {
     // Nothing to write to: the snapshot itself is most of the cost.
-    if (!this.database) return;
+    if (!this.database) return this._chargePoint.stationStore.noteRun();
     return persistConnectorRuntime(this._lifecycleHost, connector, connectorId);
   }
 
@@ -1798,10 +1802,7 @@ export class CLIChargePointService {
   /**
    * Keep the engine's own state (notification statuses, the `ctx.state` of
    * behaviors) in the `engine_state` row. Read back here, in the constructor,
-   * so a behavior loaded afterwards adopts its stored `ctx.state` whatever the
-   * order of restore and load; the row of a charge point that never existed is
-   * absent and reads as the initial state. A stored value this build cannot
-   * read is ignored.
+   * so a behavior loaded afterwards adopts its stored `ctx.state`.
    */
   private persistEngineState(): void {
     persistEngineState(this.runtimePersistenceHost());

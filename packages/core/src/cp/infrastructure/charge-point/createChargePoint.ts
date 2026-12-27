@@ -10,6 +10,7 @@ import type {
   ChargePointDeps,
   ChargePointServiceFactories,
 } from "../../domain/charge-point/ChargePointDeps";
+import type { ChargePointRepositories } from "../../domain/persistence/ChargePointRepositories";
 import type { Database } from "../../domain/persistence/Database";
 import type { BootNotification } from "../../domain/types/OcppTypes";
 import type { OcppTlsOptions } from "../../domain/transport/ConnectionSecurity";
@@ -42,7 +43,8 @@ const DEFAULT_DEPS: Omit<ChargePointDeps, "logSink" | "repositories"> = {
  * repositories are built on (#878), `null` for in-memory state, and
  * `services`: replacements for the default service factories (a load profile
  * swaps the timeline and the state history for no-ops: each costs ~50 heap
- * objects per charge point).
+ * objects per charge point). `repositories` replaces the ones built on
+ * `database` (an import without a database).
  */
 export function createChargePoint(
   id: string,
@@ -62,6 +64,10 @@ export function createChargePoint(
   tls?: OcppTlsOptions,
   simulation: ChargePointSimulationOptions = {},
   services: Partial<ChargePointServiceFactories> = {},
+  repositories: ChargePointRepositories = createChargePointRepositories(
+    id,
+    database,
+  ),
 ): ChargePoint {
   return new ChargePoint(
     id,
@@ -84,7 +90,7 @@ export function createChargePoint(
       ...DEFAULT_DEPS,
       ...services,
       logSink: new LogRepository(database),
-      repositories: createChargePointRepositories(id, database),
+      repositories,
     },
   );
 }

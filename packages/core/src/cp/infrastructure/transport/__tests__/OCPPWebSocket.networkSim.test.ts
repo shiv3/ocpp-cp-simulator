@@ -135,14 +135,11 @@ describe("OCPPWebSocket Network Simulation", () => {
   });
 
   describe("disabled bit-identical behavior", () => {
-    // Lot 5, step 1: the ocpp-ts session writes the socket, and reads it, a
-    // few microtasks after the station; the order and the frames are the same.
-    it("sendAction should send without a delay when network sim is disabled", async () => {
+    it("sendAction should send synchronously when network sim is disabled", () => {
       const gen = ws.currentGeneration();
       const result = ws.sendAction("msg-1", "Heartbeat", {}, gen);
 
       expect(result).toBe(true);
-      await vi.advanceTimersByTimeAsync(0);
       expect(fakeWs.sent.length).toBe(1);
       expect(fakeWs.sent[0]).toContain("Heartbeat");
     });
@@ -173,6 +170,9 @@ describe("OCPPWebSocket Network Simulation", () => {
       expect(settlements[0]).toEqual({ outcome: "written" });
     });
 
+    // Lot 5: on 1.6 the ocpp-ts session reads each frame the simulation
+    // releases, and hands it back a few microtasks later; the order and the
+    // frames are the same.
     it("onmessage should dispatch without a delay when disabled", async () => {
       const messages: Array<[number, string, string]> = [];
       ws.setMessageHandler((type, id, action) => {
@@ -650,13 +650,12 @@ describe("OCPPWebSocket Network Simulation", () => {
       expect(fakeWs2.sent.length).toBe(0);
     });
 
-    it("sendAction returns true when socket IS open (disabled + socket open)", async () => {
+    it("sendAction returns true when socket IS open (disabled + socket open)", () => {
       // This is the common case with socket open (from beforeEach setup)
       const gen = ws.currentGeneration();
       const result = ws.sendAction("msg-1", "Heartbeat", {}, gen);
 
       expect(result).toBe(true);
-      await vi.advanceTimersByTimeAsync(0);
       expect(fakeWs.sent.length).toBe(1);
     });
 

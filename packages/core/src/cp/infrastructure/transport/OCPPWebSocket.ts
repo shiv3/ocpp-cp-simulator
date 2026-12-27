@@ -243,10 +243,15 @@ export class OCPPWebSocket implements ChargePointSocket {
     this._currentGeneration = new GenerationTokenImpl(this._generationCounter);
     const controllerHost: ControllerHost = {
       writeUpstream: (raw: string) => {
-        writeUpstreamPhysical(this._ws, raw, this._logger, this._session);
+        writeUpstreamPhysical(this._ws, raw, this._logger);
         this.observers.emit("frameSent", { raw });
       },
-      dispatchDownstream: (raw: string) => this.injectDownstream(raw),
+      // Lot 5: the ocpp-ts session of a 1.6 socket reads what the simulation
+      // releases, and hands the station each frame it claims.
+      dispatchDownstream: (raw: string) => {
+        if (this._session) this._session.received(raw);
+        else this.injectDownstream(raw);
+      },
       requestSimulatedDisconnect: (reconnectDelayMs, ruleId, ruleType) =>
         this.simulateConnectionLoss(reconnectDelayMs, ruleId, ruleType),
       log: (message: string) => this._logger.info(message, LogType.NETWORK_SIM),
@@ -265,6 +270,7 @@ export class OCPPWebSocket implements ChargePointSocket {
       closeCauseOf: (token) => this._closer.closeCauseOf(token),
       reportClose: (token, ev) => this._closer.reportClose(token, ev),
       clearHandshakeTimer: () => this.clearHandshakeTimer(),
+      injectDownstream: (raw) => this.injectDownstream(raw),
     });
     // Read by the collaborators through `host` (ws/socketHost.ts) only.
     void [

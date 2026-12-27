@@ -1,5 +1,5 @@
 import { createStation, defineOffer } from "@open-ocpp-stack/ocpp-ts";
-import { claimFrames, sendRaw } from "@open-ocpp-stack/ocpp-ts/rpc/testing";
+import { claimFrames } from "@open-ocpp-stack/ocpp-ts/rpc/testing";
 import {
   close as closeConnection,
   connectWebSocket,
@@ -22,23 +22,30 @@ const OFFERS = {
 
 export type SessionVersion = keyof typeof OFFERS;
 
-/** A JSON session, as the raw-frame functions take it. */
-type JsonSession = Parameters<typeof sendRaw>[0];
+/** A JSON session, as `claimFrames` takes it. */
+type JsonSession = Parameters<typeof claimFrames>[0];
 
 /** What a station session hands back to the socket that owns it. */
 export interface StationSessionHooks {
   /** Each text the CSMS sent, in order, which the session claimed. */
   readonly onText: (raw: string) => void;
-  /** A raw write that the session did not take. */
-  readonly onWriteFailed: (reason: string) => void;
+  /**
+   * Writes a text of the session through the network simulation, which
+   * calls `done` once it knows what became of it: without an error once
+   * written, with a `NotTransmittedError` when it never left.
+   */
+  readonly write: (raw: string, done?: (error?: unknown) => void) => void;
 }
 
 /**
  * One ocpp-ts station session over a socket that the station's own opener
  * already opened (security profiles, TLS, proxies and the refusal probe stay
- * the opener's until #1057). Lot 5, step 1, of the migration to ocpp-ts: the
- * session owns the socket, and claims every frame it reads, so the station's
- * own correlation still answers every action. The pings stay the station's.
+ * the opener's until #1057). Lot 5 of the migration to ocpp-ts: the session
+ * sits above the network simulation, which hands it every frame the CSMS
+ * sent, and claims each one, so the station's own correlation still answers
+ * every action. The station writes its own frames to the simulation, beside
+ * the session; what the session writes goes through the same simulation
+ * (`hooks.write`). The pings stay the station's.
  */
 export interface StationSession {
   /**
@@ -47,9 +54,7 @@ export interface StationSession {
    * then closes the socket. What the socket told before is kept for it.
    */
   readonly ready: Promise<boolean>;
-  /** Writes a text after the ones before it, once ready: never throws. */
-  write(raw: string): void;
-  /** The socket's events, which the opener receives first. */
+  /** The socket's events: a text once the network simulation released it. */
   received(raw: string): void;
   closed(code: number, clean: boolean): void;
   errored(): void;
@@ -62,7 +67,11 @@ export interface StationSession {
  * the SDK's `ClientSocket`. Events reach the SDK's listener once it listens,
  * the earlier ones first.
  */
-function adopted(ws: OcppSocket, protocol: string) {
+function adopted(
+  ws: OcppSocket,
+  protocol: string,
+  write: StationSessionHooks["write"],
+) {
   const early: Array<(to: SocketListener) => void> = [];
   let listener: SocketListener | undefined;
   const tell = (event: (to: SocketListener) => void) => {
@@ -74,7 +83,8 @@ function adopted(ws: OcppSocket, protocol: string) {
       return ws.readyState;
     },
     protocol,
-    send: (text) => ws.send(text),
+    send: (text) => write(text),
+    sendWithCompletion: (text, done) => write(text, done),
     // The opener closes the socket; its end reaches the session through
     // `closed`.
     close: () => {},
@@ -104,9 +114,8 @@ export function openStationSession(params: {
   readonly onRefused: (reason: string) => void;
 }): StationSession {
   const { ws, version, hooks } = params;
-  const { adapter, tell } = adopted(ws, params.protocol);
+  const { adapter, tell } = adopted(ws, params.protocol, hooks.write);
   const station = createStation({ offers: [OFFERS[version]()] });
-  let session: JsonSession | undefined;
   let connection: { readonly state: string } | undefined;
   let disposed = false;
   const ready = connectWebSocket(station, {
@@ -116,9 +125,7 @@ export function openStationSession(params: {
     // The station's PingTimer pings, and its opener timed the handshake.
     limits: { pingIntervalMs: 0 },
     onSession(opened) {
-      const json = opened as JsonSession;
-      session = json;
-      claimFrames(json, (frame) => {
+      claimFrames(opened as JsonSession, (frame) => {
         hooks.onText(frame.raw);
         return true;
       });
@@ -138,25 +145,8 @@ export function openStationSession(params: {
       return false;
     },
   );
-  let tail: Promise<boolean> = ready;
   return {
     ready,
-    write(raw) {
-      // In order, after the session opened: a text written while it opens
-      // (the station's boot) waits for it.
-      // The submission waits; the write does not hold the next one back.
-      tail = tail.then((ok) => {
-        const live = session;
-        if (!ok || live === undefined) {
-          hooks.onWriteFailed("no session");
-          return ok;
-        }
-        void sendRaw(live, raw).then((result) => {
-          if (!result.ok) hooks.onWriteFailed(result.error.kind);
-        });
-        return ok;
-      });
-    },
     received: (raw) => tell((to) => to.text(raw)),
     closed: (code, clean) => tell((to) => to.close(code, clean)),
     errored: () => tell((to) => to.error()),

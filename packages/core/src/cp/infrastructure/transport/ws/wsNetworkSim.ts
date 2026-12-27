@@ -7,7 +7,6 @@ import {
   type OCPPMessageType,
 } from "../../../domain/types/OcppTypes";
 import type { OcppSocket } from "../wsUrlWithBasic";
-import type { StationSession } from "./stationSession";
 import type { OcppMessagePayload } from "../OCPPWebSocket";
 import { decodeIncoming, encodeCallError } from "../codec/ocppWire";
 
@@ -19,7 +18,6 @@ export function writeUpstreamPhysical(
   ws: OcppSocket | null,
   raw: string,
   logger: Logger,
-  session: StationSession | null = null,
 ): void {
   if (!ws || ws.readyState !== WS_READY_STATE.OPEN) {
     // A delayed frame can reach its release after the socket dropped. Throw
@@ -31,9 +29,7 @@ export function writeUpstreamPhysical(
     logger.warn("WebSocket is not connected", LogType.WEBSOCKET);
     throw new Error("WebSocket is not connected");
   }
-  // Lot 5, step 1: the ocpp-ts session owns the socket and writes it.
-  if (session) session.write(raw);
-  else ws.send(raw);
+  ws.send(raw);
   logger.info(`Sent: ${raw}`, LogType.WEBSOCKET);
 }
 

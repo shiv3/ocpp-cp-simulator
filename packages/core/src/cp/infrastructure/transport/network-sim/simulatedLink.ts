@@ -35,6 +35,31 @@ export interface SimulatedLink {
   dispose(): void;
 }
 
+/**
+ * What a settlement tells a session about its text: nothing once written (or
+ * lost on the simulated wire), a `NotTransmittedError` when the simulation
+ * dropped it before any socket took it, another error when a socket refused
+ * it. `wroteNothing`: a `write_failed` came from a sink that found no open
+ * socket, so the text never left.
+ */
+export function completionOf(
+  settlement: Settlement,
+  wroteNothing: boolean,
+): Error | undefined {
+  switch (settlement.outcome) {
+    case "written":
+      return undefined;
+    case "write_failed":
+      return wroteNothing
+        ? new NotTransmittedError("the simulated link had no open socket")
+        : new Error("the socket refused the text");
+    default:
+      return new NotTransmittedError(
+        `the simulated link dropped the text: ${settlement.outcome}`,
+      );
+  }
+}
+
 type Connection = { socket: ClientSocket; listener?: SocketListener };
 
 /**
@@ -94,21 +119,6 @@ export function simulatedLink(
     options.chargePointId,
   );
 
-  const completionOf = (settlement: Settlement): Error | undefined => {
-    switch (settlement.outcome) {
-      case "written":
-        return undefined;
-      case "write_failed":
-        return refusedBeforeWire
-          ? new NotTransmittedError("the simulated link had no open socket")
-          : new Error("the socket refused the text");
-      default:
-        return new NotTransmittedError(
-          `the simulated link dropped the text: ${settlement.outcome}`,
-        );
-    }
-  };
-
   const wrap = (connection: Connection): ClientSocket => {
     const { socket } = connection;
     return {
@@ -133,7 +143,7 @@ export function simulatedLink(
         let accepted: boolean;
         try {
           accepted = controller.sendUpstream(text, (settlement) =>
-            done(completionOf(settlement)),
+            done(completionOf(settlement, refusedBeforeWire)),
           );
         } catch (error) {
           // The pass-through path writes at once, outside the pipeline.

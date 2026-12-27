@@ -558,7 +558,7 @@ export const cpSnapshotImportParamsSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      "Keep a transaction that is open in the file. Off (default): the connector comes back idle, so no other station's transaction is continued here",
+      "Keep a transaction that is open in the file, and go on where it was: with the vehicle, the time of the next sample and the register of the file. Off (default): the connector comes back idle, so no other station's transaction is continued here",
     ),
   keepWaitingMessages: z
     .boolean()

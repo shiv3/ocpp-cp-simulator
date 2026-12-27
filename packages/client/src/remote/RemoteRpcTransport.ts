@@ -82,7 +82,10 @@ export class RemoteRpcTransport {
         reject: (failure) => settle(() => reject(failure)),
       });
 
-      if (!this.socket.connected) this.socket.connect();
+      // Only a socket that gave up is opened again. One that is connecting (or
+      // reconnecting) sends the request once it is connected; connect() would
+      // make it ask for the namespace twice, and the server ends such a session.
+      if (!this.socket.active) this.socket.connect();
 
       void this.socket
         .timeout(RPC_TIMEOUT_MS)

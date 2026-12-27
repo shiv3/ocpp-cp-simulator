@@ -17,7 +17,13 @@ import {
   INFLIGHT_CAP,
 } from "@ocpp-cp-simulator/contracts/limits";
 import { appVersion } from "../appVersion";
-import { canUseHttpRoute, principalForAuthMode, type Principal } from "./authz";
+import {
+  canUseHttpRoute,
+  principalForAuthMode,
+  principalOfUser,
+  type Principal,
+} from "./authz";
+import { authenticateUser, type WebConsoleBasicAuth } from "./basicAuthUsers";
 import {
   applyCors,
   forbidden,
@@ -283,37 +289,6 @@ export function parseBasicAuthHeader(
   };
 }
 
-/**
- * Constant-time comparison of supplied creds vs the configured creds.
- * Length differences are inferred from the buffer comparison itself, so
- * an attacker can still time-distinguish "wrong length" from "wrong
- * content" — that leak is fine because the realm name in
- * WWW-Authenticate already announces the server's identity. What we
- * defend against is byte-by-byte secret discovery via response timing.
- */
-export function credentialsMatch(
-  supplied: { username: string; password: string },
-  expected: { username: string; password: string },
-): boolean {
-  return (
-    timingSafeStringEqual(supplied.username, expected.username) &&
-    timingSafeStringEqual(supplied.password, expected.password)
-  );
-}
-
-function timingSafeStringEqual(a: string, b: string): boolean {
-  // Buffer compare is constant-time when lengths match; if they don't,
-  // we return false immediately. Pad to avoid a length-zero edge case.
-  const ba = new TextEncoder().encode(a);
-  const bb = new TextEncoder().encode(b);
-  if (ba.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ba.length; i++) {
-    diff |= ba[i] ^ bb[i];
-  }
-  return diff === 0;
-}
-
 export interface HttpHandlers {
   fetch: (
     req: Request,
@@ -443,7 +418,7 @@ export function createHttpHandlers(deps: {
    *  carry a matching `Authorization: Basic <base64(user:pass)>` header.
    *  Socket.IO transport requests are authenticated by the socket handshake.
    *  Null = no auth (default; backward compatible). */
-  webConsoleBasicAuth?: { username: string; password: string } | null;
+  webConsoleBasicAuth?: WebConsoleBasicAuth | null;
   /**
    * When set, `GET /metrics` renders the Prometheus exposition. Absent, the
    * path 404s like any other — the endpoint is opt-in.
@@ -460,7 +435,7 @@ export function createHttpHandlers(deps: {
   /** Optional MCP handler for POST /mcp. Rate limiting and body cap are
    *  applied. */
   mcp?: {
-    handler: (req: Request) => Promise<Response>;
+    handler: (req: Request, principal: Principal) => Promise<Response>;
     /** Rate limit (calls/sec). Defaults to RPC_RATE_PER_SEC. */
     ratePerSec?: number;
     /** Max in-flight requests. Defaults to INFLIGHT_CAP. */
@@ -514,6 +489,7 @@ export function createHttpHandlers(deps: {
       // creds can't probe internal endpoints via a same-origin request.
       // The health path is intentionally exempt so k8s probes / external
       // load balancers / browser auto-detect can keep working unprompted.
+      let caller = principal;
       if (webConsoleBasicAuth !== null) {
         const socketIoRequest = socketIo?.matches(url.pathname) ?? false;
         // `/metrics` is behind the gate by default, unlike the health path.
@@ -525,8 +501,11 @@ export function createHttpHandlers(deps: {
           metrics !== null &&
           metrics.exemptFromBasicAuth;
         if (url.pathname !== healthPath && !socketIoRequest && !metricsExempt) {
-          const auth = parseBasicAuthHeader(req.headers.get("authorization"));
-          if (!auth || !credentialsMatch(auth, webConsoleBasicAuth)) {
+          const user = authenticateUser(
+            parseBasicAuthHeader(req.headers.get("authorization")),
+            webConsoleBasicAuth,
+          );
+          if (!user) {
             // 401 with WWW-Authenticate so browsers prompt for credentials
             // instead of just showing the 401 body. realm is shown in the
             // prompt; charset hints UTF-8 for non-ASCII passwords.
@@ -538,6 +517,7 @@ export function createHttpHandlers(deps: {
               },
             });
           }
+          caller = principalOfUser(user, webConsoleBasicAuth, principal);
         }
       }
 
@@ -565,7 +545,7 @@ export function createHttpHandlers(deps: {
         return result.then((r) => applyCacheControl(applyCors(r, req, cors)));
       }
 
-      const result = dispatch(req, server);
+      const result = dispatch(req, server, caller);
       if (result instanceof Response) {
         return applyCacheControl(applyCors(result, req, cors));
       }
@@ -576,6 +556,7 @@ export function createHttpHandlers(deps: {
   function dispatch(
     req: Request,
     _server: RuntimeServer,
+    caller: Principal,
   ): Response | Promise<Response> {
     const url = new URL(req.url);
 
@@ -602,10 +583,7 @@ export function createHttpHandlers(deps: {
         });
       }
       // The opt-in exemption already says "anyone who reaches it may read".
-      if (
-        !metrics.exemptFromBasicAuth &&
-        !canUseHttpRoute(principal, "metrics")
-      ) {
+      if (!metrics.exemptFromBasicAuth && !canUseHttpRoute(caller, "metrics")) {
         return new Response("forbidden", { status: 403 });
       }
       return new Response(metrics.render(), {
@@ -682,7 +660,7 @@ export function createHttpHandlers(deps: {
             headers: req.headers,
             body: buffer.byteLength > 0 ? buffer : null,
           });
-          return mcpConfig.handler(reqWithBody);
+          return mcpConfig.handler(reqWithBody, caller);
         })
         .catch(() => new Response("internal error", { status: 500 }))
         .finally(() => {

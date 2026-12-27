@@ -108,6 +108,8 @@
   "cp.connector.register": "累计值",
   "cp.connector.autoMeterValues": "自动电表值",
   "cp.connector.autoEvery": "每 {{seconds}} 秒",
+  "cp.connector.autoOff": "关闭: 电表不会自行变化 (开启时: {{curve}})",
+  "cp.connector.meterFromPower": "电表跟随车辆功率,不使用曲线",
   "cp.connector.editCurve": "编辑曲线…",
   "cp.connector.tag": "标签 {{id}}",
   "cp.controls.title": "模拟器控制",

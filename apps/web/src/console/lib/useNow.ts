@@ -1,12 +1,28 @@
 import { useEffect, useState } from "react";
 
-/** The current time, refreshed every `intervalMs`: re-renders a component
- *  that shows a relative time ("10s ago") with no event of its own. */
-export function useNow(intervalMs = 5_000): number {
-  const [now, setNow] = useState(() => Date.now());
+import { useDataContext } from "@/data/providers/DataProvider";
+import { stationClockOf } from "@/data/stationClock";
+
+/**
+ * The stations' time in epoch ms, refreshed every `intervalMs` while `active`:
+ * what a time a station wrote (a transaction's start, a Heartbeat, a scenario
+ * step) is compared with. It is the browser's clock unless the daemon runs on
+ * a simulated one, where the wall clock says nothing about a station's time.
+ */
+export function useNow(intervalMs = 5_000, active = true): number {
+  const { chargePointService } = useDataContext();
+  const clock = stationClockOf(chargePointService);
+  const [now, setNow] = useState(() => clock.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs]);
+    if (!active) return undefined;
+    const tick = () => setNow(clock.now());
+    tick();
+    const unwatch = clock.watch(tick);
+    const timer = setInterval(tick, intervalMs);
+    return () => {
+      unwatch();
+      clearInterval(timer);
+    };
+  }, [clock, intervalMs, active]);
   return now;
 }

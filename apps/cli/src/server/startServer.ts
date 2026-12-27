@@ -16,6 +16,7 @@ import {
 } from "./socketServer";
 import { createMcpHandler } from "./mcp/mcpServer";
 import { principalForAuthMode } from "./authz";
+import { describeUsers } from "./basicAuthUsers";
 import { RegistryChargePointService } from "./RegistryChargePointService";
 import { openSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/openSqliteDatabase";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
@@ -386,7 +387,8 @@ export async function startServer(
     },
     eventSeq: opts.eventSeq === true,
   });
-  // #979: the one principal every caller that passes the gates acts as
+  // #979: the principal the callers that pass the gates act as, but for the
+  // users of `--web-console-basic-auth-users-file`, who have their own
   // (`--web-console-basic-auth-role` narrows it; default every permission).
   const principal = principalForAuthMode(opts.webConsoleBasicAuth);
   const socketIo = attachSocketIo({
@@ -551,10 +553,7 @@ export async function startServer(
     // Visible-on-startup log line so an operator can confirm the gate is on.
     // Credential values are intentionally not logged.
     serverLog(
-      `HTTP Basic Auth: enabled (health path ${opts.healthPath} exempt` +
-        (opts.webConsoleBasicAuth.role
-          ? `, role ${opts.webConsoleBasicAuth.role})`
-          : ")"),
+      `HTTP Basic Auth: enabled (health path ${opts.healthPath} exempt${describeUsers(opts.webConsoleBasicAuth)})`,
     );
   }
   serverLog(`Health endpoint: GET ${opts.healthPath}`);

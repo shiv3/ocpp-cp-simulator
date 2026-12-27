@@ -33,6 +33,7 @@ import type { TlsTrustWire } from "@ocpp-cp-simulator/contracts/tlsRoot";
 import type { ModemConfig } from "@ocpp-cp-simulator/core/cp/domain/modem/CellularModem";
 import type {
   DisplayMessageWire,
+  MeteringWire,
   ModemWire,
   VehicleStatusWire,
 } from "@ocpp-cp-simulator/contracts/events";
@@ -65,6 +66,9 @@ export interface ConnectorSnapshot {
   electricalLimit?: ElectricalLimitSnapshotWire;
   /** What the vehicle behavior wants (#835); absent without one. */
   vehicle?: VehicleStatusWire;
+  /** The power now and what feeds the register; absent outside a transaction
+   *  (unless the register integrates the power) and from an older daemon. */
+  metering?: MeteringWire;
 }
 
 export interface ChargePointSnapshot {
@@ -277,6 +281,9 @@ export type ChargePointEvent =
       connectorId: number;
       status: OCPPStatus;
       previousStatus: OCPPStatus;
+      /** See `connector-meter`. */
+      powerW?: number;
+      at?: Date;
     }
   | {
       type: "connector-availability";
@@ -287,8 +294,19 @@ export type ChargePointEvent =
       type: "connector-transaction";
       connectorId: number;
       transactionId: number | null;
+      /** When, on a simulated station clock; absent on the platform clock. */
+      at?: Date;
     }
-  | { type: "connector-meter"; connectorId: number; meterValue: number }
+  | {
+      type: "connector-meter";
+      connectorId: number;
+      meterValue: number;
+      /** The active import power at this instant (W), as the station reports
+       *  it; absent from an older daemon. */
+      powerW?: number;
+      /** When, on a simulated station clock; absent on the platform clock. */
+      at?: Date;
+    }
   | { type: "connector-soc"; connectorId: number; soc: number | null }
   | {
       type: "connector-auto-meter";

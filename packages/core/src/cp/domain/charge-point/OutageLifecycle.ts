@@ -488,7 +488,9 @@ export class OutageLifecycle {
     // Offline: events at or below OfflineQueuingSeverity are queued
     // (N07.FR.04, N08.FR.03) until the next boot is Accepted (#538).
     host.monitorEvaluation()?.setOffline();
-    connectors.forEach((connector) => connector.cleanup());
+    // Without a connection a vehicle goes on charging, without power not (#1691).
+    const power = !host.power().poweredOff;
+    connectors.forEach((connector) => connector.cleanup({ power }));
     host.reservationManager().dispose();
     // The Local Authorization List is kept: it is what authorizes while the
     // connection is down (§3.5.3, LocalAuthorizeOffline), so a connection
@@ -515,7 +517,9 @@ export class OutageLifecycle {
     host.logSink().flush();
   }
 
-  reset(reason: BootReason): void {
+  /** What a restart of the station does before its connection comes back:
+   *  the next open boots, with `reason`. */
+  prepareRestart(reason: BootReason): void {
     const host = this.host;
     host.state.bootReason = reason;
     // `smartCharging.profilesLostOn: boot`: the profiles do not survive it.
@@ -526,6 +530,11 @@ export class OutageLifecycle {
     // The reset's own boot goes out at the next open, even when the link is
     // down and the connect below is deferred (#930).
     this.bootOnNextOpen = true;
+  }
+
+  reset(reason: BootReason): void {
+    const host = this.host;
+    this.prepareRestart(reason);
     const webSocket = host.webSocket();
     if (webSocket) {
       // WebSocket CP: use cause-aware internal reset (preserves reconnect reservation)

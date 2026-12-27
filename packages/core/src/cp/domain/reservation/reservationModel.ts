@@ -1,5 +1,6 @@
 import type { ChargePoint } from "../charge-point/ChargePoint";
 import { OCPPStatus, ReservationStatus } from "../types/OcppTypes";
+import type { StartRefusal } from "../../../station-kernel/session";
 import type { Connector } from "../connector/Connector";
 import { reservationsServed } from "../../../station-kernel/reservations";
 import { takesEvse } from "../../../station-kernel/evse";
@@ -170,7 +171,7 @@ export function startRefusalByReservation(
   connectorId: number,
   idTag: string,
   parentOfTag?: string,
-): "reservedForOther" | "noConnectorLeft" | null {
+): Extract<StartRefusal, "reservedForOther" | "noConnectorLeft"> | null {
   const manager = cp.reservationManager;
   const own = manager.reservationFor(connectorId, idTag, parentOfTag);
   if (own) {

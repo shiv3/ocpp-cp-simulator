@@ -23,6 +23,8 @@ import {
 
 export interface CpHierarchyRowProps {
   row: CpListRow;
+  /** The stations' time (`useNow`), for the last Heartbeat's age. */
+  now: number;
   /** The connector grid is folded away (kept by the page, not in the URL). */
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -35,6 +37,7 @@ export interface CpHierarchyRowProps {
  */
 const CpHierarchyRow: React.FC<CpHierarchyRowProps> = ({
   row,
+  now,
   collapsed,
   onToggleCollapse,
 }) => {
@@ -136,7 +139,7 @@ const CpHierarchyRow: React.FC<CpHierarchyRowProps> = ({
         {row.connected && (
           <span className="ml-auto font-mono text-[11.5px] text-cx-muted">
             {t("dashboard.row.heartbeat", {
-              time: formatRelativeTime(lastHeartbeat(row)),
+              time: formatRelativeTime(lastHeartbeat(row), now),
             })}
           </span>
         )}

@@ -7,19 +7,21 @@ import {
   formatKw,
   type PowerPoint,
 } from "./powerCurve";
-import type { PowerSample } from "./useConnectorPower";
+import { powerPoints, type PowerSample } from "./useConnectorPower";
 
 export interface PowerSparklineProps {
   /** Meter readings of the transaction, oldest first. */
   samples: PowerSample[];
-  /** When the transaction started (ms), else the first reading's time. */
+  /** When the transaction started (ms), else the first reading's time; on
+   *  the stations' clock, as `now` and the readings are. */
   startedAt: number | null;
   now: number;
   /** The EV's max power: the top grid line. */
   maxKw: number;
-  /** Power now (slope of the last two readings). */
+  /** Power now. */
   powerKw: number;
-  /** The configured auto meter curve, drawn as a dotted ghost. */
+  /** The auto meter curve that moves the register, drawn as a dotted ghost;
+   *  empty when none does. */
   ghost: PowerPoint[];
 }
 
@@ -53,15 +55,7 @@ const PowerSparkline: React.FC<PowerSparklineProps> = ({
     </div>
   );
 
-  // Power between consecutive readings, placed at the later one.
-  const powers = samples.slice(1).map((s, i) => {
-    const prev = samples[i];
-    const ms = s.t - prev.t;
-    return {
-      t: s.t,
-      kw: ms > 0 ? Math.max(0, ((s.wh - prev.wh) / ms) * 3600) : 0,
-    };
-  });
+  const powers = powerPoints(samples);
 
   const t0 = startedAt ?? samples[0]?.t ?? now;
   const ghostMs = curveDurationMin(ghost) * 60_000;

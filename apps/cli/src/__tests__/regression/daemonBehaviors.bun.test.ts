@@ -22,7 +22,18 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const port = () => 41000 + Math.floor(Math.random() * 15000);
+// Ask the OS for a free port: a random one can already be in use on a busy
+// machine, and the daemon then exits at once.
+function port(): number {
+  const probe = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: () => new Response(),
+  });
+  const p = probe.port!;
+  probe.stop(true);
+  return p;
+}
 function daemon(p: number, args: string[]) {
   const proc = Bun.spawn(["bun", MAIN, "--http-port", String(p), ...args], {
     stdout: "pipe",
@@ -35,7 +46,13 @@ function daemon(p: number, args: string[]) {
 async function up(p: number, proc: any, ms = 15000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (proc.exitCode !== null) return false;
+    if (proc.exitCode !== null) {
+      console.log(
+        `daemon exited with ${proc.exitCode}:`,
+        await new Response(proc.stderr).text(),
+      );
+      return false;
+    }
     try {
       const r = await fetch(
         `http://127.0.0.1:${p}/socket.io/?EIO=4&transport=polling`,
@@ -95,13 +112,7 @@ describe("real daemon", () => {
     await d1.exited;
     const p2 = port();
     const d2 = daemon(p2, args);
-    const ok = await up(p2, d2);
-    if (!ok)
-      console.log(
-        "second daemon stderr:",
-        await new Response(d2.stderr).text(),
-      );
-    expect(ok).toBe(true);
+    expect(await up(p2, d2)).toBe(true);
   }, 40000);
 
   it("--use-behavior is honoured (or refused) for a charge point restored from the state db", async () => {

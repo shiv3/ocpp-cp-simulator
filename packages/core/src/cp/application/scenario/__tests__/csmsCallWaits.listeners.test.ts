@@ -71,6 +71,44 @@ describe("waitForCsmsCall listener lifecycle", () => {
     expect(count("disconnected")).toBe(0);
   });
 
+  it("a payload value may be a $match matcher (captures by operator, not equality)", async () => {
+    const { cp, events } = fakeChargePoint();
+    const wait = waitForCsmsCall(cp, "ChangeConfiguration", {
+      key: "ConnectorSwitch3to1PhaseSupported",
+      value: { $match: { includes: "Power" } },
+    });
+    events.emit("incomingCallReceived", {
+      action: "ChangeConfiguration",
+      payload: { key: "ConnectorSwitch3to1PhaseSupported", value: "Energy" },
+    });
+    expect(await settled(wait.promise)).toBe("pending");
+    events.emit("incomingCallReceived", {
+      action: "ChangeConfiguration",
+      payload: {
+        key: "ConnectorSwitch3to1PhaseSupported",
+        value: "Power.Offered,Energy",
+      },
+    });
+    expect(await settled(wait.promise)).toBe("resolved");
+  });
+
+  it("an absent key is matched by exists: false", async () => {
+    const { cp, events } = fakeChargePoint();
+    const wait = waitForCsmsCall(cp, "GetConfiguration", {
+      key: { $match: { exists: false } },
+    });
+    events.emit("incomingCallReceived", {
+      action: "GetConfiguration",
+      payload: { key: ["A"] },
+    });
+    expect(await settled(wait.promise)).toBe("pending");
+    events.emit("incomingCallReceived", {
+      action: "GetConfiguration",
+      payload: {},
+    });
+    expect(await settled(wait.promise)).toBe("resolved");
+  });
+
   it("a disconnect rejects the wait and removes both listeners", async () => {
     const { cp, events, count } = fakeChargePoint();
     const wait = waitForCsmsCall(cp, "Reset");

@@ -108,6 +108,8 @@
   "cp.connector.register": "register",
   "cp.connector.autoMeterValues": "Auto meter values",
   "cp.connector.autoEvery": "every {{seconds}} s",
+  "cp.connector.autoOff": "off: nothing moves the meter by itself (when on: {{curve}})",
+  "cp.connector.meterFromPower": "the meter follows the vehicle's power, no curve applies",
   "cp.connector.editCurve": "Edit curve…",
   "cp.connector.tag": "Tag {{id}}",
   "cp.controls.title": "Simulator controls",

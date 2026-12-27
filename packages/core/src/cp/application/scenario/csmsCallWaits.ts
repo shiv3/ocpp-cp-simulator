@@ -134,9 +134,11 @@ const scenarioExchangeOf = (
       return { delivered: true };
     }
     if (spec.kind === "error") {
+      // The scenario chose the code: written as given, any code.
       return exchange.respondError(
         spec.errorCode ?? "GenericError",
         spec.errorDescription ?? "",
+        { expert: true },
       );
     }
     // Schema 1.6: the answer is the action's own, for this station's version.

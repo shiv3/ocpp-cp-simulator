@@ -8,7 +8,7 @@ import {
 } from "../../../domain/types/OcppTypes";
 import type { OcppSocket } from "../wsUrlWithBasic";
 import type { MessageHandler, OcppMessagePayload } from "../OCPPWebSocket";
-import { decodeIncoming } from "../codec/ocppWire";
+import { decodeIncoming, encodeCallError } from "../codec/ocppWire";
 
 /**
  * Physical send (the actual websocket.send call).
@@ -47,15 +47,34 @@ export interface IncomingDispatchContext {
 }
 
 /**
+ * The station's policy for a signed CALL (OCPP 2.0.1 and 2.1 Part 4 §7): it
+ * supports no signed message, so it cannot extract the encapsulated one
+ * (§7.2) and answers it as it always did (#1060), as a CALL of the wrong
+ * length. A decision of the station, not of the codec: the SDK decodes a
+ * signed CALL as valid OCPP-J, and its own sessions drop one, unanswered,
+ * until signed messages land (open-ocpp-stack/ocpp-ts#54).
+ */
+export const SIGNED_CALL_POLICY = Object.freeze({
+  errorCode: "RpcFrameworkError",
+  errorDescription: "CALL does not have 4 elements",
+});
+
+/**
  * Dispatch incoming message through the normal parse/validate path.
  * This is what the ControllerHost.dispatchDownstream calls after any delay.
  *
- * Frames are decoded by the SDK (open-ocpp-stack/ocpp-ts#34). A frame that is
- * not OCPP-J for the connection's version is logged and answered with the
- * CALLERROR (or, on 2.1, CALLRESULTERROR) the SDK says it is owed, if any
- * (docs/analyses/ocpp-protocol-stack.md#malformed-frames); it never reaches
- * the message handler. The interceptor still sees every array of 3 to 5
- * elements first, malformed or not.
+ * In order:
+ *
+ * 1. The SDK decodes the frame (open-ocpp-stack/ocpp-ts#34), parsing it once.
+ * 2. The #393 interceptor sees every array of 3 to 5 elements, malformed or
+ *    not, and a frame it consumes goes no further: neither the SDK's verdict
+ *    nor the station's policies apply to it. Decoding comes first only so the
+ *    text is parsed once; the interceptor is handed the parsed array.
+ * 3. A frame the SDK refused is logged and answered with the CALLERROR (or,
+ *    on 2.1, CALLRESULTERROR) the SDK says it is owed, if any
+ *    (docs/analyses/ocpp-protocol-stack.md#malformed-frames).
+ * 4. A signed CALL is answered per {@link SIGNED_CALL_POLICY}.
+ * 5. Any other frame reaches the message handler.
  */
 export function dispatchIncomingFrame(
   raw: string,
@@ -83,8 +102,21 @@ export function dispatchIncomingFrame(
     if (incoming.reply !== null) ctx.reply(incoming.reply);
     return;
   }
-  // A valid unsigned frame is an array of 3 to 5 elements.
   const { frame } = incoming;
+  if (frame[0] === 2 && frame.length === 5) {
+    ctx.logger.error(
+      "Invalid message format: signed CALL not supported",
+      LogType.WEBSOCKET,
+    );
+    const reply = encodeCallError(
+      ctx.ocppVersion,
+      frame[1],
+      SIGNED_CALL_POLICY.errorCode,
+      SIGNED_CALL_POLICY.errorDescription,
+    );
+    if (reply.ok) ctx.reply(reply.raw);
+    return;
+  }
 
   try {
     const messageHandler = ctx.handler();

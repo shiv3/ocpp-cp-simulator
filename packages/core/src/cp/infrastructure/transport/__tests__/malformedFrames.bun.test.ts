@@ -84,6 +84,7 @@ describe("malformed frames from the CSMS (#1060)", () => {
         const answerTo = (id: string) => (frame: unknown[]) =>
           (frame[0] === 4 || frame[0] === 5) && frame[1] === id;
         try {
+          const from = csms.received.length;
           csms.sendText("this is not json");
           if (expected.notJson) {
             expect(await csms.waitForFrame(answerTo("-1"))).toEqual(
@@ -104,19 +105,26 @@ describe("malformed frames from the CSMS (#1060)", () => {
           }
 
           // No answer is due for these; a CALL sent after them is answered,
-          // and by then nothing answered them.
+          // and by then every answer the frames above got has arrived. The
+          // answers are compared as a multiset: whatever id an unexpected one
+          // carries ("", "-1", an echoed one), it is counted.
           csms.sendText('[7,"u1","X",{}]');
           csms.sendText('[4,"u3",42,"no",{}]');
           csms.sendText('[2,"probe","NoSuchAction",{}]');
           await csms.waitForFrame(answerTo("probe"));
-          const unexpected = csms.received.filter(
-            (frame) =>
-              (frame[0] === 3 || frame[0] === 4 || frame[0] === 5) &&
-              (["u1", "u3"].includes(frame[1] as string) ||
-                (frame[1] === "u2" && !expected.resultArity) ||
-                (frame[1] === "-1" && !expected.notJson)),
+          const answers = csms.received
+            .slice(from)
+            .filter(
+              (frame) =>
+                (frame[0] === 3 || frame[0] === 4 || frame[0] === 5) &&
+                frame[1] !== "probe",
+            );
+          const due = [expected.notJson, expected.arity, expected.resultArity]
+            .filter((frame) => frame !== undefined && frame !== null)
+            .map((frame) => JSON.stringify(frame));
+          expect(answers.map((frame) => JSON.stringify(frame)).sort()).toEqual(
+            due.sort(),
           );
-          expect(unexpected).toEqual([]);
         } finally {
           stopAnswering();
           cp.disconnect();

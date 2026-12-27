@@ -162,9 +162,11 @@ export class CallRunner {
       return;
     }
     if ("error" in outcome) {
+      // The behavior chose the code: written as given, any code.
       exchange.replyError(outcome.error.code, outcome.error.description, {
         effect,
         onEffectDropped: dropped,
+        expert: true,
       });
       return;
     }

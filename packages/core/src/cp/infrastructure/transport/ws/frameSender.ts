@@ -3,6 +3,9 @@ import {
   encodeCall,
   encodeCallError,
   encodeCallResult,
+  encodeExpertCallError,
+  isVersionErrorCode,
+  wireVersionOf,
   type EncodedFrame,
 } from "../codec/ocppWire";
 import { LogType } from "../../../shared/Logger";
@@ -122,6 +125,38 @@ export class FrameSender {
           payload.errorDescription,
           payload.errorDetails,
         ),
+      ),
+      onSettled,
+    );
+  }
+
+  /**
+   * The expert CALLERROR: one a user chose (a scenario, a behavior, an inbound
+   * policy or override), written as given by the simulator's own encoder,
+   * through the same gates and settlement as `sendError`. A code the version
+   * does not define is sent, on purpose (negative tests), and logged, so a
+   * misspelt one shows.
+   */
+  public sendExpertError(
+    messageId: string,
+    payload: OcppMessageErrorPayload,
+    gen: GenerationToken,
+    onSettled?: (s: Settlement) => void,
+  ): void {
+    if (this.replyGateClosed(gen, onSettled)) return;
+    const { ocppVersion } = this.host;
+    if (!isVersionErrorCode(ocppVersion, payload.errorCode)) {
+      this.host.logger.warn(
+        `CALLERROR code ${payload.errorCode} is not defined by OCPP ${wireVersionOf(ocppVersion)}: sent as given`,
+        LogType.WEBSOCKET,
+      );
+    }
+    this.writeReply(
+      encodeExpertCallError(
+        messageId,
+        payload.errorCode,
+        payload.errorDescription,
+        payload.errorDetails,
       ),
       onSettled,
     );

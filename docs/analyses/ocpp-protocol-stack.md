@@ -423,35 +423,56 @@ lot.
 
 - **Outbound** (`ws/frameSender.ts`). Accepted frames are byte for byte what
   `JSON.stringify` produced before: measured over the whole bun suite, no
-  golden wire fixture changed because of the encoder. Members whose value is
-  `undefined` are dropped before encoding, as `JSON.stringify` did, because the
-  SDK refuses them. A frame the SDK still refuses (a message id longer than 36
-  characters, a non-plain value, a 2.x error description longer than 255
-  characters) is not sent: the station logs `Frame not sent: <message>
+  golden wire fixture changed because of the encoder. The adapter builds the
+  SDK's typed frames (`CallFrame`, `CallResultFrame`, `CallErrorFrame` of the
+  version's codes) with no cast: a payload that is not an object or `null` is
+  refused before the SDK is called. A frame the SDK refuses (a message id
+  longer than 36 characters, a non-plain value, a 2.x error description longer
+  than 255 characters) is not sent: the station logs `Frame not sent: <message>
 (<reason>)`, `sendAction` returns `false`, and a refused CALLRESULT or
   CALLERROR settles as `write_failed`.
-- **Error codes outside the version's table.** A scenario or a behavior may ask
-  for a code the version does not define (`FormatViolation` on 1.6, for
-  example). Such a CALLERROR is sent as a raw frame through `ocpp-rpc`'s
-  encoder rather than refused, so expert and negative-test scenarios keep
-  working.
-- **Inbound** (`ws/wsNetworkSim.ts`, `dispatchIncomingFrame`). Each frame is
-  parsed once, by `decodeFrame`; the #393 interceptor still sees every array of
-  3 to 5 elements first, malformed or not, then the SDK's diagnostic says
-  whether a reply is due. The reply is encoded by the SDK and goes out through
-  `FrameSender.sendRaw` as before. A signed 2.x CALL (`[2, id, {}, "X-Signed",
-{}]`) is valid OCPP-J, but the station has no signed messages: the adapter
-  answers it as before, `RpcFrameworkError` "CALL does not have 4 elements".
+- **One normalization, on purpose.** The station's payload builders set
+  optional members to `undefined`, which `JSON.stringify` drops and the SDK
+  refuses. `withoutUndefinedMembers` drops them before encoding, which changes
+  no byte JSON wrote, and nothing else: an `undefined` array element or a hole
+  (JSON writes `null`), a `Date`, a class instance, a `toJSON` and a cycle are
+  left for the SDK to refuse. It never throws: it does not walk past 256
+  levels or into an object already on its path. `codec/__tests__/ocppWire.test.ts`
+  pins each case. Whether the SDK should offer this as an explicit encode
+  option, or the builders stop writing `undefined`, is a follow-up question.
+- **Two CALLERROR paths.** The station's own CALLERRORs (`NotImplemented`,
+  violations, `InternalError`, …) go through `encodeCallError`, which refuses a
+  code the version does not define (`unknown-error-code`), so a misspelt code
+  is not sent. A CALLERROR whose code a user chose (a scenario's
+  `callResponse`, a response override of mode `callError`, a behavior's error
+  or `onBusy` answer, an inbound policy) is marked `expert: true` at its call
+  site and goes through `FrameSender.sendExpertError`: written as given by
+  `ocpp-rpc`'s encoder, any code (`FormatViolation` on 1.6, for example), and a
+  code outside the version's table is logged.
+- **Inbound** (`ws/wsNetworkSim.ts`, `dispatchIncomingFrame`), in order: the
+  SDK decodes the frame, once; the #393 interceptor sees every array of 3 to 5
+  elements, malformed or not, and a frame it consumes goes no further (no
+  verdict, no policy: decoding comes first only so the text is parsed once);
+  a refused frame gets the reply the SDK's diagnostic says is due, encoded by
+  the SDK and sent through `FrameSender.sendRaw`; a signed 2.x CALL
+  (`[2, id, {}, "X-Signed", {}]`), valid OCPP-J, is answered per the station's
+  `SIGNED_CALL_POLICY`: it supports no signed message, and answers as before,
+  `RpcFrameworkError` "CALL does not have 4 elements". The SDK's own sessions
+  drop such a CALL unanswered until signed messages land
+  ([ocpp-ts#54](https://github.com/open-ocpp-stack/ocpp-ts/issues/54)).
 
 Where the SDK's verdicts differ from the [decision table](#decision-table)
 above (the SDK's reasoning is its `docs/ocpp-j-codec.md`):
 
-| Frame received                           | Before (#1060)                              | Now (SDK)                                                              |
-| ---------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
-| 1.6, not JSON                            | `[4,"-1","GenericError",…,{}]`              | ignored                                                                |
-| 1.6, CALL not of 4 elements              | `[4,"<id>","GenericError",…,{}]`            | `[4,"<id>","FormationViolation",…,{}]`                                 |
-| 2.1, CALLRESULT not of 3 elements        | not answered                                | `[5,"<id>","RpcFrameworkError",…,{}]` (CALLRESULTERROR)                |
-| 2.x, CALL whose payload is not an object | `FormatViolation` (schema validation, #715) | `[4,"<id>","ProtocolError","Payload is not a JSON object or null",{}]` |
+| Frame received                                                | Before (#1060)                                  | Now (SDK)                                                              |
+| ------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------- |
+| 1.6, not JSON, or JSON that is not an array                   | `[4,"-1","GenericError",…,{}]`                  | ignored                                                                |
+| Any version, first element not a number (`["2","m1",…]`)      | CALLERROR under the id if readable, else `"-1"` | ignored                                                                |
+| 1.6, CALL whose id cannot be read                             | `[4,"-1","GenericError",…,{}]`                  | ignored                                                                |
+| 1.6, CALL whose action is missing or not a string             | `[4,"<id>","GenericError",…,{}]`                | `[4,"<id>","FormationViolation",…,{}]`                                 |
+| 1.6, CALL not of 4 elements                                   | `[4,"<id>","GenericError",…,{}]`                | `[4,"<id>","FormationViolation",…,{}]`                                 |
+| 2.1, CALLRESULT not of 3 elements, or whose id cannot be read | not answered                                    | `[5,"<id>" or "-1","RpcFrameworkError",…,{}]` (CALLRESULTERROR)        |
+| 2.x, CALL whose payload is not an object                      | `FormatViolation` (schema validation, #715)     | `[4,"<id>","ProtocolError","Payload is not a JSON object or null",{}]` |
 
 The descriptions are the SDK's (`Frame is not valid JSON`, `Message type 2
 expects 4 elements, got 3`, …). The golden fixture
@@ -463,6 +484,29 @@ assert the new verdicts.
 **Rollback.** Reverting the lot restores the `ocpp-rpc`
 codec on the production path, the #1060 verdicts and the old fixture line.
 Nothing is persisted in the new format.
+
+### Lot 1 scope, and the consolidation that follows
+
+Lot 1 is an integration milestone: the SDK is on the production wire path,
+and nothing else moved. It removes no protocol code: the adapter
+(`codec/ocppWire.ts`) is added beside `packages/ocpp-rpc` and `callFrame.ts`,
+which other paths still use. Deleting them is a separate milestone, with these
+targets (line counts at lot 1):
+
+| Local code                                                                                    | Still used by                                                                                                                                                | SDK replacement                                                | Deletion target                                                                            |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `ocpp-rpc/src/frames.ts` (291): CALL, CALLERROR, SEND, CALLRESULTERROR encoders and a decoder | expert frames only: `callFrame.ts` (`ExpertCalls`), `ocppWire.ts` (expert CALLERROR), `InboundCallGate.ts` and `StationMessaging.ts` (SEND, CALLRESULTERROR) | none for frames written as given; `encodeFrame` for valid ones | one local expert-frame writer in `codec/`, then delete `frames.ts` and `callFrame.ts` (11) |
+| `ocpp-rpc/src/malformedFrames.ts` (57)                                                        | `RpcEndpoint` only: production takes the SDK's verdicts                                                                                                      | `decodeFrame`'s diagnostic                                     | delete with `RpcEndpoint`                                                                  |
+| `ocpp-rpc/src/RpcEndpoint.ts` (463), `typed.ts` (191), `platformClock.ts` (21)                | the package's own tests: no production consumer                                                                                                              | `/rpc` sessions                                                | delete; nothing to migrate                                                                 |
+| `ocpp-rpc/src/CallWaiters.ts` (64)                                                            | `transport/CallWaiters.ts`                                                                                                                                   | the SDK session's pending calls                                | the session lot (an SDK session over the simulator's socket, as the M5 spike did)          |
+| `ocpp-rpc/src/dialects.ts` (65), `violationKind.ts` (57), `validation.ts` (76)                | `codec/validateV16.ts`, `validateV2x.ts`, `violationKind.ts`, `verification/csmsResponseValidation.ts`                                                       | `/validation` and `rpcErrorCodes`                              | the validation lot                                                                         |
+| `codec/validateV16.ts`, `validateV201.ts`, `validateV21.ts`, `validateV2x.ts` (259)           | inbound and outbound schema checks                                                                                                                           | `/validation`                                                  | the validation lot                                                                         |
+| `packages/ocpp` (`validate.ts` 231, `schemaSources.ts` 2,350, generated types and enums)      | 92 production files import it                                                                                                                                | `/model` types, `/validation` schemas                          | the types lot, last: it touches every handler                                              |
+| `OCPPMessageType` re-exported by `domain/types/OcppTypes.ts`                                  | the message handlers                                                                                                                                         | the SDK's frame types                                          | with the session lot                                                                       |
+
+The SOAP lot ([#1748](https://github.com/shiv3/ocpp-cp-simulator/pull/1748))
+is the one that deletes code at once (`soapXmlParser.ts`, the dialects' field
+orders).
 
 ## What the proof proves
 

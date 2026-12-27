@@ -148,7 +148,10 @@ export class InboundCallGate {
         this.options.warn(
           `${this.prefix}Inbound policy: replied CallError(${policy.errorCode}) to ${action}`,
         );
-        exchange.replyError(policy.errorCode, policy.errorDescription);
+        // The policy's code is the user's: written as given, any code.
+        exchange.replyError(policy.errorCode, policy.errorDescription, {
+          expert: true,
+        });
       } else {
         this.options.warn(
           `${this.prefix}Inbound policy: ignored ${action} (no response)`,
@@ -252,12 +255,13 @@ export class InboundCallGate {
         return;
       case "callError":
         warn(`${prefix}CallError(${override.errorCode})`);
+        // The override's code is the user's: written as given, any code.
         exchange.replyError(
           override.errorCode,
           override.errorDescription ?? "",
           override.errorDetails === undefined
-            ? {}
-            : { errorDetails: override.errorDetails },
+            ? { expert: true }
+            : { errorDetails: override.errorDetails, expert: true },
         );
         return;
       case "callResult":

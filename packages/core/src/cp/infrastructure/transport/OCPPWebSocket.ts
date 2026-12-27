@@ -648,8 +648,10 @@ export class OCPPWebSocket implements ChargePointSocket {
     payload: OcppMessageErrorPayload,
     gen: GenerationToken,
     onSettled?: (s: Settlement) => void,
+    encoding: "nominal" | "expert" = "nominal", // expert: FrameSender.sendExpertError
   ): void {
-    this._sender.sendError(messageId, payload, gen, onSettled);
+    const send = encoding === "expert" ? "sendExpertError" : "sendError";
+    this._sender[send](messageId, payload, gen, onSettled);
   }
 
   /**

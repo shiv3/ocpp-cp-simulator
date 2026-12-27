@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { Activity } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
@@ -13,6 +13,7 @@ import EmptyState from "../../components/EmptyState";
 import RunStatePill from "../../components/RunStatePill";
 import { statusDotClass } from "../../components/statusColor";
 import { formatElapsed } from "../../lib/scenarioExpectation";
+import { useNow } from "../../lib/useNow";
 import { isLiveRunState, type LiveRunState } from "../../lib/scenarioRunState";
 import type { ChargePointRun } from "../../lib/useAllActiveScenarioRuns";
 
@@ -64,7 +65,6 @@ const ActiveRunsTab: React.FC<ActiveRunsTabProps> = ({
   const { t } = useTranslation();
   const { chargePointService } = useDataContext();
   const [params, setParams] = useSearchParams();
-  const [now, setNow] = useState<number>(Date.now());
   // Per-row failure of the last action, keyed like the row.
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -87,11 +87,7 @@ const ActiveRunsTab: React.FC<ActiveRunsTabProps> = ({
   );
 
   // The elapsed time ticks only while a run is live.
-  useEffect(() => {
-    if (runs.length === 0) return undefined;
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [runs.length]);
+  const now = useNow(1000, runs.length > 0);
 
   const counts = useMemo(() => {
     const byState: Record<LiveRunState, number> = {

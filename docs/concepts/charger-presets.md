@@ -225,7 +225,13 @@ list is tried in order: `rewrite` rules compose in list order, `lose` and
 `delay` end the chain for that frame (the extra frames of earlier rules still
 go out), `malformedJson` and `truncateFrame` act on the first fault that fires;
 connection faults of the same event all run. Frames a rule writes itself pass
-the rules once, unchanged. Frame faults apply to OCPP-J only (1.6J, 2.0.1, 2.1). A fault
+the rules once, unchanged, except that `silence` also holds back `delay`,
+`duplicate` and `sendBefore`/`sendAfter` frames (nothing leaves during it). A
+delayed or extra frame is bound to the connection it was due on: if that
+connection closes first, the frame is lost with it and is not sent on the
+reconnected one. A path in `set`/`remove` may not name `__proto__`,
+`constructor` or `prototype`, and an array index is at most 1000; both are
+refused when the station is made. Frame faults apply to OCPP-J only (1.6J, 2.0.1, 2.1). A fault
 that fires inside the same frame as an earlier `silence` is not seen (a silent
 station sends nothing, so it matches nothing).
 

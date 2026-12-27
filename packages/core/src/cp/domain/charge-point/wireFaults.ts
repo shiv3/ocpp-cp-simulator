@@ -12,6 +12,7 @@ import type { SimClock } from "../../shared/clock";
 import { applyFrameEdit, frameEditProblem } from "./frameEdit";
 import type { StationTimers } from "../services/StationTimers";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
+import type { GenerationToken } from "../transport/networkSim";
 
 export type WireFaultAction =
   | "malformedJson"
@@ -232,7 +233,10 @@ export interface WireFaultsHost {
   readonly reboot: () => void;
   readonly disconnect: () => void;
   /** Writes a frame as given (the raw-frame path of the socket). */
-  readonly sendRaw: (raw: string) => void;
+  readonly sendRaw: (raw: string, gen: GenerationToken) => void;
+  /** The connection a frame leaves on now; a delayed frame keeps the one it
+   *  was due on and is lost with it. */
+  readonly generation: () => GenerationToken;
   readonly log: (message: string) => void;
 }
 
@@ -246,8 +250,10 @@ export class WireFaults {
   /** Effects waiting for their delay, by the key of the timer that runs them. */
   private readonly effects = new Map<string, () => void>();
   private seq = 0;
-  /** Frames this class wrote itself: they pass the rules once, unchanged. */
-  private readonly passing: string[] = [];
+  /** The frame this class is writing right now: it passes the rules once,
+   *  unchanged. Set only for the synchronous write, so nothing is left behind
+   *  when the write does not reach the hook. */
+  private writing: string | null = null;
 
   constructor(
     private readonly faults: readonly WireFault[],
@@ -286,14 +292,14 @@ export class WireFaults {
   }
 
   private outgoing(raw: string): FrameDecision {
-    const own = this.passing.indexOf(raw);
-    if (own !== -1) {
-      this.passing.splice(own, 1);
-      return raw;
-    }
+    // Silence wins over everything, frames written by a rule included.
     if (this.host.clock.now() < this.silentUntil) {
       this.host.log(`fault: silence swallowed ${describeFrame(raw)}`);
       return null;
+    }
+    if (this.writing === raw) {
+      this.writing = null;
+      return raw;
     }
     const frame = parseFrame(raw);
     if (frame === null) return raw;
@@ -350,28 +356,33 @@ export class WireFaults {
         `fault: ${name} went out altered; original ${describeFrame(raw)}, sent ${describeFrame(out)}`,
       );
     }
-    for (const frame of before) this.write(frame);
+    for (const frame of before) this.write(frame, this.host.generation());
     this.later(after, 0);
     return out;
   }
 
   /** `before` frames go out now, `after` ones once the held frame is gone. */
   private flush(before: string[], after: string[]): void {
-    for (const frame of before) this.write(frame);
+    for (const frame of before) this.write(frame, this.host.generation());
     this.later(after, 0);
   }
 
-  private write(frame: string): void {
-    this.passing.push(frame);
-    this.host.sendRaw(frame);
+  private write(frame: string, gen: GenerationToken): void {
+    this.writing = frame;
+    try {
+      this.host.sendRaw(frame, gen);
+    } finally {
+      this.writing = null;
+    }
   }
 
   private later(frames: string | string[], ms: number): void {
     const list = typeof frames === "string" ? [frames] : frames;
     if (list.length === 0) return;
+    const gen = this.host.generation();
     const key = String((this.seq += 1));
     this.effects.set(key, () => {
-      for (const frame of list) this.write(frame);
+      for (const frame of list) this.write(frame, gen);
     });
     this.host.timers.arm(`wireFault:${key}`, ms);
   }

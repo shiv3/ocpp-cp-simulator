@@ -42,6 +42,35 @@ describe("frameEdit", () => {
     ).toEqual({ a: { c: 2 }, l: [1, 3] });
   });
 
+  it("refuses keys that reach the prototype chain and walks own properties only", () => {
+    for (const path of [
+      "__proto__.x",
+      "a.__proto__.x",
+      "constructor.prototype.x",
+      "a.prototype",
+      "l[0].constructor",
+    ]) {
+      expect(parsePath(path)).toBeNull();
+      expect(frameEditProblem({ [path]: 1 }, undefined)).toMatch(/not a path/);
+      expect(frameEditProblem(undefined, [path])).toMatch(/not a path/);
+    }
+    // Names that merely contain such a word stay valid.
+    expect(parsePath("constructorName.protoType")).not.toBeNull();
+    const before = Object.keys(Object.prototype).length;
+    applyFrameEdit({}, { "a.b": 1 }, ["toString.x", "hasOwnProperty"]);
+    expect(Object.keys(Object.prototype).length).toBe(before);
+    expect(({} as Record<string, unknown>).b).toBeUndefined();
+  });
+
+  it("limits an array index to 1000", () => {
+    expect(parsePath("a[1000]")).not.toBeNull();
+    expect(parsePath("a[1001]")).toBeNull();
+    expect(parsePath("a[999999999]")).toBeNull();
+    expect(frameEditProblem({ "a[999999999]": 1 }, undefined)).toMatch(
+      /not a path/,
+    );
+  });
+
   it("reports what cannot be applied", () => {
     expect(frameEditProblem(undefined, undefined)).toMatch(/needs/);
     expect(frameEditProblem({ "a..b": 1 }, undefined)).toMatch(/not a path/);

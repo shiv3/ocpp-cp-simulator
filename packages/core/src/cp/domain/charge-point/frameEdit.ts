@@ -4,6 +4,15 @@
 
 const SEGMENT = /^([A-Za-z_$][A-Za-z0-9_$-]*)((?:\[\d+\])*)$/;
 const MAX_PATH_DEPTH = 16;
+/** Largest array index a path may name: a bigger one would have the frame
+ *  grow into a huge array when it is written. */
+const MAX_INDEX = 1000;
+/** Keys that would reach the prototype chain of every object. */
+const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
 
 export type PathStep = string | number;
 
@@ -13,9 +22,13 @@ export function parsePath(path: string): PathStep[] | null {
   const steps: PathStep[] = [];
   for (const part of path.split(".")) {
     const m = SEGMENT.exec(part);
-    if (m === null) return null;
+    if (m === null || FORBIDDEN_KEYS.has(m[1]!)) return null;
     steps.push(m[1]!);
-    for (const idx of m[2]!.matchAll(/\[(\d+)\]/g)) steps.push(Number(idx[1]));
+    for (const idx of m[2]!.matchAll(/\[(\d+)\]/g)) {
+      const n = Number(idx[1]);
+      if (n > MAX_INDEX) return null;
+      steps.push(n);
+    }
   }
   return steps.length > MAX_PATH_DEPTH ? null : steps;
 }
@@ -68,7 +81,7 @@ export function applyFrameEdit(
         node[step] = clone(value);
         return;
       }
-      const next = node[step];
+      const next = Object.hasOwn(node, step) ? node[step] : undefined;
       if (typeof next !== "object" || next === null) {
         node[step] = typeof steps[i + 1] === "number" ? [] : {};
       }
@@ -84,7 +97,9 @@ export function applyFrameEdit(
         node = undefined;
         break;
       }
-      node = (node as Record<PathStep, unknown>)[step];
+      node = Object.hasOwn(node, step)
+        ? (node as Record<PathStep, unknown>)[step]
+        : undefined;
     }
     if (typeof node !== "object" || node === null) continue;
     const last = steps[steps.length - 1]!;

@@ -95,9 +95,10 @@ for (const version of ["2.0.1", "2.1"] as const) {
     test("it keeps another idToken off every connector", async () => {
       await start();
       await reserve(1, 1);
-      expect(
-        (await run.cp.startTransaction("OTHER", 2)) as object,
-      ).toMatchObject({ started: false });
+      expect((await run.cp.startTransaction("OTHER", 2)) as object).toEqual({
+        started: false,
+        refusal: "reservedForOther",
+      });
       expect(run.cp.getConnector(2)!.hasRunningTransaction).toBe(false);
     });
 

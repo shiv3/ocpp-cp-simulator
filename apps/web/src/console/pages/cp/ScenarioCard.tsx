@@ -13,6 +13,7 @@ import RunStatePill from "../../components/RunStatePill";
 import WaitControls from "../../components/WaitControls";
 import WaitingExpectation from "../../components/WaitingExpectation";
 import { formatElapsed } from "../../lib/scenarioExpectation";
+import { useNow } from "../../lib/useNow";
 import {
   assignLibraryScenario,
   assignedLibraryId,
@@ -452,14 +453,9 @@ const ScenarioCard: React.FC<ScenarioCardProps> = ({
 }) => {
   const { t } = useTranslation();
   const { chargePointService } = useDataContext();
-  const [now, setNow] = useState<number>(Date.now());
 
   // The elapsed time and the wait countdown tick only while a run is live.
-  useEffect(() => {
-    if (runs.length === 0) return undefined;
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [runs.length]);
+  const now = useNow(1000, runs.length > 0);
 
   const handleStop = useCallback(
     async (runConnectorId: number, scenarioId: string) => {

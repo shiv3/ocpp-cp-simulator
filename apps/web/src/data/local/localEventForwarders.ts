@@ -1,5 +1,6 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
+import { importPowerW } from "@ocpp-cp-simulator/core/cp/domain/connector/metering";
 import type { ChargePointEvent } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import { ChargingSessionRecorder } from "@ocpp-cp-simulator/core/cp/application/services/ChargingSessionRecorder";
 import type { ChargingSessionRepository } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargingSessionRepository";
@@ -66,11 +67,13 @@ export function attachLocalEventForwarders(
     chargePoint.events.on(
       "connectorStatusChange",
       ({ connectorId, status, previousStatus }) => {
+        const connector = chargePoint.getConnector(connectorId);
         host.emit(chargePoint.id, {
           type: "connector-status",
           connectorId,
           status,
           previousStatus,
+          ...(connector && { powerW: importPowerW(connector) }),
         });
       },
     ),
@@ -125,6 +128,7 @@ export function attachLocalEventForwarders(
           type: "connector-meter",
           connectorId: connector.id,
           meterValue,
+          powerW: importPowerW(connector),
         });
       }),
     );

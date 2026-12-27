@@ -1,6 +1,6 @@
 import { OCPPStatus } from "../types/OcppTypes";
 import { deliveryPlanOf, type DeliveryPlan } from "./DeliveryPlan";
-import { energyFlowsByTransaction, type EnergyFlowSource } from "./energyFlow";
+import { isCharging, type EnergyFlowSource } from "./energyFlow";
 import type { EVSettings } from "./EVSettings";
 import { externalTermOf } from "./ExternalLimit";
 import type { MeterRealism } from "./MeterRealism";
@@ -75,8 +75,7 @@ export class ConnectorPower {
   private inputsAt(at: number): Omit<OperatingPointInputs, "soc" | "demand"> {
     const { host } = this;
     const c = host.connector;
-    const charging =
-      c.status === OCPPStatus.Charging || energyFlowsByTransaction(c);
+    const charging = isCharging(c);
     return {
       at,
       charging,

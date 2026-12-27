@@ -47,6 +47,7 @@ import {
 } from "./EVSettings";
 import { conversionEfficiencyOf, type OperatingPoint } from "./OperatingPoint";
 import { evConnectionOf, type EvConnectionState } from "./EvConnection";
+import { limitCanPause } from "./energyFlow";
 import type {
   VehicleBehaviorSpec,
   VehicleSnapshot,
@@ -234,7 +235,7 @@ export class Connector {
     stationProfiles: () => this.stationProfilesProvider(),
     evSettings: () => this._evSettings,
     transaction: () => this.transaction,
-    status: () => this.status,
+    canPause: () => limitCanPause(this),
     emitScheduleLimitChange: (e) =>
       this.eventsEmitter.emit("scheduleLimitChange", e),
   });

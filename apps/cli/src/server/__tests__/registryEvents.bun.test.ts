@@ -127,8 +127,10 @@ describe("socket.io registry event bridge", () => {
     const all = await connectTestClient(server);
     try {
       expect(move()).toEqual([]);
-      // The registry's own changes say nothing about a register.
+      // The registry's own changes say nothing about a register, and the
+      // summaries read the registers themselves.
       await subscribe(one, "registry");
+      await subscribe(one, "summaries");
       expect(move()).toEqual([]);
       await subscribe(one, "cp-alpha");
       expect(move()).toEqual(["cp-alpha 300"]);

@@ -1429,7 +1429,8 @@
                       "meter.decimalSeparator",
                       "meter.emptyMeterValues",
                       "status.ocpp2Cadence",
-                      "smartCharging.profilesLostOn"
+                      "smartCharging.profilesLostOn",
+                      "reservations.lostOn"
                     ]
                   },
                   "value": { "type": "string" }

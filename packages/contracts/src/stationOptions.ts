@@ -71,6 +71,18 @@ export const stationOptionsSchema = z
       })
       .strict()
       .optional(),
+    reservations: z
+      .object({
+        lostOn: z
+          .array(z.enum(["boot"]))
+          .max(1)
+          .optional()
+          .describe(
+            "OCPP 2.x: when the station forgets its reservations. boot: a Reset or reboot drops them (the specification keeps them: Reserved is persistent across reboots, B01.FR.13, B11.FR.05); an empty list: never. OCPP 1.6 has no rule and drops them on a hard reset either way",
+          ),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -83,6 +95,7 @@ export const STATION_OPTION_PATHS = [
   "meter.emptyMeterValues",
   "status.ocpp2Cadence",
   "smartCharging.profilesLostOn",
+  "reservations.lostOn",
 ] as const;
 export type StationOptionPath = (typeof STATION_OPTION_PATHS)[number];
 
@@ -120,6 +133,7 @@ export const stationOptionsViewSchema = z.object({
         ]),
       ),
     }),
+    reservations: z.object({ lostOn: z.array(z.enum(["boot"])) }),
   }),
   /** Which layer the value in force of each option comes from. */
   sources: z.record(z.string(), z.enum(STATION_OPTION_SOURCES)),
@@ -143,7 +157,10 @@ export function stationOptionFromText(
       throw new Error(`${path}: expected true or false, got "${text}"`);
     }
     value = trimmed === "true";
-  } else if (path === "smartCharging.profilesLostOn") {
+  } else if (
+    path === "smartCharging.profilesLostOn" ||
+    path === "reservations.lostOn"
+  ) {
     value = trimmed === "" ? [] : trimmed.split(",").map((v) => v.trim());
   }
   const parsed = stationOptionsSchema.safeParse({ [group]: { [name]: value } });

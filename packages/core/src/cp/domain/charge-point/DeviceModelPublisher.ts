@@ -1,6 +1,7 @@
 import type { SimClock } from "../../shared/clock";
 import type { EventEmitter } from "../../shared/EventEmitter";
 import type { Connector } from "../connector/Connector";
+import { hasTimeOfItsOwn } from "../connector/MeterRealism";
 import { reportedActivePowerW } from "../connector/MeterValueBuilder";
 import { DEVICE_MODEL } from "../device-model/DeviceModelRegistry";
 import type { MonitoredReading } from "../monitoring/evaluateMonitor";
@@ -252,8 +253,8 @@ export class DeviceModelPublisher {
           );
       }
       connector.events.on("statusChange", publish);
-      connector.events.on("meterValueChange", publish);
-      connector.events.on("socChange", publish);
+      connector.events.on("energyMoved", publish);
+      this.keepPowerCurrent(connector, publish);
       connector.events.on("evSettingsChange", publish);
       connector.events.on("transactionChange", publish);
       connector.events.on("chargingProfilesChange", publish);
@@ -269,6 +270,40 @@ export class DeviceModelPublisher {
         this.withdrawConnectorValues(connectorId),
       );
   }
+
+  /**
+   * `EVSE.Power` follows the energy. A read of it brings the connector up to
+   * date first. A monitor has to see every value it goes through, and so does
+   * anybody while the power of a second depends on the second (a seeded
+   * fluctuation), so then every register change is listened to.
+   */
+  private keepPowerCurrent(connector: Connector, publish: () => void): void {
+    const { evseId } = this.addressOf(connector.id);
+    const key = evseValueKey(RUNTIME_VALUE_KEYS.evsePower, evseId);
+    this.host.configuration().liveKeys.set(key, () => {
+      for (const c of this.presentConnectorsOf(evseId)) c.catchUpRegister();
+      return this.publishedPower.get(key) ?? 0;
+    });
+    let following: Array<() => void> = [];
+    const update = (): void => {
+      const exact =
+        hasTimeOfItsOwn(connector.meterRealism) ||
+        this.host.monitoring().byValueKey(key).length > 0;
+      if (exact === following.length > 0) return;
+      for (const off of following) off();
+      following = exact
+        ? [
+            connector.events.on("meterValueChange", publish),
+            connector.events.on("socChange", publish),
+          ]
+        : [];
+    };
+    update();
+    this.host.monitoring().onChange(update);
+  }
+
+  /** What `EVSE.Power` was last published as, by key. */
+  private readonly publishedPower = new Map<string, number>();
 
   /** `EVSE.Power`, `EVSE.AvailabilityState` and
    *  `Connector.AvailabilityState` of the connector and its EVSE (`topology`),
@@ -358,6 +393,7 @@ export class DeviceModelPublisher {
 
   private publishRuntimeInteger(key: string, value: number): void {
     if (this.host.configuration().get(key)?.value === value) return;
+    this.publishedPower.set(key, value);
     this.host.configuration().defineRuntimeIntegerKey(key, value);
   }
 

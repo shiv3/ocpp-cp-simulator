@@ -155,6 +155,37 @@ describe("event hooks", () => {
     },
   );
 
+  test.each(["1.6", "2.0.1"] as const)(
+    "callResult carries the request it answers, as it went on the wire, on %s",
+    async (version) => {
+      const seen: Array<{ messageId: string; request: unknown }> = [];
+      const run = await start(
+        [
+          {
+            api: 1,
+            id: "pair",
+            on: {
+              callResult: (e) => {
+                if (e.action === "StatusNotification") {
+                  seen.push({ messageId: e.messageId, request: e.request });
+                }
+              },
+            },
+          },
+        ],
+        version,
+      );
+      run.cp.updateConnectorStatus(1, "Preparing" as never);
+      await run.settle();
+      const sent = run.callsOf("StatusNotification");
+      expect(seen).toHaveLength(1);
+      // Paired by the id of the CALL, with its payload as written.
+      expect(seen[0]!.messageId).toBe(sent[0]!.id);
+      expect(seen[0]!.request).toEqual(sent[0]!.payload);
+      expect((seen[0]!.request as { connectorId: number }).connectorId).toBe(1);
+    },
+  );
+
   test("callResult reports a CALLERROR", async () => {
     const seen: Array<{ outcome: string; payload: unknown }> = [];
     const run = await runBehavior({

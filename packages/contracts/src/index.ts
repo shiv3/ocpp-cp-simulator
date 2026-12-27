@@ -14,6 +14,7 @@ export * from "./storedLogsInfo";
 export * from "./vehicle";
 export * from "./labels";
 export * from "./chargerCapabilities";
+export * from "./stationOptions";
 export * from "./stationTopology";
 export * from "./connectionProbe";
 export * from "./tlsRoot";

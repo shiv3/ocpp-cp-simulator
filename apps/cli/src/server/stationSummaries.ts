@@ -46,6 +46,12 @@ export class StationSummaries {
     this.schedule();
   }
 
+  /** A register or SoC of the station moved. The ones of a station with a
+   *  transaction are looked at every few seconds anyway. */
+  moved(cpId: string): void {
+    if (!this.charging.has(cpId)) this.touch(cpId);
+  }
+
   /** Every station now, for somebody who begins to listen. */
   snapshot(): StationSummary[] {
     // What was sent before says nothing to them: a station that goes back to

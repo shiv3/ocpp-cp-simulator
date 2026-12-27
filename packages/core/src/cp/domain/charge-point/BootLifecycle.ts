@@ -32,7 +32,7 @@ import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
 import type { Connector } from "../connector/Connector";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import { cancelPendingStarts } from "./pendingStarts";
-import { lifecycleDelayMs } from "./lifecycleTimings";
+import { lifecycleDelayMs, lifecycleFlag } from "./lifecycleTimings";
 
 /** B02.FR.07 / B03.FR.05: the wait the station picks itself when a
  *  non-Accepted answer carries interval 0. */
@@ -185,6 +185,17 @@ export class BootLifecycle {
   constructor(private readonly host: BootLifecycleHost) {}
 
   /**
+   * What the CSMS was told by a boot: the payload, and where and as whom (the
+   * wire identity, `ocppIdentity`) it was sent. A reconnect that changes any of them boots
+   * again (OCPP-J 1.6 §5.4: an element changed; another CSMS does not know the
+   * station).
+   */
+  bootFingerprint(): string {
+    const cp = this.host.chargePoint;
+    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.ocppIdentity]);
+  }
+
+  /**
    * The BootNotification as it would be sent now (#929): the static boot
    * data, with `iccid` / `imsi` taken from the installed SIM when a modem
    * model is configured. Read at the moment of every boot and of the 2.x
@@ -192,16 +203,6 @@ export class BootLifecycle {
    * therefore shows up in the next real or triggered BootNotification and
    * never causes one by itself.
    */
-  /**
-   * What the CSMS was told by a boot: the payload, and where and as whom (the wire identity, `ocppIdentity`) it
-   * was sent. A reconnect that changes any of them boots again (OCPP-J 1.6
-   * §5.4: an element changed; another CSMS does not know the station).
-   */
-  bootFingerprint(): string {
-    const cp = this.host.chargePoint;
-    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.ocppIdentity]);
-  }
-
   bootPayload(): BootNotification {
     return bootNotificationFor(
       this.bootNotification,
@@ -403,6 +404,20 @@ export class BootLifecycle {
     if (retryAfterSeconds !== undefined) this.armBootRetry(retryAfterSeconds);
   }
 
+  /**
+   * 2.x: the BootNotification got no answer within `MessageTimeout`. With the
+   * gate closed until the first answer (B01.FR.08) the station sends nothing
+   * else, so it asks again after the fallback interval (the same wait as a
+   * Rejected answer without an interval; `bootRetryLimit` caps the attempts).
+   * A close of the socket is handled by `bootUnanswered` at the next open.
+   */
+  onBootAnswerLost(): void {
+    if (!isOcpp2Version(this.host.ocppVersion())) return;
+    if (!this.host.state.bootUnanswered) return;
+    if (!this.host.chargePoint.isOnline()) return;
+    this.armBootRetry(FALLBACK_RETRY_SECONDS);
+  }
+
   markBootRejected(retryAfterSeconds: number): void {
     this.host.state.bootAccepted = false;
     this.host.outbox().setBootStatus({
@@ -474,10 +489,11 @@ export class BootLifecycle {
             LogType.OCPP,
           );
         // Stay quiet but keep the WebSocket open. 1.6: no retry timer, the
-        // CSMS moves the station on. 2.x B02.FR.07/08: BootNotification
-        // again after the interval, or after the Rejected fallback when 0.
+        // CSMS moves the station on (unless `retryBootAfterPending`). 2.x
+        // B02.FR.07/08: BootNotification again after the interval, or after the Rejected fallback when 0.
         this.markBootPending(
-          isOcpp2Version(this.host.ocppVersion())
+          isOcpp2Version(this.host.ocppVersion()) ||
+            lifecycleFlag(this.host.chargePoint.engine, "retryBootAfterPending")
             ? interval > 0
               ? interval
               : FALLBACK_RETRY_SECONDS

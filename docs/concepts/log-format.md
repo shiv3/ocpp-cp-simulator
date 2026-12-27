@@ -50,6 +50,27 @@ for an example). The same lines are what the [trace adapter](trace-format.md#pro
 turns into trace records, which is how [`analyze --from-daemon`](../entities/analyze.md#reading-from-a-running-daemon---from-daemon)
 works without a trace file.
 
+## Lines on a simulated clock
+
+A station's line carries the station's time, the clock its frames use. The daemon's
+own lines keep the wall clock. On a [simulated clock](simulated-time.md) the console
+and `--log-file` therefore mark the station's lines:
+
+```
+[2031-02-03T04:20:00.000Z sim] [INFO] [WebSocket] Sent: [2,"…","Heartbeat",{}]
+{"timestamp":"2031-02-03T04:20:00.000Z","level":"INFO","type":"WebSocket","message":"Sent: [2,…]","cpId":"CP001","clock":"simulated"}
+```
+
+Without a simulated clock the lines are as shown above. The `logs` table, `logs.get`
+and the uploaded files hold station lines only and carry no mark.
+
+Simulated time can stand still or go back, for example when a daemon starts again on
+the same `--state-db` with an earlier `--time-origin`. The order of the lines and the
+retention go by the order in which they were written, never by their time.
+
+> **Changed in 0.12.0.** These lines used to carry the wall clock's time, so a
+> `GetDiagnostics` or `GetLog` window in station time selected none of them (#1739).
+
 ## Level and file output
 
 `--log-level debug|info|warn|error` (default `debug`, nothing is dropped) filters what the daemon writes to the console, and `--log-file <path>` copies the same lines into a file (#621). Both wrap `console.debug/info/warn/error`, which is how the Logger prints its four levels, so the wire lines (`[WebSocket] Sent:` / `Received:`) are in the file exactly as on stdout, in `plain` or `json`. The `[server] …` setup chatter goes to stderr only. The `logs` table and `logs.get` are the post-mortem record and keep every entry whatever the level. Without either flag the console is not wrapped at all.

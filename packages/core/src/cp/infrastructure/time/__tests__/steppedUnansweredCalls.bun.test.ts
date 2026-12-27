@@ -229,3 +229,27 @@ describe("a CALL whose answer is only slow", () => {
     expect(answeredAt).toBe(ORIGIN);
   }, 30_000);
 });
+
+describe("a station attached again", () => {
+  it("is listened to once, and not at all after it is detached", () => {
+    const live = { frames: 0, decisions: 0 };
+    const listen = (what: keyof typeof live) => () => {
+      live[what]++;
+      return () => void live[what]--;
+    };
+    const station = {
+      id: "CP",
+      isOnline: () => true,
+      isWebSocketConnected: true,
+      callsAwaitingAnswer: [],
+      onWireFrame: listen("frames"),
+      events: { on: listen("decisions") },
+    };
+    const time = createSteppedTime({ start: ORIGIN });
+    time.attach(station);
+    const detach = time.attach(station);
+    expect(live).toEqual({ frames: 1, decisions: 1 });
+    detach();
+    expect(live).toEqual({ frames: 0, decisions: 0 });
+  });
+});

@@ -1,4 +1,5 @@
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
+import type { StoredLogsInfo } from "@ocpp-cp-simulator/contracts/storedLogsInfo";
 import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/connectionProbe";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
@@ -125,7 +126,7 @@ import {
 import { RemoteConnectorRpc } from "./RemoteConnectorRpc";
 import { RemoteRpcTransport } from "./RemoteRpcTransport";
 import { RemoteScenarioRpc } from "./RemoteScenarioRpc";
-import { toVehicleCatalogError } from "./rpcErrors";
+import { nullIfUnknownMethod, toVehicleCatalogError } from "./rpcErrors";
 import { toWireCreateParams, toWireProbeParams } from "./wireCreateParams";
 import { cpListItemToSnapshot, toChargePointSnapshot } from "./snapshotMapping";
 
@@ -1080,6 +1081,10 @@ export class RemoteChargePointService implements ChargePointService {
   async listStoredLogs(cpId: string): Promise<StoredLogEntry[]> {
     const rows = await this.rpc("logs.get", { cpId });
     return Array.isArray(rows) ? (rows as StoredLogEntry[]) : [];
+  }
+
+  async getStoredLogsInfo(cpId: string): Promise<StoredLogsInfo | null> {
+    return this.rpc("logs.info", { cpId }).catch(nullIfUnknownMethod);
   }
 
   async listScenarioRuns(query: ScenarioRunQuery): Promise<ScenarioRunPage> {

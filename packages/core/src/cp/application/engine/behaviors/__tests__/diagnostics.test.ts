@@ -4,34 +4,53 @@ import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import { diagnosticsBehavior, linesBetween } from "../diagnostics";
 
 describe("diagnosticsBehavior upload (#575)", () => {
-  it("uploads through the charge point's file uploader", async () => {
-    const fileUploader = vi.fn().mockResolvedValue({ ok: true, status: 200 });
-    const cp = {
-      logger: { info: vi.fn(), warn: vi.fn(), getLogs: () => ["a line"] },
-      diagnostics: { fileUploader },
-      configuration: { getBoolean: () => undefined },
-    } as unknown as ChargePoint;
-    const statuses: string[] = [];
-    const ctx = {
-      notify: { diagnosticsStatus: (s: string) => statuses.push(s) },
-      until: <T>(p: Promise<T>) => p,
-      sleep: () => Promise.resolve(),
-      stopping: false,
-    };
-    const handle = diagnosticsBehavior(cp).onCall!.GetDiagnostics!.handle as (
-      request: unknown,
-      ctx: unknown,
-    ) => { after: () => Promise<void> };
-    const result = handle({ location: "http://upload.test/diag" }, ctx);
-    await result.after();
-    expect(fileUploader).toHaveBeenCalledTimes(1);
-    expect(fileUploader).toHaveBeenCalledWith(
-      "http://upload.test/diag",
-      expect.any(File),
-      expect.any(AbortSignal),
-    );
-    expect(statuses).toEqual(["Uploading", "Uploaded"]);
-  });
+  it.each([
+    [{ dropped: 0, cleared: false }, "a line"],
+    [
+      { dropped: 3, cleared: false },
+      "(3 older log lines were removed by the log limit)\na line",
+    ],
+    [
+      { dropped: 0, cleared: true },
+      "(the log was cleared before the first line)\na line",
+    ],
+  ])(
+    "uploads through the charge point's file uploader (%j)",
+    async (missing, text) => {
+      const fileUploader = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+      const cp = {
+        logger: {
+          info: vi.fn(),
+          warn: vi.fn(),
+          getLogs: () => ["a line"],
+          storeInfo: () => missing,
+        },
+        diagnostics: { fileUploader },
+        configuration: { getBoolean: () => undefined },
+      } as unknown as ChargePoint;
+      const statuses: string[] = [];
+      const ctx = {
+        notify: { diagnosticsStatus: (s: string) => statuses.push(s) },
+        until: <T>(p: Promise<T>) => p,
+        sleep: () => Promise.resolve(),
+        stopping: false,
+      };
+      const handle = diagnosticsBehavior(cp).onCall!.GetDiagnostics!.handle as (
+        request: unknown,
+        ctx: unknown,
+      ) => { after: () => Promise<void> };
+      const result = handle({ location: "http://upload.test/diag" }, ctx);
+      await result.after();
+      expect(fileUploader).toHaveBeenCalledTimes(1);
+      expect(fileUploader).toHaveBeenCalledWith(
+        "http://upload.test/diag",
+        expect.any(File),
+        expect.any(AbortSignal),
+      );
+      expect(await (fileUploader.mock.calls[0]![1] as File).text()).toBe(text);
+      expect(statuses).toEqual(["Uploading", "Uploaded"]);
+    },
+  );
 });
 
 describe("linesBetween (GetDiagnostics startTime / stopTime)", () => {

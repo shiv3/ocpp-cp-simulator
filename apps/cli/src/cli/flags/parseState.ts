@@ -1,3 +1,7 @@
+import {
+  DEFAULT_LOG_LIMITS,
+  type LogLimits,
+} from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import type { CLIOptions } from "../../types";
 import type { InboundValidationMode } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import { DEFAULT_SOAP_PATH } from "../../soapPath";
@@ -82,6 +86,8 @@ export interface ParseState {
   // here because a compiled binary cannot find `dist/` on its own (#319).
   webConsoleDist: string | null;
   stateDb: string | null;
+  /** `--log-max-lines-per-cp` and `--log-max-lines`; 0 = no limit. */
+  logLimits: LogLimits;
   /** `--log-db-max-rows-per-cp`; undefined = env or the 10,000 default. */
   logDbMaxRowsPerCp: number | undefined;
   /** `--rpc-rate-limit`; undefined = the default. */
@@ -218,6 +224,7 @@ export function createParseState(): ParseState {
     shutdownWaitMs: 5000,
     connectRestored: true,
     cpBulkWaitMs: CP_BULK_WAIT_MS,
+    logLimits: DEFAULT_LOG_LIMITS,
     logDbMaxRowsPerCp: undefined,
     rpcRatePerSec: undefined,
     extraWsHeaders: {},

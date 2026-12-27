@@ -26,6 +26,10 @@ import {
   logLinesToTrace,
   type SerializedLogLine,
 } from "@ocpp-cp-simulator/trace/logEntryToTrace";
+import {
+  linesAreMissing,
+  markUncertainFindings,
+} from "@ocpp-cp-simulator/trace/missingLogLines";
 import { ANALYZE_DISCLAIMER } from "@ocpp-cp-simulator/trace/analysisDisclaimer";
 import { ensureToolkitBufferShim } from "@ocpp-cp-simulator/trace/toolkitBufferShim";
 import { serializeRecord } from "@open-ocpp-trace/jsonl/writer";
@@ -43,6 +47,8 @@ interface AnalysisData {
   failures: Failure[];
   summaries: SessionSummary[];
   warnings: ParseWarning[];
+  /** Set when older log lines are missing (`logs.info`). */
+  incomplete: { dropped: number; cutSessions: Session[] } | null;
 }
 
 type PanelState =
@@ -116,6 +122,8 @@ const SessionAnalysisPanel: React.FC<SessionAnalysisPanelProps> = ({
         return;
       }
 
+      const missing = await chargePointService.getStoredLogsInfo?.(requestCpId);
+
       const records = logLinesToTrace(rows as SerializedLogLine[], {
         ocppVersion,
         chargePointId: requestCpId,
@@ -145,11 +153,25 @@ const SessionAnalysisPanel: React.FC<SessionAnalysisPanelProps> = ({
       try {
         const { events, warnings } = core.parseOpenOcppTrace(jsonl);
         const sessions = core.buildSessionTimeline(events);
-        const failures = core.detectFailures(events, sessions);
+        const found = core.detectFailures(events, sessions);
+        const cut = linesAreMissing(missing)
+          ? markUncertainFindings(events, sessions, found)
+          : null;
+        const failures = cut?.failures ?? found;
         const summaries = core.summarizeSessions(sessions, failures);
         commit({
           kind: "results",
-          data: { events, sessions, failures, summaries, warnings },
+          data: {
+            events,
+            sessions,
+            failures,
+            summaries,
+            warnings,
+            incomplete: cut && {
+              dropped: missing?.dropped ?? 0,
+              cutSessions: cut.cutSessions,
+            },
+          },
         });
       } catch (err) {
         commit({
@@ -211,6 +233,28 @@ const SessionAnalysisPanel: React.FC<SessionAnalysisPanelProps> = ({
 
       {state.kind === "results" && (
         <div className="space-y-4">
+          {state.data.incomplete && (
+            <div
+              role="note"
+              className="space-y-1 rounded-md border border-cx-amber/40 bg-cx-amber/10 px-3 py-2 text-sm text-cx-amber"
+            >
+              <p>
+                {state.data.incomplete.dropped > 0
+                  ? t("cpPanels.analysis.linesDropped", {
+                      count: state.data.incomplete.dropped,
+                    })
+                  : t("cpPanels.analysis.linesCleared")}{" "}
+                {t("cpPanels.analysis.uncertain")}
+              </p>
+              {state.data.incomplete.cutSessions.map((session) => (
+                <p key={session.sessionId}>
+                  {t("cpPanels.analysis.cutSession", {
+                    transactionId: session.transactionId,
+                  })}
+                </p>
+              ))}
+            </div>
+          )}
           <div className="text-sm text-cx-fg2">
             {t("cpPanels.analysis.summary", {
               events: t("cpPanels.analysis.events", {

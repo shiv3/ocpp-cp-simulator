@@ -67,7 +67,9 @@ export interface OutageHost {
     | "status"
     | "stopMonitoring"
     | "reportConnectorStatus"
+    | "logger"
     | "statusWhenFree"
+    | "faults"
     | "updateConnectorStatus"
     | "stationOptions"
   >;
@@ -434,11 +436,24 @@ export class OutageLifecycle {
     const cpNow = cp.status;
     const cpTarget = cpNow === OCPPStatus.Unavailable ? cpAtDrop : cpNow;
     if (cpTarget !== cpNow) cp.status = cpTarget;
-    if (reportAll || !known.includes(0, cpTarget)) {
+    const cpShown = cp.faults.stationReport(cpTarget).status;
+    if (reportAll || !known.includes(0, cpShown)) {
       cp.updateConnectorStatus(0, cpTarget);
     }
     cp.connectors.forEach((connector) => {
       const made = cascaded.get(connector.id);
+      cp.faults.restoreError(connector.id);
+      if (
+        cp.faults.blocks(connector.id) &&
+        connector.status !== OCPPStatus.Faulted
+      ) {
+        // An active fault outlives the outage, whatever the drop made of it.
+        host.writeConnector(connector.id, {
+          kind: "status",
+          status: OCPPStatus.Faulted,
+          report: false,
+        });
+      }
       if (
         connector.status === OCPPStatus.Unavailable &&
         made !== undefined &&
@@ -691,5 +706,6 @@ export class OutageLifecycle {
     // that just cascaded to `logs` gets one row back for the deleted id
     // (#326).
     host.logSink().close();
+    host.chargePoint.logger.release();
   }
 }

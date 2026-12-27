@@ -156,11 +156,6 @@ export const EXEMPTIONS: readonly Exemption[] = [
     reason: RUN,
   },
   {
-    file: "packages/core/src/cp/domain/charge-point/VehicleBehaviorDriver.ts",
-    count: 2,
-    reason: RUN,
-  },
-  {
     file: "packages/core/src/cp/domain/security/get15118EVCertificate.ts",
     count: 1,
     reason: RUN,

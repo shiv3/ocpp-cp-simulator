@@ -68,12 +68,17 @@ function setup(
     timers: () => new StationTimers(new VirtualClock({ start: 0 })),
     engine: () => undefined as never,
     ocppVersion: () => opts.version ?? "OCPP-2.0.1",
-    outbox: () => ({ publish }) as unknown as Outbox,
+    outbox: () =>
+      ({
+        publish,
+        onTransactionCallSettled: () => false,
+      }) as unknown as Outbox,
     assertPowered,
     identityRename: () =>
       ({ applyPendingAtReboot }) as unknown as IdentityRename,
     csmsUrlChange: () =>
       ({ applyPendingAtReboot: () => false }) as unknown as CsmsUrlChange,
+    restartOnNextOpen: vi.fn(),
     markStartupEventPending,
   });
   const endTransaction = (id: number) => {

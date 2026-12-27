@@ -43,6 +43,9 @@ export interface ResetOnIdleHost {
   readonly identityRename: () => IdentityRename;
   /** #569: a 1.6 Reset applies a pending `SimCsmsUrl`. */
   readonly csmsUrlChange: () => CsmsUrlChange;
+  /** #1692: the connection was lost while a Hard reset waited: the station
+   *  restarts with the next one. */
+  readonly restartOnNextOpen: () => void;
   /** #734: reported once the station is back with an Accepted boot. */
   readonly markStartupEventPending: () => void;
 }
@@ -78,11 +81,7 @@ export class ResetOnIdle {
       return;
     }
     const reason = type === "Hard" ? "HardReset" : "SoftReset";
-    for (const connector of this.host.chargePoint.connectors.values()) {
-      if (connector.transaction) {
-        this.host.chargePoint.stopTransaction(connector, reason);
-      }
-    }
+    this.stopTransactions(reason);
     this.host
       .logger()
       .info(`Reset chargePoint: ${this.host.chargePoint.id}`, LogType.OCPP);
@@ -100,7 +99,7 @@ export class ResetOnIdle {
     const reboot = (): void => {
       this.host.markStartupEventPending();
       if (type === "Hard") {
-        this.host.chargePoint.reset("RemoteReset");
+        this.hardReset();
       } else {
         this.host.chargePoint.boot("RemoteReset");
       }
@@ -113,6 +112,34 @@ export class ResetOnIdle {
       if (this.host.csmsUrlChange().applyPendingAtReboot(reboot)) return;
       reboot();
     });
+  }
+
+  private stopTransactions(reason: "HardReset" | "SoftReset"): void {
+    for (const connector of this.host.chargePoint.connectors.values()) {
+      if (connector.transaction) {
+        this.host.chargePoint.stopTransaction(connector, reason);
+      }
+    }
+  }
+
+  /**
+   * A Hard reset closes the connection. A transaction message on the wire
+   * (the StopTransaction.req of the reset) gets its answer first, up to the
+   * CALL timeout, or it would be sent again after the boot although the
+   * CSMS has it (#1692). Those not sent yet go out after the boot.
+   */
+  private hardReset(): void {
+    const waits = this.host.outbox().onTransactionCallSettled((how) => {
+      if (this.host.chargePoint.poweredOff) return; // #798
+      if (how === "closed") {
+        this.host.restartOnNextOpen();
+        return;
+      }
+      // One that started during the wait ends with the reset too.
+      this.stopTransactions("HardReset");
+      this.hardReset();
+    });
+    if (!waits) this.host.chargePoint.reset("RemoteReset");
   }
 
   /**

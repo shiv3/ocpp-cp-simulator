@@ -16,7 +16,7 @@ describe("LogStore", () => {
     store.setLimit(3);
     [50, 40, 30, 20, 10].forEach((at, i) => store.add(line(`${i}`, at)));
     expect(texts(store)).toEqual(["2", "3", "4"]);
-    expect(store.info()).toEqual({ kept: 3, dropped: 2 });
+    expect(store.info()).toEqual({ kept: 3, dropped: 2, cleared: false });
   });
 
   it("starts to count again after clear()", () => {
@@ -25,7 +25,7 @@ describe("LogStore", () => {
     store.add(line("a"));
     store.add(line("b"));
     store.clear();
-    expect(store.info()).toEqual({ kept: 0, dropped: 0 });
+    expect(store.info()).toEqual({ kept: 0, dropped: 0, cleared: true });
     store.add(line("c"));
     expect(texts(store)).toEqual(["c"]);
   });
@@ -34,7 +34,8 @@ describe("LogStore", () => {
     const store = new LogStore(new LogBudget(1));
     store.setLimit(0);
     store.add(line("a"));
-    expect(store.info()).toEqual({ kept: 0, dropped: 0 });
+    store.clear();
+    expect(store.info()).toEqual({ kept: 0, dropped: 0, cleared: false });
   });
 
   it("holds what a plain list would, through many removals", () => {
@@ -115,10 +116,10 @@ describe("setLogLimits", () => {
     };
     setLogLimits({ perStation: 3, total: 4 });
     const first = new Logger();
-    expect(write(first)).toEqual({ kept: 3, dropped: 2 });
-    expect(write(new Logger())).toEqual({ kept: 2, dropped: 3 });
-    expect(first.storeInfo()).toEqual({ kept: 2, dropped: 3 });
+    expect(write(first)).toMatchObject({ kept: 3, dropped: 2 });
+    expect(write(new Logger())).toMatchObject({ kept: 2, dropped: 3 });
+    expect(first.storeInfo()).toMatchObject({ kept: 2, dropped: 3 });
     setLogLimits({ perStation: 0, total: 0 });
-    expect(write(new Logger())).toEqual({ kept: 5, dropped: 0 });
+    expect(write(new Logger())).toMatchObject({ kept: 5, dropped: 0 });
   });
 });

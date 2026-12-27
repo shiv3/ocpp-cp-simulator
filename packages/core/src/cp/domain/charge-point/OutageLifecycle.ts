@@ -67,6 +67,7 @@ export interface OutageHost {
     | "status"
     | "stopMonitoring"
     | "reportConnectorStatus"
+    | "logger"
     | "statusWhenFree"
     | "updateConnectorStatus"
   >;

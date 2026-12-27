@@ -9,8 +9,16 @@ const entry = (iso: string, message: string) => ({
   type: LogType.OCPP,
   message,
 });
-const cp = (entries: ReturnType<typeof entry>[]) =>
-  ({ logger: { getLogEntries: () => entries } }) as unknown as ChargePoint;
+const cp = (
+  entries: ReturnType<typeof entry>[],
+  missing: { dropped?: number; cleared?: boolean } = {},
+) =>
+  ({
+    logger: {
+      getLogEntries: () => entries,
+      storeInfo: () => ({ dropped: 0, cleared: false, ...missing }),
+    },
+  }) as unknown as ChargePoint;
 
 describe("buildLogArtifact (#926)", () => {
   const entries = [
@@ -43,6 +51,22 @@ describe("buildLogArtifact (#926)", () => {
       "inside",
       "late",
     ]);
+  });
+
+  it("says in the first line what the log limit removed before, and that the log was cleared", async () => {
+    const first = async (missing: object, maxBytes?: number) => {
+      const a = buildLogArtifact(cp(entries, missing), "f", {}, maxBytes);
+      return JSON.parse((await a.file.text()).split("\n")[0]!);
+    };
+    expect(await first({ dropped: 7 })).toEqual({ truncated: 0, dropped: 7 });
+    expect(await first({ dropped: 7 }, 230)).toEqual({
+      truncated: 1,
+      dropped: 7,
+    });
+    expect(await first({ cleared: true })).toEqual({
+      truncated: 0,
+      cleared: true,
+    });
   });
 
   it("redacts secrets in messages", async () => {

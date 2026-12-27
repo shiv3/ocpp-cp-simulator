@@ -10,6 +10,7 @@ import {
 } from "../events";
 import { subscribeParamsSchema, subscribeResultSchema } from "../envelope";
 import { connectionProbeResultSchema } from "../connectionProbe";
+import { storedLogsInfoSchema } from "../storedLogsInfo";
 import {
   tlsRootFingerprintSchema,
   tlsRootImportParamsSchema,
@@ -241,6 +242,12 @@ export const DAEMON_METHODS = {
       order: z.enum(["asc", "desc"]).optional(),
     }),
     result: ANY,
+  },
+  // What `logs.get` cannot tell, being a plain list: whether lines are missing
+  // before the first one. Ask after `logs.get`, so the count is never too low.
+  "logs.info": {
+    params: z.object({ cpId: NON_EMPTY_STR }),
+    result: storedLogsInfoSchema,
   },
   "logs.clear": { params: z.object({ cpId: NON_EMPTY_STR }), result: ANY },
   "state.reset": { params: EMPTY, result: ANY },

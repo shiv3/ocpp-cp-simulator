@@ -24,6 +24,7 @@ import ChargePointConfigForm from "@/components/ChargePointConfigForm";
 import { type ChargePointConfig } from "@/components/chargePointConfig";
 import { useChargePointView } from "@/data/hooks/useChargePointView";
 import { downloadStoredLogs } from "@/lib/downloadStoredLogs";
+import { downloadDoneText } from "../../lib/downloadDoneText";
 import { cn } from "@/lib/utils";
 import { t as translate } from "@/i18n";
 import { useConfig } from "@/data/hooks/useConfig";
@@ -257,7 +258,7 @@ const CpDetailContent: React.FC<CpDetailContentProps> = ({
     notify
       .promise(downloadStoredLogs(chargePointService, [cpId], cpId), {
         loading: translate("dashboard.logs.downloadPending"),
-        success: translate("dashboard.logs.downloadDone"),
+        success: downloadDoneText,
         error: (err) =>
           translate("cp.page.downloadLogsFailed", {
             message: err instanceof Error ? err.message : String(err),

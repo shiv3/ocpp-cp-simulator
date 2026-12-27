@@ -5,6 +5,8 @@ export interface LogStoreInfo {
   readonly kept: number;
   /** Lines a limit removed since the store was created or cleared. */
   readonly dropped: number;
+  /** Somebody cleared the store: what was before is missing, uncounted. */
+  readonly cleared: boolean;
 }
 
 /**
@@ -17,6 +19,7 @@ export class LogStore {
   /** Where the oldest line kept is in `lines`. */
   private head = 0;
   private removed = 0;
+  private cleared = false;
   private limit = Number.POSITIVE_INFINITY;
 
   constructor(private budget: LogBudget | null = null) {}
@@ -25,10 +28,9 @@ export class LogStore {
     return this.lines.length - this.head;
   }
 
-  /** Keep the newest `max` lines; `0` keeps none and counts none as dropped. */
+  /** Keep the newest `max` lines. With `0` a line is neither kept nor counted. */
   setLimit(max: number): void {
     this.limit = Math.max(0, max);
-    if (this.limit === 0) this.clear();
     while (this.size > this.limit) this.dropOldest();
   }
 
@@ -53,6 +55,7 @@ export class LogStore {
 
   clear(): void {
     const { size } = this;
+    this.cleared ||= size + this.removed > 0;
     this.lines = [];
     this.head = 0;
     this.removed = 0;
@@ -70,8 +73,17 @@ export class LogStore {
     return this.lines.slice(this.head) as LogEntry[];
   }
 
+  /** The line written first of those kept. */
+  oldest(): LogEntry | undefined {
+    return this.lines[this.head];
+  }
+
   info(): LogStoreInfo {
-    return { kept: this.size, dropped: this.removed };
+    return {
+      kept: this.size,
+      dropped: this.removed,
+      cleared: this.cleared,
+    };
   }
 }
 

@@ -53,6 +53,12 @@ export interface LogLimits {
   readonly total: number;
 }
 
+/** What a daemon keeps unless it is told otherwise. */
+export const DEFAULT_LOG_LIMITS: LogLimits = {
+  perStation: 10_000,
+  total: 1_000_000,
+};
+
 let stationLimit = Number.POSITIVE_INFINITY;
 let budget: LogBudget | null = null;
 
@@ -146,9 +152,14 @@ export class Logger {
     this.store.setLimit(max);
   }
 
-  /** How many lines are kept, and how many a limit has removed. */
+  /** How many lines are kept, and what is missing before them. */
   storeInfo(): LogStoreInfo {
     return this.store.info();
+  }
+
+  /** The line written first of those kept. */
+  oldestEntry(): LogEntry | undefined {
+    return this.store.oldest();
   }
 
   /** The station is gone: its lines no longer count among those of the

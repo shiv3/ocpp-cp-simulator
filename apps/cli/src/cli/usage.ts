@@ -318,6 +318,12 @@ Options:
   --rpc-rate-limit <n>     Control-plane calls per second one Socket.IO
                            connection may make (default 100). For a program
                            that drives many stations with --time-mode stepped.
+  --log-max-lines-per-cp <n>
+                           Keep the newest <n> log lines of a charge point in
+                           memory (default 10000; 0 = no limit).
+  --log-max-lines <n>      The same for all charge points together (default
+                           1000000; 0 = no limit): over it, the one with the
+                           most lines loses its oldest.
   --log-db-max-rows-per-cp <n>
                            Keep at most <n> persisted log rows per charge point
                            in --state-db (default 10000; 0 or less than 100 means

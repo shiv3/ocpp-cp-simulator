@@ -39,6 +39,10 @@ export interface RemoteReachCase {
 export const socketMockState = (() => {
   class MockSocket {
     connected = false;
+    /** As socket.io's: true while it is connected or will (re)connect. */
+    get active() {
+      return this.connected;
+    }
     readonly handlers = new Map<string, Set<Handler>>();
     readonly managerHandlers = new Map<string, Set<Handler>>();
     readonly acks: PendingAck[] = [];

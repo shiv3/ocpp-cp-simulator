@@ -203,7 +203,7 @@ alike.
 | `every`      | Fire on every match from `nth` on, not once                                                                                                                                                                                                                    |
 | `do`         | See below                                                                                                                                                                                                                                                      |
 | `afterMs`    | `reboot`, `dropConnection`, `noReconnect`: delay of the effect on the station clock, default 0 (the frame that triggered it goes out first)                                                                                                                    |
-| `forMs`      | `silence` (required, at least 1): how long no frame leaves. `dropConnection`: how long the station holds its reconnect back                                                                                                                                    |
+| `forMs`      | `silence` (required, at least 1): how long no frame leaves. `delay` (required): how long the frame is held. `hold` (optional): release after this long. `dropConnection`: how long the station holds its reconnect back                                        |
 
 | `do`                       | Effect                                                                                                                                                                                                                                                                            |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -215,6 +215,9 @@ alike.
 | `delay`                    | The frame leaves `forMs` later (on the station clock); the station's state proceeds as if it had gone out                                                                                                                                                                         |
 | `duplicate`                | `copies` (default 1) more copies of the frame follow it, same message id                                                                                                                                                                                                          |
 | `sendBefore` / `sendAfter` | `frame` (text or a JSON array) is written just before or just after the matching frame                                                                                                                                                                                            |
+| `suppress`                 | A `sent` CALL is never written; the station gets `answer` (required, an object) as the CALLRESULT, as if the CSMS had answered, so a suppressed StartTransaction still gives the station its transaction id. Not for `reply` triggers (a reply the station never sends is `lose`) |
+| `hold`                     | The frame is kept until a release (`release` of the `frameRule` node, or `forMs` on the rule); up to 100 frames can be held, and they go out in the order they were held                                                                                                          |
+| `reorder`                  | The frame is kept and goes out right behind the next frame the station sends                                                                                                                                                                                                      |
 | `reboot`                   | A local reset: the connection closes, the station reconnects and boots again (the scenario `stationReboot` path)                                                                                                                                                                  |
 | `dropConnection`           | The connection closes as after a network fault and the station reconnects by its reconnect policy, no earlier than `forMs` after the drop; not with `dropped`                                                                                                                     |
 | `noReconnect`              | The connection closes (or stays closed) and is not reopened until something calls connect (a control-plane `cp.connect`); the reconnect policy does not run                                                                                                                       |
@@ -422,3 +425,15 @@ them, are the factual data the device sends on the wire and are used
 descriptively because a CSMS test needs exactly those strings. No logos,
 product images or figures from the documents are used. A vendor's request to
 remove its preset is honoured by deleting the file; the id is not reused.
+
+### Rules armed while the station runs
+
+The station's own `faults` are in force from the start. A scenario adds rules
+with the `frameRule` node ([scenario format](scenario-format.md)): `arm`
+appends `rules` after those already in force, `release` lets the frames held by
+the rule with that `id` go out, `disarm` takes the run's rules out early. Each
+run owns what it armed: when it ends (finished, failed or stopped) its rules
+are removed and the frames they held go out; the rules of another run on the
+station and the station's own stay. Rules apply in the order they were armed.
+A rule the station refuses fails the run; a SOAP station takes no rules. While
+no rule is in force the socket carries no hook.

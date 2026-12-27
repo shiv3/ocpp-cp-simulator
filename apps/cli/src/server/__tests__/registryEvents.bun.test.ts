@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import type { Socket } from "socket.io-client";
 
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
+import { setProcessSteppedTime, setProcessTimeScale } from "../../timeScale";
 import type { ChargePointInitOptions } from "../../types";
 import {
   connectTestClient,
@@ -39,6 +40,45 @@ describe("socket.io registry event bridge", () => {
       expect(JSON.stringify(event)).not.toContain("user:secret@");
     } finally {
       socket.disconnect();
+    }
+  });
+
+  it("sends the connector's power with a reading, and no time on the platform clock", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "cp-alpha");
+      const next = waitForMatchingEvent(
+        socket,
+        (event) => event.kind === "cp" && event.evt.event === "meter_value",
+      );
+      server.registry.get("cp-alpha")!.setMeterValue(1, 1000);
+      const { evt } = await next;
+      expect(evt.data).toEqual({ connectorId: 1, meterValue: 1000, powerW: 0 });
+      expect(evt.timestamp).toBeUndefined();
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it("stamps the events with the stations' time on a simulated clock", async () => {
+    setProcessSteppedTime(Date.parse("2031-02-03T04:00:00Z"));
+    try {
+      const server = await serverWithCp("cp-alpha", 1);
+      const socket = await connectTestClient(server);
+      try {
+        await subscribe(socket, "cp-alpha");
+        const next = waitForMatchingEvent(
+          socket,
+          (event) => event.kind === "cp" && event.evt.event === "meter_value",
+        );
+        server.registry.get("cp-alpha")!.setMeterValue(1, 1000);
+        expect((await next).evt.timestamp).toBe("2031-02-03T04:00:00.000Z");
+      } finally {
+        socket.disconnect();
+      }
+    } finally {
+      setProcessTimeScale(1);
     }
   });
 

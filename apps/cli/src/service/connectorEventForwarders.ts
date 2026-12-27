@@ -1,5 +1,6 @@
 import type { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import type { ForwarderHost } from "./forwarderHost";
+import { runtimeOf } from "./serviceLifecycle";
 
 export function attachConnectorEventForwarders(host: ForwarderHost): void {
   host.chargePoint.connectors.forEach((connector, connectorId) => {
@@ -8,7 +9,7 @@ export function attachConnectorEventForwarders(host: ForwarderHost): void {
     // second while it charges, so they only mark the row as behind; it is
     // written at the next checkpoint (docs/concepts/state-persistence.md).
     const persist = () => host.persistConnectorRuntime(connector, connectorId);
-    const runtime = () => host.runtimeOf(connector, connectorId);
+    const runtime = () => runtimeOf(host, connector, connectorId);
     const moved = () =>
       host.chargePoint.stationStore.connectorMoved(connectorId, runtime);
     host.connectorUnsubscribes.push(

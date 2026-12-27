@@ -114,6 +114,19 @@ its expiry date counts as `Expired` (1.6 §3.5.1 and §3.5.4, C10.FR.10).
 - `LocalAuthorizeOffline=false` only stops a valid entry from authorizing.
   An entry that is not valid is still refused; it never becomes "unknown".
 
+**Energy of a start while offline (#1693).** On OCPP-J 1.6 a transaction that
+starts online waits in `Preparing` for its StartTransaction.conf. Offline that
+answer comes only after the outage, so the connector goes to `Charging` at once
+(`SuspendedEV` for an EV that is not ready): the queued MeterValues carry the
+energy of the outage. The same holds for a transaction whose conf was still
+missing when the connection was lost. The conf is applied when it comes: a
+refused id is handled as `StopTransactionOnInvalidId` and
+`MaxEnergyOnInvalidId` say. Only an authorized id charges. With
+`AuthorizeBeforeLocalStart=false` nobody asked, so the offline column decides
+about the energy: an id it refuses waits in `Preparing` for the conf. 2.x did
+not wait before either. While the connection is open but the BootNotification
+is not accepted yet, the station still waits.
+
 **Behaviour change in #452.** Before, an offline local start waited 10 s for
 an Authorize.conf that could not come, then started anyway. Now, under the
 default configuration, an offline start with an identifier that is in

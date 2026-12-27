@@ -212,6 +212,7 @@ import {
 } from "./service/scenarioCatalog";
 import { scenarioIntrospection } from "./service/scenarioIntrospection";
 import { LastRunStatuses } from "./service/lastRunStatuses";
+import { RegisterFollowers } from "./service/registerFollowers";
 import type { ScenarioTemplateSummary } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
 import {
   scenarioPositionIsOwnedBy,
@@ -244,6 +245,7 @@ export class CLIChargePointService {
   private readonly _chargePoint: ChargePoint;
   private readonly _soapServer: OCPPSoapServer | null;
   private readonly _handlers: Set<EventHandler> = new Set();
+  readonly registers = new RegisterFollowers((e) => this.emit(e));
   /**
    * #314: notified once something that can block a reload has *actually*
    * cleared — a scenario run wound up, or a connector's transaction was
@@ -629,11 +631,8 @@ export class CLIChargePointService {
     return waitQuiet(this._chargePoint, request);
   }
 
-  onEvent(handler: EventHandler): () => void {
-    this._handlers.add(handler);
-    return () => {
-      this._handlers.delete(handler);
-    };
+  onEvent(handler: EventHandler, registers = true): () => void {
+    return this.registers.listen(this._handlers, handler, registers);
   }
 
   /**
@@ -1719,6 +1718,7 @@ export class CLIChargePointService {
       get autoTraffic() {
         return self()._autoTraffic;
       },
+      registers: self().registers,
       emit: (evt) => self().emit(evt),
       notifySessionSettled: (info) => self().notifySessionSettled(info),
       persistConnectorRuntime: (connector, connectorId) =>

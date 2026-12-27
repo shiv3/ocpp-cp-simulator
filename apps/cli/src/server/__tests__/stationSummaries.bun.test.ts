@@ -4,6 +4,12 @@ import type { Socket } from "socket.io-client";
 
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import {
+  processSteppedTime,
+  setProcessSteppedTime,
+  setProcessTimeScale,
+} from "../../timeScale";
+import type { ChargePointInitOptions } from "../../types";
+import {
   connectTestClient,
   startTestServer,
   type TestServer,
@@ -13,9 +19,13 @@ const servers: TestServer[] = [];
 
 afterEach(async () => {
   while (servers.length > 0) await servers.pop()?.close();
+  setProcessTimeScale(1);
 });
 
-async function serverWith(count: number): Promise<TestServer> {
+async function serverWith(
+  count: number,
+  init: Partial<ChargePointInitOptions> = {},
+): Promise<TestServer> {
   const server = await startTestServer();
   servers.push(server);
   for (let i = 1; i <= count; i++) {
@@ -27,6 +37,7 @@ async function serverWith(count: number): Promise<TestServer> {
         vendor: "Vendor",
         model: "Model",
         basicAuth: null,
+        ...init,
       },
       { seedDefault: false },
     );
@@ -128,6 +139,68 @@ describe('the scope "summaries"', () => {
     } finally {
       first.disconnect();
       second.disconnect();
+    }
+  });
+
+  it("shows a session's start, its status and its end with the last register at once", async () => {
+    setProcessSteppedTime(Date.parse("2031-02-03T04:00:00Z"));
+    const server = await serverWith(1, {
+      chargerCapabilities: {
+        connectors: [
+          {
+            connectorId: 1,
+            maxDeliveryPowerW: 50_000,
+            meter: { energyFromPower: true },
+          },
+        ],
+      },
+    });
+    const service = server.registry.get("cp-1")!;
+    const station = service.chargePoint;
+    // Nothing answers: the station holds its session offline.
+    station.configuration.applyChange("AllowOfflineTxForUnknownId", "true");
+    service.setEVSettings(1, {
+      batteryCapacityKwh: 60,
+      maxChargingPowerKw: 50,
+      initialSoc: 20,
+      targetSoc: 100,
+      vehicleBehavior: { preset: "target-soc" },
+    } as never);
+    const connector = station.getConnector(1)!;
+    const socket = await connectTestClient(server);
+    // Every wait is well below the two seconds of the registers.
+    const last = async (events: any[]) => {
+      await sleep(400);
+      return events.at(-1).changed[0].connectors[0];
+    };
+    try {
+      await subscribe(socket, { scope: "summaries" });
+      const events = listen(socket);
+      station.evPlugIn(1);
+      await station.startTransaction("TAG", 1);
+      station.updateConnectorStatus(1, OCPPStatus.Charging);
+      expect(await last(events)).toMatchObject({
+        status: "Charging",
+        transactionId: connector.transaction!.id,
+      });
+
+      station.updateConnectorStatus(1, OCPPStatus.SuspendedEV);
+      expect((await last(events)).status).toBe("SuspendedEV");
+      station.updateConnectorStatus(1, OCPPStatus.Charging);
+      expect((await last(events)).status).toBe("Charging");
+
+      await processSteppedTime()!.advance({ by: 600_000 });
+      service.stopTransaction(1);
+      const ended = await last(events);
+      expect(ended.transactionId).toBeNull();
+      expect(ended.meterValue).toBeGreaterThan(1_000);
+      expect(ended).toMatchObject({
+        meterValue: connector.meterValue,
+        soc: connector.soc,
+        status: connector.status,
+      });
+    } finally {
+      socket.disconnect();
     }
   });
 

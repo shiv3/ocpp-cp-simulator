@@ -444,6 +444,7 @@ export class ChargePoint {
   ) {
     this._parts.boot.bootNotification = _bootNotification;
     this._clock = simulation.clock ?? realClock;
+    this._logger.setClock(this._clock);
     this.timers = new StationTimers(this._clock, this._stationState);
     const { topology } = transportOptions;
     this._topology = stationTopologyOf(topology, connectorCount);

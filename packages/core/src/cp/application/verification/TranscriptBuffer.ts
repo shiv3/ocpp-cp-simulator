@@ -8,7 +8,12 @@
 
 import { LogType } from "../../shared/Logger";
 import type { Logger, LogEntry } from "../../shared/Logger";
-import { RealClock, ScaledClock, type SimClock } from "../../shared/clock";
+import {
+  RealClock,
+  realClock,
+  ScaledClock,
+  type SimClock,
+} from "../../shared/clock";
 import { parseFrameMessage, type Frame } from "./ocpp";
 import {
   parseRawFrameOutcome,
@@ -39,10 +44,10 @@ export class TranscriptBuffer {
   private _unsubscribeScenario: (() => void) | null = null;
 
   /**
-   * `clock` is the charge point's clock. When it is neither the platform
-   * clock nor a scaled one (a virtual clock, or a view of one), each frame
-   * also carries its station-clock capture time (`at`), because the log
-   * timestamp is wall time there; assertions on timing read it.
+   * `clock` is the charge point's clock. Unless it is the platform clock each
+   * frame also carries the capture time assertions on timing read (`at`):
+   * station time on a virtual clock, wall time on a scaled one (the CSMS
+   * answers in wall time, and the log timestamp is station time there).
    */
   constructor(
     logger: Logger,
@@ -70,7 +75,7 @@ export class TranscriptBuffer {
           entry.timestamp.toISOString(),
         );
         if (frame) {
-          const at = this.stationTime();
+          const at = this.timingTime();
           this._frames.push({
             ...frame,
             ...(at === undefined ? {} : { at }),
@@ -91,13 +96,12 @@ export class TranscriptBuffer {
     );
   }
 
-  /** The station-clock time to stamp a frame with, or undefined on wall time. */
-  private stationTime(): number | undefined {
+  /** `at` of a frame captured now; undefined on the platform clock, where the
+   *  log timestamp says the same. */
+  private timingTime(): number | undefined {
     const clock = this._clock;
-    if (!clock || clock instanceof RealClock || clock instanceof ScaledClock) {
-      return undefined;
-    }
-    return clock.now();
+    if (!clock || clock instanceof RealClock) return undefined;
+    return clock instanceof ScaledClock ? realClock.now() : clock.now();
   }
 
   /** Unsubscribes from the logger. Safe to call multiple times, or before

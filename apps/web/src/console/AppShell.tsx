@@ -25,6 +25,7 @@ import {
 import ThemeToggle from "../components/ThemeToggle";
 import LanguageToggle from "../components/LanguageToggle";
 import AppBuildInfo from "../components/AppBuildInfo";
+import SimulatedClockBadge from "../components/SimulatedClockBadge";
 import { GlobalLogsProvider } from "./lib/GlobalLogsProvider";
 
 interface NavItem {
@@ -277,6 +278,7 @@ const AppShell: React.FC = () => {
           {/* Build and daemon version line (issue #364), on one line here:
               the 220px sidebar wrapped it one item per line. */}
           <footer className="shrink-0 border-t border-cx-border bg-cx-side px-4 py-1.5">
+            <SimulatedClockBadge className="mb-0.5 text-center" />
             <AppBuildInfo
               className="flex-wrap justify-center"
               daemonVersion={serverInfo?.version}

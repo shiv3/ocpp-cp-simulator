@@ -25,6 +25,8 @@ export interface ParseState {
   timeScale: number | undefined;
   /** `--time-origin` (epoch ms the process clock starts at); undefined = now. */
   timeOrigin: number | undefined;
+  /** `--time-mode` (#1622): "stepped" = the clock moves only on clock.advance. */
+  timeMode: "stepped" | "real" | undefined;
   watch: boolean;
   connectors: number;
   jsonMode: boolean;
@@ -149,6 +151,7 @@ export function createParseState(): ParseState {
     metricsNoAuth: false,
     timeScale: undefined,
     timeOrigin: undefined,
+    timeMode: undefined,
     watch: false,
     connectors: 1,
     jsonMode: false,

@@ -9,7 +9,7 @@ import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Dat
 import { setGlobalLogFormat } from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import { setGlobalTraceWriter } from "./trace/globalTraceWriter";
 import { loadTraceFeature } from "./trace/loadTraceFeature";
-import { setProcessTimeScale } from "./timeScale";
+import { setProcessSteppedTime, setProcessTimeScale } from "./timeScale";
 import { parseAnalyzeArgs } from "./analyze/parseAnalyzeArgs";
 import { buildBehaviorFile, parseBehaviorArgs } from "./behavior/buildBehavior";
 import { parseExportK6Args } from "./exportK6/parseExportK6Args";
@@ -224,7 +224,28 @@ async function main(): Promise<void> {
   // --time-scale: set before any charge point is built; each one reads the
   // process clock in its constructor.
   // --time-origin: the instant that clock starts at (default: the wall time).
-  if (options.timeScale !== undefined || options.timeOrigin !== undefined) {
+  if (options.timeMode === "stepped") {
+    if (options.timeScale !== undefined) {
+      process.stderr.write(
+        "Error: --time-mode stepped cannot be combined with --time-scale: the clock moves only on clock.advance\n",
+      );
+      process.exit(1);
+    }
+    if (
+      !options.daemon &&
+      options.httpPort == null &&
+      options.webConsolePort == null
+    ) {
+      process.stderr.write(
+        "Error: --time-mode stepped needs the control plane to move the clock: use it with --daemon (or an HTTP/web console port)\n",
+      );
+      process.exit(1);
+    }
+    setProcessSteppedTime(options.timeOrigin);
+  } else if (
+    options.timeScale !== undefined ||
+    options.timeOrigin !== undefined
+  ) {
     setProcessTimeScale(options.timeScale ?? 1, options.timeOrigin);
   }
 

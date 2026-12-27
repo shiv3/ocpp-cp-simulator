@@ -56,6 +56,7 @@ import { restoreFromDatabase, type RestoreContext } from "./registry/restore";
 import { tlsRootReferences } from "./registry/tlsTrustInit";
 import { TlsRootRepository } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/TlsRootRepository";
 import { labelsColumn, preserveOmittedInit } from "./registry/rowMapping";
+import { processSteppedTime } from "../timeScale";
 
 /**
  * `updated`: a registered charge point's config changed — rebuilt by
@@ -677,8 +678,11 @@ export class CPRegistry {
     const unsubFirmware = svc.onFirmwareVersionChange((bootNotification) =>
       persistBootNotification(this.database, init.cpId, bootNotification),
     );
+    // #1622: on a stepped clock the advance waits on this station's frames.
+    const detachStepped = processSteppedTime()?.attach(svc.chargePoint);
     this.services.set(init.cpId, svc);
     this.unsubscribes.set(init.cpId, () => {
+      detachStepped?.();
       unsub();
       unsubSettled();
       unsubCredentials();

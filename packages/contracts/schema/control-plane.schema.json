@@ -1623,6 +1623,28 @@
       }
     },
     {
+      "method": "clock.advance",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/clock.advance.params"
+      },
+      "result": {
+        "$ref": "#/definitions/clock.advance.result"
+      }
+    },
+    {
+      "method": "clock.settle",
+      "explicit": true,
+      "socketOnly": false,
+      "params": {
+        "$ref": "#/definitions/clock.settle.params"
+      },
+      "result": {
+        "$ref": "#/definitions/clock.settle.result"
+      }
+    },
+    {
       "method": "clock.get",
       "explicit": true,
       "socketOnly": false,
@@ -14356,6 +14378,77 @@
         "cpId"
       ]
     },
+    "clock.advance.params": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "Simulated milliseconds to move by; 0 runs what is due now and waits for quiet",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "to": {
+          "description": "Move to this instant; before the clock's time is an error",
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          ]
+        },
+        "budgetMs": {
+          "description": "Wall-clock budget in ms for the whole call (default 10000). When it runs out the reply has settled=false and names what is outstanding",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        },
+        "quietMs": {
+          "description": "Wall-clock ms to wait after the stations look quiet for a frame still on its way, e.g. a CALL the CSMS starts (default 0: one event-loop turn; capped by budgetMs)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
+        },
+        "ignoreUnanswered": {
+          "description": "Stations whose answers are not waited for at all (a line that goes silent on purpose): time moves on whatever they have outstanding, so no wall-clock budget decides when. They are still listed in outstanding; settled is true when only they remain",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "clock.settle.params": {
+      "type": "object",
+      "properties": {
+        "budgetMs": {
+          "description": "Wall-clock budget in ms for the whole call (default 10000). When it runs out the reply has settled=false and names what is outstanding",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        },
+        "quietMs": {
+          "description": "Wall-clock ms to wait after the stations look quiet for a frame still on its way, e.g. a CALL the CSMS starts (default 0: one event-loop turn; capped by budgetMs)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
+        },
+        "ignoreUnanswered": {
+          "description": "Stations whose answers are not waited for at all (a line that goes silent on purpose): time moves on whatever they have outstanding, so no wall-clock budget decides when. They are still listed in outstanding; settled is true when only they remain",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "clock.get.params": {
       "type": "object",
       "properties": {},
@@ -25732,6 +25825,109 @@
         }
       ]
     },
+    "clock.advance.result": {
+      "type": "object",
+      "properties": {
+        "now": {
+          "type": "string",
+          "description": "The clock after the call, ISO 8601 UTC"
+        },
+        "fired": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "Timers that fired during the call"
+        },
+        "sent": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "Frames the stations wrote"
+        },
+        "received": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "Frames the stations read"
+        },
+        "settled": {
+          "type": "boolean",
+          "description": "The target is reached and nothing this call waits for is outstanding: every CALL, both ways, of every station not given up is answered and no station is mid-handshake. A given-up station is listed in outstanding but does not make a call unsettled"
+        },
+        "nextDueAt": {
+          "description": "The earliest timer still armed, ISO 8601 UTC, or null",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outstanding": {
+          "description": "What is still outstanding, given-up items marked; absent when nothing is",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "cpId": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "outbound",
+                  "inbound",
+                  "connect"
+                ],
+                "description": "outbound: a CALL the station sent; inbound: a CALL it received and has not answered; connect: a handshake"
+              },
+              "messageId": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "since": {
+                "type": "string",
+                "description": "Simulated time it began at, ISO 8601 UTC"
+              },
+              "ignored": {
+                "type": "boolean",
+                "description": "The station is named in ignoreUnanswered: not waited for"
+              },
+              "gaveUp": {
+                "type": "boolean",
+                "description": "Later calls no longer wait for it, nor for the station's other work, until it is answered, times out or the station disconnects"
+              }
+            },
+            "required": [
+              "cpId",
+              "direction",
+              "messageId",
+              "action",
+              "since",
+              "ignored",
+              "gaveUp"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "now",
+        "fired",
+        "sent",
+        "received",
+        "settled",
+        "nextDueAt"
+      ],
+      "additionalProperties": false
+    },
+    "clock.settle.result": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/clock.advance.result"
+        }
+      ]
+    },
     "clock.get.result": {
       "type": "object",
       "properties": {
@@ -25739,9 +25935,10 @@
           "type": "string",
           "enum": [
             "real",
-            "scaled"
+            "scaled",
+            "stepped"
           ],
-          "description": "`real`: the platform clock (no --time-scale / --time-origin); `scaled`: the shared simulated clock"
+          "description": "`real`: the platform clock (no --time-scale / --time-origin); `scaled`: the shared simulated clock; `stepped`: a clock that moves only on `clock.advance` (--time-mode stepped)"
         },
         "scale": {
           "type": "number",
@@ -25758,6 +25955,19 @@
         "origin": {
           "type": "string",
           "description": "The instant the clock started at (--time-origin, else the wall time of the start), ISO 8601 UTC"
+        },
+        "nextDueAt": {
+          "description": "Stepped clock only: when the earliest armed timer is due, ISO 8601 UTC, or null when none is armed",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pendingTimers": {
+          "description": "Stepped clock only: how many timers are armed",
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
         }
       },
       "required": [

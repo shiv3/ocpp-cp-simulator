@@ -52,6 +52,7 @@ function runParseArgs(args: string[]) {
     "  authorizationKey: options.authorizationKey ?? null,",
     "  cpoName: options.cpoName ?? null,",
     "  timeScale: options.timeScale ?? null,",
+    "  timeMode: options.timeMode ?? null,",
     "  timeOrigin: options.timeOrigin ?? null,",
     "  tls: options.tls ?? null,",
     "  tlsCaPath: options.tlsCaPath ?? null,",
@@ -313,6 +314,18 @@ describe("parseArgs OCPP 1.6 security flags", () => {
     const bad = runParseArgs([...TIME_SCALE_BASE, "--time-scale", "0"]);
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("--time-scale must be");
+  });
+
+  it("--time-mode stepped carries the stepped clock", () => {
+    const run = runParseArgs([...TIME_SCALE_BASE, "--time-mode", "stepped"]);
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toMatchObject({ timeMode: "stepped" });
+  });
+
+  it("refuses a --time-mode that is neither stepped nor real", () => {
+    const bad = runParseArgs([...TIME_SCALE_BASE, "--time-mode", "fast"]);
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("--time-mode must be");
   });
 
   it("--time-origin carries the instant the clock starts at", () => {

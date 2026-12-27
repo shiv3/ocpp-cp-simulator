@@ -26,6 +26,7 @@ mock.module("../../timeScale", () => ({
   setProcessTimeScale: () => {},
   getProcessTimeScale: () => 1,
   processClock: (): SimClock => clock,
+  processSteppedTime: () => null,
   processSimulationOptions: (): { clock: SimClock } => ({
     clock: clock.scoped(`cp-${++instances}`),
   }),

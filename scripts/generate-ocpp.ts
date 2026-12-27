@@ -32,8 +32,8 @@ const versionSuffixes: Record<Version, string> = {
   v201: "V201",
   v21: "V21",
 };
-/** The SDK model entry point and version literal of each version. */
-const sdkVersions: Record<Version, string> = {
+/** The SDK version literal of each version (its model entry point is the key). */
+const sdkVersions: Record<Version, keyof typeof actionCatalog> = {
   v16: "1.6",
   v201: "2.0.1",
   v21: "2.1",
@@ -142,12 +142,8 @@ async function writeGenerated(path: string, contents: string): Promise<void> {
  * type under the simulator's versioned name. A SEND action of 2.1 has no
  * response, and the SDK names its payload after the action.
  */
-function sdkName(spec: MessageSpec, specs: MessageSpec[]): string {
-  const answered = specs.some(
-    (other) => other.kind === "Response" && other.action === spec.action,
-  );
-
-  return spec.kind === "Request" && !answered
+function sdkName(spec: MessageSpec, answered: ReadonlySet<string>): string {
+  return spec.kind === "Request" && !answered.has(spec.action)
     ? spec.action
     : spec.typeName.slice(0, -spec.versionSuffix.length);
 }
@@ -158,8 +154,11 @@ function sdkTypeStatement(
   specs: MessageSpec[],
   extra: string[] = [],
 ): string {
+  const answered = new Set(
+    specs.filter((spec) => spec.kind === "Response").map((spec) => spec.action),
+  );
   const names = specs.map(
-    (spec) => `${sdkName(spec, specs)} as ${spec.typeName}`,
+    (spec) => `${sdkName(spec, answered)} as ${spec.typeName}`,
   );
 
   return `${keyword} type { ${[...names, ...extra].join(", ")} } from "@open-ocpp-stack/ocpp-ts/model/${version}";`;
@@ -254,8 +253,7 @@ async function writeActionsFile(
 ): Promise<void> {
   const suffix = versionSuffixes[version];
   const sdkVersion = JSON.stringify(sdkVersions[version]);
-  const catalog =
-    actionCatalog[sdkVersions[version] as keyof typeof actionCatalog];
+  const catalog = actionCatalog[sdkVersions[version]];
   const schemaActions = new Set(specs.map((spec) => spec.action));
   const sdkActions = new Set(Object.keys(catalog));
 

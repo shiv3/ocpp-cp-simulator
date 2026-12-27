@@ -1,4 +1,4 @@
-import { isNonEmpty, type NonEmpty } from "@open-ocpp-stack/ocpp-ts/model";
+import { isNonEmpty } from "@open-ocpp-stack/ocpp-ts/model";
 import { stationNow } from "../stationNow";
 import type {
   CertificateSignedRequestV201,
@@ -93,14 +93,6 @@ type WireHashData = CertificateHashDataChain["certificateHashData"];
 
 function wireHashData(hash: CertificateHashData): WireHashData {
   return { ...hash };
-}
-
-/** `map` that keeps a list non-empty, as a payload's `minItems` 1 needs. */
-function nonEmptyMap<T, U>(
-  [head, ...tail]: NonEmpty<T>,
-  map: (item: T) => U,
-): NonEmpty<U> {
-  return [map(head), ...tail.map(map)];
 }
 
 type CertificateAction =
@@ -254,13 +246,14 @@ function answerInstalledCertificateIds(
       );
       children = children.slice(0, MAX_CHILD_HASH_DATA);
     }
+    const childHashes = children.map(wireHashData);
     return [
       {
         certificateType:
           certificateType as CertificateHashDataChain["certificateType"],
         certificateHashData: wireHashData(entry.hashData),
-        ...(isNonEmpty(children) && {
-          childCertificateHashData: nonEmptyMap(children, wireHashData),
+        ...(isNonEmpty(childHashes) && {
+          childCertificateHashData: childHashes,
         }),
       },
     ];

@@ -433,7 +433,7 @@ export class SetChargingProfileHandler implements CallHandler<
       startSchedule: csChargingProfiles.chargingSchedule.startSchedule,
       duration: csChargingProfiles.chargingSchedule.duration,
       minChargingRate: csChargingProfiles.chargingSchedule.minChargingRate,
-      chargingSchedulePeriods: [...periods],
+      chargingSchedulePeriods: periods,
     };
 
     const overLimit = exceedsMaxInstalled(profile, context);

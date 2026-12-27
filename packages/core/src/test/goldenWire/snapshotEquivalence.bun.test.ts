@@ -39,7 +39,7 @@ interface Scenario {
   /** Up to the point the station is stopped at. */
   readonly setup: (rig: Rig) => Promise<void>;
   /** From there on, in the uninterrupted run and in the restored one. */
-  readonly goOn: (rig: Rig) => Promise<void>;
+  readonly goOn: (rig: Rig) => Promise<unknown>;
   /** The restored station only connects (what waited in its outbox is
    *  delivered on its own); the compared frames are the messages that waited,
    *  not the handshake, which on 2.x differs between a first connection and a
@@ -116,6 +116,57 @@ const limit = (rig: Rig) =>
           },
         },
   );
+
+/** A Relative TxProfile on the running session: 7000 W, and 3000 W from four
+ *  seconds after the start of the transaction. */
+const relativeTxProfile = (rig: Rig) => {
+  const schedule = {
+    chargingRateUnit: "W",
+    chargingSchedulePeriod: [
+      { startPeriod: 0, limit: 7000 },
+      { startPeriod: 4, limit: 3000 },
+    ],
+  };
+  const common = {
+    stackLevel: 1,
+    chargingProfilePurpose: "TxProfile",
+    chargingProfileKind: "Relative",
+    transactionId: rig.transactionId(1),
+  };
+  return rig.csms.call(
+    "SetChargingProfile",
+    rig.is16
+      ? {
+          connectorId: 1,
+          csChargingProfiles: {
+            chargingProfileId: 9,
+            ...common,
+            chargingSchedule: schedule,
+          },
+        }
+      : {
+          evseId: 1,
+          chargingProfile: {
+            id: 9,
+            ...common,
+            chargingSchedule: [{ id: 1, ...schedule }],
+          },
+        },
+  );
+};
+
+/** The cap the station applies to the session now, and again once the change
+ *  of the schedule is due (counted from the start of the transaction). */
+async function limitsAcrossTheChange(rig: Rig): Promise<number[]> {
+  const connector = rig.cp.getConnector(1)!;
+  const seen = [connector.currentScheduleLimitWatts()];
+  const due = connector.transaction!.startTime.getTime() + 4500;
+  await new Promise((resolve) =>
+    setTimeout(resolve, Math.max(0, due - Date.now())),
+  );
+  seen.push(connector.currentScheduleLimitWatts());
+  return seen;
+}
 
 const composite = (rig: Rig) =>
   rig.csms.call(
@@ -292,6 +343,23 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: "Relative TxProfile on a running session, kept",
+    keep: { keepChargingProfiles: true },
+    setup: async (rig) => {
+      await statusTo(rig, OCPPStatus.Preparing);
+      await rig.startLocal();
+      await relativeTxProfile(rig);
+      await rig.csms.settle();
+      // the stop comes after the snapshot: half the first period has gone
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    },
+    goOn: async (rig) => {
+      const seen = await limitsAcrossTheChange(rig);
+      await rig.stopAndSettle(1, "Local");
+      return seen;
+    },
+  },
+  {
     name: "messages waiting",
     setup: async (rig) => {
       await statusTo(rig, OCPPStatus.Preparing);
@@ -393,7 +461,10 @@ for (const version of ["1.6", "2.0.1", "2.1"] as const) {
           const straight = await create(version, own());
           await scenario.setup(straight);
           const markStraight = straight.csms.mark();
-          await scenario.goOn(straight);
+          const seenStraight = await scenario.goOn(straight);
+          if (scenario.name.startsWith("Relative")) {
+            expect(seenStraight).toEqual([7000, 3000]);
+          }
           await straight.csms.settle(400);
           const expected = lines(
             straight,
@@ -457,7 +528,10 @@ for (const version of ["1.6", "2.0.1", "2.1"] as const) {
 
           await second.connectAndBoot();
           const markSecond = scenario.onlyDelivered ? 0 : second.csms.mark();
-          if (!scenario.onlyDelivered) await scenario.goOn(second);
+          const seenSecond = scenario.onlyDelivered
+            ? undefined
+            : await scenario.goOn(second);
+          expect(seenSecond).toEqual(seenStraight);
           await second.csms.settle(400);
           const actual = lines(second, markSecond, scenario.onlyDelivered);
           const { difference } = scenario;

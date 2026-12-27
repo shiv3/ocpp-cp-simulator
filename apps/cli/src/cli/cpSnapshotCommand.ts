@@ -109,6 +109,8 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
       droppedOpenSessions: number[];
       appliedAvailability: number[];
       droppedMessages: number;
+      lapsedReservations: number;
+      droppedProfiles: number;
     };
     process.stdout.write(`imported into ${cpId}; it is disconnected\n`);
     const left = [
@@ -120,6 +122,10 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
         `an availability change scheduled for the end of a dropped transaction took effect at once on connectors ${report.appliedAvailability.join(", ")}`,
       report.droppedMessages > 0 &&
         `${report.droppedMessages} waiting messages dropped (--keep-waiting-messages keeps them)`,
+      report.lapsedReservations > 0 &&
+        `${report.lapsedReservations} kept reservations had lapsed and are gone`,
+      report.droppedProfiles > 0 &&
+        `${report.droppedProfiles} charging profiles left out (over, or a TxProfile whose session is not restored)`,
       report.notRestored.length > 0 &&
         `not restored, as after a restart: ${report.notRestored.join(", ")}`,
     ].filter((line): line is string => line !== false);

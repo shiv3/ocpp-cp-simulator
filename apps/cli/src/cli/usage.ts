@@ -411,7 +411,9 @@ Options:
                            dropped unless --keep-open-session /
                            --keep-waiting-messages. Reservations and charging
                            profiles are not restored (as after a restart)
-                           unless --keep-reservations / --keep-charging-profiles.
+                           unless --keep-reservations / --keep-charging-profiles
+                           (a TxProfile only with --keep-open-session, on a
+                           connector whose session is restored).
                            Not in the file: private
                            keys, network profile passwords, the SIM PIN.
   suite run --cp-id <id> --ws-url <url> [--ocpp 1.6|2.0.1|2.1] [suite options]

@@ -330,7 +330,12 @@ reports the reservation Expired). `keepChargingProfiles` installs the profiles
 of the file again, the station layer and each connector's, with the same
 effect as the CSMS installing them (`chargingProfileApplied` is emitted with
 source `SetChargingProfile`); a profile whose `validTo` has passed is left
-out. Both work for 1.6, 2.0.1 and 2.1, and are what a station that is moved
+out. A `TxProfile` belongs to its transaction: it is put back only on a
+connector (on 2.x, an EVSE) whose open session is restored, so it needs
+`keepOpenSession` as well; otherwise the next, unrelated transaction would run
+under it. Other purposes do not depend on a session. The report says what was
+left out: `lapsedReservations` (kept reservations that had lapsed) and
+`droppedProfiles` (profiles over, and TxProfiles without their session). Both work for 1.6, 2.0.1 and 2.1, and are what a station that is moved
 (or saved and loaded by a harness) needs to go on as if it had not been
 stopped. Neither is in `notRestored` when kept.
 

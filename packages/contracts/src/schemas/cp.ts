@@ -582,7 +582,7 @@ export const cpSnapshotImportParamsSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      "Keep the charging profiles of the file and apply them as they were installed (a profile that is over by the station's clock is left out). Off (default): the station has none, as after a restart",
+      "Keep the charging profiles of the file and apply them as they were installed (a profile that is over by the station's clock is left out; a TxProfile is put back only on a connector whose open session is restored, so it needs keepOpenSession, and is left out otherwise). Off (default): the station has none, as after a restart",
     ),
 });
 

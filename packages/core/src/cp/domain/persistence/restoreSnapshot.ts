@@ -50,6 +50,14 @@ export interface RestoreReport {
   readonly appliedAvailability: readonly number[];
   /** Waiting messages left out (see {@link RestoreOptions.keepWaitingMessages}). */
   readonly droppedMessages: number;
+  /** Reservations the restore was asked to keep (`keepReservations`) that had
+   *  lapsed by the station's clock: they are gone, as after a connection loss. */
+  readonly lapsedReservations: number;
+  /** Charging profiles the restore was asked to keep (`keepChargingProfiles`)
+   *  that were left out: those over by the station's clock, and every
+   *  `TxProfile` whose session is not restored (without `keepOpenSession`, all
+   *  of them). */
+  readonly droppedProfiles: number;
 }
 
 /** The slices of the station document no table holds: a station that restarts
@@ -192,6 +200,8 @@ export function planRestore(
       droppedOpenSessions,
       appliedAvailability,
       droppedMessages: options.keepWaitingMessages ? 0 : (rows?.length ?? 0),
+      lapsedReservations: 0,
+      droppedProfiles: 0,
     },
   };
 }

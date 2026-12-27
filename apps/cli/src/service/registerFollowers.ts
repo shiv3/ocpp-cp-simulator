@@ -13,6 +13,10 @@ export class RegisterFollowers {
   private readonly connectors = new Map<Connector, number>();
   private wired: Array<() => void> = [];
 
+  /** Told when a register or SoC moved, by one change or by many. It does not
+   *  follow them: a connector that charges computes no second for it. */
+  onMoved: (() => void) | undefined;
+
   constructor(private readonly emit: (evt: CLIEvent) => void) {}
 
   /** Somebody wants every change from now on. Returns the way to stop. */
@@ -41,8 +45,10 @@ export class RegisterFollowers {
   /** `connector` belongs to the station. Returns the way to take it out. */
   attach(connector: Connector, connectorId: number): () => void {
     this.connectors.set(connector, connectorId);
+    const off = connector.events.on("energyMoved", () => this.onMoved?.());
     this.rewire();
     return () => {
+      off();
       this.connectors.delete(connector);
       this.rewire();
     };

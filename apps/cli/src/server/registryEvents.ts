@@ -67,9 +67,18 @@ export function createRegistryEventBridge(
   adapter.on("create-room", followRoom);
   adapter.on("delete-room", followRoom);
 
+  const summarise = (cpId: string, { registers }: CLIChargePointService) => {
+    registers.onMoved = () => summaries.moved(cpId);
+  };
+  for (const cpId of deps.registry.list()) {
+    const service = deps.registry.get(cpId);
+    if (service) summarise(cpId, service);
+  }
+
   const unsubscribeRegistry = deps.registry.onRegistryMembership((event) => {
     const cp = cpForWire(event.cpId, event.service);
     follow(event.cpId);
+    summarise(event.cpId, event.service);
     if (event.change === "removed") {
       lastSummaryByCp.delete(event.cpId);
     } else {

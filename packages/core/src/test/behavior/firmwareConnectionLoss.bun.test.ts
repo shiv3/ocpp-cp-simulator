@@ -228,3 +228,41 @@ describe("a reboot or a power loss of the station during an update (kept: it end
     },
   );
 });
+
+describe("a reconnect with and without a BootNotification (bootOnReconnect)", () => {
+  // By default ("spec", OCPP-J §5.4) a plain reconnect sends no boot, on both
+  // versions; "always" boots again, and the status waits for it.
+  const modes = [
+    [cases[0] as Case, "spec", 0],
+    [cases[0] as Case, "always", 1],
+    [cases[2] as Case, "spec", 0],
+  ] as const;
+  for (const [c, mode, newBoots] of modes) {
+    test(`${c.name}, ${mode}: the present status is sent once, after the boot if there is one`, async () => {
+      const r = await runBehavior({
+        version: c.version,
+        connectors: 2,
+        transportOptions: {
+          reconnect: { baseDelayMs: OUTAGE_MS, maxDelayMs: OUTAGE_MS },
+          bootOnReconnect: mode,
+        },
+      });
+      run = r;
+      r.cp.engine.activateBehavior(
+        c.behavior,
+        { kind: "code", behaviorId: "test" },
+        { ...c.params, stepMs: STEP },
+      );
+      await r.call(c.action, c.request);
+      await r.advance(STEP + 200);
+      const before = c.statuses(r);
+      const boots = r.callsOf("BootNotification").length;
+      await lose(r);
+      await r.advance(10 * STEP); // the update ends while offline
+      expect(c.statuses(r)).toEqual(before);
+      await back(r);
+      expect(r.callsOf("BootNotification")).toHaveLength(boots + newBoots);
+      expect(c.statuses(r).slice(before.length)).toEqual([c.done]);
+    });
+  }
+});

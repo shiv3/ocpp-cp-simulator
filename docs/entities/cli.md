@@ -933,7 +933,8 @@ checks are in [State persistence → Snapshots](../concepts/state-persistence.md
 ```shell
 ocpp-cp-sim cp snapshot export --cp-id CP001 [--out cp001.json] [--include-secrets]
 ocpp-cp-sim cp snapshot import --cp-id CP002 --file cp001.json \
-  [--replace] [--keep-open-session] [--keep-waiting-messages]
+  [--replace] [--keep-open-session] [--keep-waiting-messages] \
+  [--keep-reservations] [--keep-charging-profiles]
 ```
 
 - `export` writes the file to `--out`, or to stdout, from the live station
@@ -944,7 +945,9 @@ ocpp-cp-sim cp snapshot import --cp-id CP002 --file cp001.json \
   transaction. A station that already holds a stored state is refused unless
   `--replace`, which replaces everything the file covers. An open transaction
   and waiting messages in the file are dropped unless `--keep-open-session` /
-  `--keep-waiting-messages`. It prints what was left out on stderr.
+  `--keep-waiting-messages`. Reservations and charging profiles in the file are
+  left out, as after a restart, unless `--keep-reservations` /
+  `--keep-charging-profiles`. It prints what was left out on stderr.
 - `--http-url` and `--http-basic-auth-user` / `--http-basic-auth-pass` choose
   the daemon (default `http://127.0.0.1:<default port>`).
 - Exit status 0, or 1 with the reason on stderr and nothing changed.

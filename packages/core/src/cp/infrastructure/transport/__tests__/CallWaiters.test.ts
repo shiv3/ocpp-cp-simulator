@@ -27,6 +27,26 @@ describe("CallWaiters", () => {
     waiters.reject("a", new Error("late"));
   });
 
+  it("refuses a second waiter under an id in flight, and keeps the first one and its timer", async () => {
+    const waiters = make();
+    const first = waiters.register("a");
+    vi.advanceTimersByTime(60);
+    await expect(waiters.register("a")).rejects.toThrow(
+      'a caller already waits for the answer to "a"',
+    );
+    expect(waiters.has("a")).toBe(true);
+    // The first waiter's own timer still fires, at its own deadline.
+    vi.advanceTimersByTime(39);
+    expect(waiters.has("a")).toBe(true);
+    vi.advanceTimersByTime(1);
+    await expect(first).rejects.toThrow("a timed out");
+    expect(waiters.has("a")).toBe(false);
+    // The id is free again.
+    const again = waiters.register("a");
+    waiters.resolve("a", "ok");
+    await expect(again).resolves.toBe("ok");
+  });
+
   it("rejects every pending waiter", async () => {
     const waiters = make();
     const a = waiters.register("a");

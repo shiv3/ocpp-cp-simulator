@@ -50,6 +50,25 @@ describe("the station id on an ocpp-ts session", () => {
     }
   }
 
+  // The refusal is reported a turn later; a disconnect in between ends the
+  // attempt, and the station hears of no close it already asked for.
+  it("OCPP-2.0.1 reports no refusal for an attempt disconnected first", async () => {
+    const csms = startMockCsms();
+    cleanups.push(() => csms.stop());
+    const disconnected: Array<{ code: number; reason: string }> = [];
+    const cp = stationFor(csms, "CP:COLON", "OCPP-2.0.1");
+    cleanups.push(() => cp.disconnect());
+    cp.events.on("disconnected", (ev) => disconnected.push(ev));
+    cp.connect();
+    cp.disconnect();
+    await pause(100);
+    expect(disconnected).not.toContainEqual({
+      code: 1006,
+      reason: "Invalid station identity",
+    });
+    expect(csms.openCount()).toBe(0);
+  }, 10_000);
+
   it("OCPP-1.6J keeps such an id", async () => {
     const csms = startMockCsms();
     cleanups.push(() => csms.stop());

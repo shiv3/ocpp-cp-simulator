@@ -90,10 +90,17 @@ export class ConnectionOpener {
       );
       // The caller learns of it as of any attempt that failed, a turn later,
       // instead of waiting for an open or a close that never comes. Not if
-      // another attempt started meanwhile.
+      // the attempt ended meanwhile: another one started, a disconnect
+      // latched its close cause, or the transport was disposed.
       const generation = this.host.currentGeneration;
       (this.host.clock ?? realClock).setTimeout(() => {
-        if (this.host.currentGeneration !== generation) return;
+        if (
+          this.host.currentGeneration !== generation ||
+          generation.closeCause !== null ||
+          this.host.disposed
+        ) {
+          return;
+        }
         this.host.onCloseCallback?.(INVALID_IDENTITY_CLOSE, "internal");
       }, 0);
       return;

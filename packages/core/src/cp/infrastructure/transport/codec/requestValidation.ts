@@ -19,7 +19,7 @@ const LABELS: Readonly<Record<OcppSchemaVersion, string>> = {
 
 /**
  * Validate a CALL (or 2.1 SEND) request payload against the bundled JSON
- * schema of `version`, formats included. An action with no schema is
+ * schema of `version`, formats not checked (#476). An action with no schema is
  * invalid. Never throws.
  *
  * It judges what the frame would carry: a payload built in code may set an
@@ -44,6 +44,9 @@ export function validateRequest(
     action,
     "request",
     withoutUndefinedMembers(payload),
+    // A warning on what the station sends, which a test may send malformed
+    // on purpose: formats are not checked, as before the SDK (#476).
+    "ignore",
   );
   return violation
     ? { valid: false, errors: violation.issues.map((issue) => issue.message) }

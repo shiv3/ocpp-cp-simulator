@@ -84,15 +84,28 @@ function wireScalar(value: unknown, type: string): unknown {
 
 /** The key of `value` a field is read from: its legacy spelling (`@_name`
  *  for an attribute, `#text` for an element's text) when that is present. */
+/** An own member of `value`: one it inherits (`constructor`, `toString`)
+ *  is no member of the payload. */
+function own(value: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(value, key) ? value[key] : undefined;
+}
+
 function keyOf(value: Record<string, unknown>, field: SoapField): string {
   const legacy = field.attribute
     ? `@_${field.name}`
     : field.text
       ? "#text"
       : undefined;
-  return legacy !== undefined && value[legacy] !== undefined
-    ? legacy
-    : field.name;
+  if (legacy === undefined || own(value, legacy) === undefined) {
+    return field.name;
+  }
+  if (own(value, field.name) !== undefined) {
+    // Neither may stand for the other: the simulator never builds both.
+    throw new TypeError(
+      `The SOAP payload gives both "${legacy}" and "${field.name}"`,
+    );
+  }
+  return legacy;
 }
 
 /**
@@ -121,7 +134,7 @@ export function toWirePayload(
   const consumed = new Set<string>();
   for (const field of fields) {
     const key = keyOf(value, field);
-    const member = value[key];
+    const member = own(value, key);
     if (member === undefined) continue;
     consumed.add(key);
     out[field.name] = field.list
@@ -133,9 +146,18 @@ export function toWirePayload(
   // Every member no field read is kept under its own key, for the SDK to
   // refuse (`element`): an unknown member, and a legacy `@_name` or `#text`
   // the type has no attribute or text for, which would otherwise be dropped.
+  // Own keys only, and defined rather than assigned, so that `constructor`,
+  // `toString` or `__proto__` is kept as the member it is.
   for (const [key, member] of Object.entries(value)) {
-    if (member === undefined || consumed.has(key) || key in out) continue;
-    out[key] = member;
+    if (member === undefined || consumed.has(key) || Object.hasOwn(out, key)) {
+      continue;
+    }
+    Object.defineProperty(out, key, {
+      value: member,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return out;
 }

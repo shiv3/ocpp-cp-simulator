@@ -22,6 +22,8 @@ function fakeAdapter(
     refuse: boolean;
     /** Thrown by `send` and `sendWithCompletion`, when set. */
     refuseWith?: unknown;
+    /** Thrown by the next `send` or `sendWithCompletion` only, when set. */
+    refuseOnce?: unknown;
     /** With `completes`: the completions the socket has not given yet. */
     writes: Array<(error?: unknown) => void>;
   }> = [];
@@ -35,6 +37,7 @@ function fakeAdapter(
         closed: undefined as { code: number; reason?: string } | undefined,
         refuse: false,
         refuseWith: undefined as unknown,
+        refuseOnce: undefined as unknown,
         writes: [] as Array<(error?: unknown) => void>,
       };
       sockets.push(state);
@@ -46,6 +49,11 @@ function fakeAdapter(
         bufferedAmount: options.bufferedAmount,
         send(text) {
           if (state.refuseWith !== undefined) throw state.refuseWith;
+          if (state.refuseOnce !== undefined) {
+            const once = state.refuseOnce;
+            state.refuseOnce = undefined;
+            throw once;
+          }
           if (state.refuse) throw new Error("refused by the runtime");
           state.sent.push(text);
         },
@@ -506,6 +514,100 @@ describe("simulatedLink (#1056)", () => {
     expect(dropped.outcomes).toEqual([undefined]);
     inner.sockets[0]?.writes[1]?.(new Error("EPIPE"));
     expect(dropped.outcomes).toEqual([undefined]);
+  });
+
+  it("sends no duplicate of a text the inner socket proved it refused", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    link.controller.applyConfig({
+      enabled: true,
+      seed: 1,
+      rules: {
+        twice: {
+          type: "duplicate",
+          direction: "upstream",
+          match: { actions: ["Heartbeat"] },
+          probability: 1,
+        },
+      },
+    });
+    const socket = open(link.adapter);
+    const state = inner.sockets[0]!;
+    const proven = new NotTransmittedError("not sent");
+    // The socket refuses its first write, provably, and takes the next.
+    state.refuseOnce = proven;
+    const sent = completion();
+    const original = state.sent;
+
+    socket.sendWithCompletion?.(heartbeat, sent.done);
+    vi.advanceTimersByTime(100);
+
+    expect(sent.outcomes).toEqual([proven]);
+    expect(original).toEqual([]);
+    // A later send of the same text is the caller's own, and goes out.
+    socket.sendWithCompletion?.(heartbeat, () => {});
+    vi.advanceTimersByTime(100);
+    expect(original.length).toBeGreaterThan(0);
+  });
+
+  it("ends the connection before telling the caller of a disconnect, even when its callback throws", () => {
+    const inner = fakeAdapter();
+    const seen: Array<{ terminated: boolean; sendThrows: boolean }> = [];
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+      onSimulatedDisconnect: () => {
+        let sendThrows = false;
+        try {
+          socket.send(heartbeat);
+        } catch {
+          sendThrows = true;
+        }
+        seen.push({ terminated: inner.sockets[0]!.terminated, sendThrows });
+        throw new Error("the callback failed");
+      },
+    });
+    link.controller.applyConfig({
+      enabled: true,
+      seed: 1,
+      rules: { manual: { type: "manual-disconnect", reconnectDelayMs: 750 } },
+    });
+    const socket = open(link.adapter);
+
+    expect(() => link.controller.triggerManualDisconnect("manual")).toThrow(
+      "the callback failed",
+    );
+
+    expect(seen).toEqual([{ terminated: true, sendThrows: true }]);
+    expect(inner.sockets[0]?.sent).toEqual([]);
+    expect(inner.sockets[0]?.terminated).toBe(true);
+  });
+
+  it("refuses a connection opened while settling the previous one disposed the link", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    link.controller.applyConfig(latency(100));
+    const first = open(link.adapter);
+    first.listen(listener());
+    // A held text whose settlement disposes the link, which happens when
+    // the next connection ends the previous one.
+    first.sendWithCompletion?.(heartbeat, () => link.dispose());
+    const outcomes: ClientOutcome[] = [];
+    link.adapter.open(
+      "ws://csms",
+      ["ocpp1.6"],
+      { maxFrameBytes: 1 << 20 },
+      (o) => outcomes.push(o),
+    );
+
+    expect(outcomes).toEqual([{ kind: "network" }]);
+    expect(inner.sockets[1]?.closed?.code).toBe(1001);
   });
 
   it("gives a later connection no text its replaced one still reads", () => {

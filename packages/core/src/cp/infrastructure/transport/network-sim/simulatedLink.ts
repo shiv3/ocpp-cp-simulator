@@ -128,6 +128,11 @@ export function simulatedLink(
   // in too: a duplicate the sink writes has no settlement to clear it, and a
   // text the simulation drops settles `written` with no write of its own.
   let lastWrite: InnerWrite | undefined;
+  // The texts the link proved it did not send, until they are sent again: a
+  // duplicate the simulation writes after the original's refusal is refused
+  // too, or the caller, told the text never left, would see it reach the
+  // CSMS (and may send it again).
+  const refusedTexts = new Set<string>();
   let disposed = false;
 
   const controller = new NetworkSimController(
@@ -135,20 +140,23 @@ export function simulatedLink(
       writeUpstream(raw) {
         refusedBeforeWire = undefined;
         lastWrite = undefined;
+        if (refusedTexts.has(raw)) {
+          throw refuse("the simulated link proved the original not sent", raw);
+        }
         const connection = current;
         if (
           connection === undefined ||
           connection.ended === true ||
           connection.socket.readyState !== WS_READY_STATE.OPEN
         ) {
-          throw refuse("the simulated link has no open socket");
+          throw refuse("the simulated link has no open socket", raw);
         }
         const { socket } = connection;
         if (
           socket.sendWithCompletion === undefined &&
           overflows(connection, raw)
         ) {
-          throw refuse("the WebSocket holds too many bytes unsent");
+          throw refuse("the WebSocket holds too many bytes unsent", raw);
         }
         try {
           if (socket.sendWithCompletion === undefined) {
@@ -165,7 +173,10 @@ export function simulatedLink(
         } catch (error) {
           // A refusal the inner socket proves is kept; any other throw leaves
           // the outcome unknown.
-          if (error instanceof NotTransmittedError) refusedBeforeWire = error;
+          if (error instanceof NotTransmittedError) {
+            refusedBeforeWire = error;
+            refusedTexts.add(raw);
+          }
           throw error;
         }
       },
@@ -174,22 +185,26 @@ export function simulatedLink(
       },
       requestSimulatedDisconnect(reconnectDelayMs, ruleId, ruleType) {
         const connection = current;
+        if (connection !== undefined) {
+          // What the link holds settles, and the socket is dropped, before
+          // the caller hears of it: a text it sends from its callback finds
+          // the connection ended, and a callback that throws drops nothing.
+          ending(connection);
+          const { socket } = connection;
+          if (socket.terminate !== undefined) socket.terminate();
+          else socket.close(1001, "simulated connection loss");
+        }
         options.onSimulatedDisconnect?.(reconnectDelayMs, ruleId, ruleType);
-        if (connection === undefined) return;
-        // What the link holds settles before the socket is dropped.
-        ending(connection);
-        const { socket } = connection;
-        if (socket.terminate !== undefined) socket.terminate();
-        else socket.close(1001, "simulated connection loss");
       },
       log: options.log,
     },
     options.chargePointId,
   );
 
-  /** The sink's own refusal, kept for the settlement of its frame. */
-  function refuse(message: string): NotTransmittedError {
+  /** The sink's own refusal of `raw`, kept for the settlement of its frame. */
+  function refuse(message: string, raw: string): NotTransmittedError {
     refusedBeforeWire = new NotTransmittedError(message);
+    refusedTexts.add(raw);
     return refusedBeforeWire;
   }
 
@@ -266,6 +281,7 @@ export function simulatedLink(
         let sync = true;
         let refused: Error | undefined;
         lastWrite = undefined;
+        refusedTexts.delete(text);
         let accepted: boolean;
         try {
           accepted = controller.sendUpstream(text, (settlement) => {
@@ -290,6 +306,7 @@ export function simulatedLink(
         if (closed !== undefined) return done(closed);
         let accepted: boolean;
         lastWrite = undefined;
+        refusedTexts.delete(text);
         try {
           accepted = controller.sendUpstream(text, (settlement) =>
             settle(settlement, done),
@@ -346,15 +363,17 @@ export function simulatedLink(
         limits,
         (outcome) => {
           if (outcome.kind !== "open") return done(outcome);
+          // A connection opened before the previous one reported its close:
+          // what the link holds for the previous one settles now, and never
+          // reaches the new socket.
+          if (current !== undefined && !disposed) ending(current);
+          // Checked after that settlement, which may dispose the link.
           if (disposed) {
             // A late success: the link takes no connection after `dispose`.
             outcome.socket.close(1001, "simulated link disposed");
             return done({ kind: "network" });
           }
-          // A connection opened before the previous one reported its close:
-          // what the link holds for the previous one settles now, and never
-          // reaches the new socket.
-          if (current !== undefined) ending(current);
+          refusedTexts.clear();
           const connection: Connection = {
             socket: outcome.socket,
             maxBufferedBytes: options.maxBufferedBytes ?? 4 * 1024 * 1024,

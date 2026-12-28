@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { isValidReportDERControlRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import {
   DER_CONTROL_TYPES,
   DerControlStore,
 } from "../../../../domain/der/DerControlStore";
 import type { V201InboundContext } from "../../v201/inboundRegistryV201";
 import { buildDerControlHandlersV21, buildDerReports } from "../derControlV21";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidReportDERControlRequestV21 = payloadGuard(
+  "2.1",
+  "ReportDERControl",
+  "request",
+);
 
 const NOW = Date.UTC(2026, 11, 24, 10, 0, 0);
 const START = new Date(NOW + 60_000).toISOString();

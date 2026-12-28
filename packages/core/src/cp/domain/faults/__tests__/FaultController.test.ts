@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isValidNotifyEventRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
-import { isValidNotifyEventRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import type { ChargePoint } from "../../charge-point/ChargePoint";
 import { makeChargePoint } from "../../charge-point/__tests__/chargePointFixtures";
 import { OCPPStatus } from "../../types/OcppTypes";
@@ -11,6 +9,18 @@ import {
   raiseFaultCommand,
 } from "../faultCommands";
 import { MREC_TABLE, MREC_VENDOR_ID, mrecById } from "../mrec";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidNotifyEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidNotifyEventRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyEvent",
+  "request",
+);
 
 /** #1154: stateful faults, per connector, reported per OCPP version. */
 

@@ -6,12 +6,20 @@ import {
   type ConfigurationValue,
 } from "../../../../domain/charge-point/ConfigurationStore";
 import { DeviceModelTargets } from "../../../../domain/charge-point/DeviceModelTargets";
-import {
-  isValidGetVariablesResponseV21,
-  isValidSetVariablesResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import { handleGetVariablesV201 } from "../getVariablesV201";
 import { handleSetVariablesV201 } from "../setVariablesV201";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidGetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "GetVariables",
+  "response",
+);
+const isValidSetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariables",
+  "response",
+);
 
 function storeWithDefaults(): ConfigurationStore {
   const entries: ConfigurationValue[] = [

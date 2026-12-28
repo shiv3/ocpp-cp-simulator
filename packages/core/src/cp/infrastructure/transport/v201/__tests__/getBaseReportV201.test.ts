@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NotifyReportRequest as NotifyReportRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
-import { isValidNotifyReportRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import { makeChargePoint } from "../../../../domain/charge-point/__tests__/chargePointFixtures";
 import { DEVICE_MODEL } from "../../../../domain/device-model/DeviceModelRegistry";
@@ -8,6 +7,13 @@ import { DEVICE_DATA_CTRLR_KEYS } from "../../../../domain/device-model/deviceDa
 import type { Logger } from "../../../../shared/Logger";
 import { handleGetBaseReportV201 } from "../inboundRegistryV201";
 import { splitIntoSizedParts } from "../reportParts";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidNotifyReportRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyReport",
+  "request",
+);
 
 /**
  * #605: the report bases (B07.FR.07-FR.09) and the NotifyReport parts

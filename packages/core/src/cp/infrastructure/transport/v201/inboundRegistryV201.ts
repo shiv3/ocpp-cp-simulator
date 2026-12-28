@@ -33,45 +33,6 @@ import type {
   StatusNotificationRequest as StatusNotificationRequestV201,
   TransactionEventRequest as TransactionEventRequestV201,
 } from "@open-ocpp-stack/ocpp-ts/model/v201";
-import {
-  isValidCancelReservationRequestV201,
-  isValidCertificateSignedRequestV201,
-  isValidChangeAvailabilityRequestV201,
-  isValidClearCacheRequestV201,
-  isValidClearChargingProfileRequestV201,
-  isValidClearVariableMonitoringRequestV201,
-  isValidCostUpdatedRequestV201,
-  isValidCustomerInformationRequestV201,
-  isValidDataTransferRequestV201,
-  isValidDeleteCertificateRequestV201,
-  isValidGetBaseReportRequestV201,
-  isValidGetChargingProfilesRequestV201,
-  isValidGetCompositeScheduleRequestV201,
-  isValidGetInstalledCertificateIdsRequestV201,
-  isValidGetLocalListVersionRequestV201,
-  isValidGetLogRequestV201,
-  isValidGetMonitoringReportRequestV201,
-  isValidGetReportRequestV201,
-  isValidGetTransactionStatusRequestV201,
-  isValidGetVariablesRequestV201,
-  isValidInstallCertificateRequestV201,
-  isValidPublishFirmwareRequestV201,
-  isValidReserveNowRequestV201,
-  isValidRequestStartTransactionRequestV201,
-  isValidRequestStopTransactionRequestV201,
-  isValidResetRequestV201,
-  isValidSendLocalListRequestV201,
-  isValidSetChargingProfileRequestV201,
-  isValidSetMonitoringBaseRequestV201,
-  isValidSetMonitoringLevelRequestV201,
-  isValidSetNetworkProfileRequestV201,
-  isValidSetVariableMonitoringRequestV201,
-  isValidSetVariablesRequestV201,
-  isValidTriggerMessageRequestV201,
-  isValidUnlockConnectorRequestV201,
-  isValidUnpublishFirmwareRequestV201,
-  isValidUpdateFirmwareRequestV201,
-} from "@ocpp-cp-simulator/ocpp/validation/v201/index";
 import type { ReportDataType } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { matchesComponentVariable } from "../../../domain/monitoring/selectMonitors";
@@ -140,6 +101,13 @@ import {
 } from "./smartChargingV201";
 import { handleCustomerInformationV201 } from "./customerInformationV201";
 import { DISPLAY_MESSAGE_ENTRIES_V201 } from "./displayMessagesV201";
+
+import type { ActionRole, CallAction } from "@open-ocpp-stack/ocpp-ts/model";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+/** The guard of an action's request: the schema the CSMS's CALL must meet. */
+const request = (action: CallAction<"2.0.1", ActionRole>) =>
+  payloadGuard("2.0.1", action, "request");
 
 export type V201Action =
   | "BootNotification"
@@ -485,7 +453,7 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
     [
       "GetVariables",
       {
-        validate: isValidGetVariablesRequestV201,
+        validate: request("GetVariables"),
         handle: (p, ctx) => ({
           response: handleGetVariablesV201(
             p as GetVariablesRequestV201,
@@ -498,7 +466,7 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
     [
       "SetVariables",
       {
-        validate: isValidSetVariablesRequestV201,
+        validate: request("SetVariables"),
         handle: (p, ctx) => {
           const request = p as SetVariablesRequestV201;
           const response = handleSetVariablesV201(
@@ -514,126 +482,126 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
     [
       "GetBaseReport",
       {
-        validate: isValidGetBaseReportRequestV201,
+        validate: request("GetBaseReport"),
         handle: handleGetBaseReportV201,
       },
     ],
     [
       "RequestStartTransaction",
       {
-        validate: isValidRequestStartTransactionRequestV201,
+        validate: request("RequestStartTransaction"),
         handle: handleRequestStartTransactionV201,
       },
     ],
     [
       "RequestStopTransaction",
       {
-        validate: isValidRequestStopTransactionRequestV201,
+        validate: request("RequestStopTransaction"),
         handle: handleRequestStopTransactionV201,
       },
     ],
     [
       "GetTransactionStatus",
       {
-        validate: isValidGetTransactionStatusRequestV201,
+        validate: request("GetTransactionStatus"),
         handle: handleGetTransactionStatusV201,
       },
     ],
     [
       "Reset",
       {
-        validate: isValidResetRequestV201,
+        validate: request("Reset"),
         handle: handleResetV201,
       },
     ],
     [
       "ChangeAvailability",
       {
-        validate: isValidChangeAvailabilityRequestV201,
+        validate: request("ChangeAvailability"),
         handle: handleChangeAvailabilityV201,
       },
     ],
     [
       "UnlockConnector",
       {
-        validate: isValidUnlockConnectorRequestV201,
+        validate: request("UnlockConnector"),
         handle: handleUnlockConnectorV201,
       },
     ],
     [
       "TriggerMessage",
       {
-        validate: isValidTriggerMessageRequestV201,
+        validate: request("TriggerMessage"),
         handle: handleTriggerMessageV201,
       },
     ],
     [
       "ClearCache",
       {
-        validate: isValidClearCacheRequestV201,
+        validate: request("ClearCache"),
         handle: handleClearCacheV201,
       },
     ],
     [
       "ReserveNow",
       {
-        validate: isValidReserveNowRequestV201,
+        validate: request("ReserveNow"),
         handle: handleReserveNowV201,
       },
     ],
     [
       "CancelReservation",
       {
-        validate: isValidCancelReservationRequestV201,
+        validate: request("CancelReservation"),
         handle: handleCancelReservationV201,
       },
     ],
     [
       "SetChargingProfile",
       {
-        validate: isValidSetChargingProfileRequestV201,
+        validate: request("SetChargingProfile"),
         handle: handleSetChargingProfileV201,
       },
     ],
     [
       "ClearChargingProfile",
       {
-        validate: isValidClearChargingProfileRequestV201,
+        validate: request("ClearChargingProfile"),
         handle: handleClearChargingProfileV201,
       },
     ],
     [
       "GetChargingProfiles",
       {
-        validate: isValidGetChargingProfilesRequestV201,
+        validate: request("GetChargingProfiles"),
         handle: handleGetChargingProfilesV201,
       },
     ],
     [
       "GetCompositeSchedule",
       {
-        validate: isValidGetCompositeScheduleRequestV201,
+        validate: request("GetCompositeSchedule"),
         handle: handleGetCompositeScheduleV201,
       },
     ],
     [
       "GetReport",
       {
-        validate: isValidGetReportRequestV201,
+        validate: request("GetReport"),
         handle: handleGetReportV201,
       },
     ],
     [
       "GetMonitoringReport",
       {
-        validate: isValidGetMonitoringReportRequestV201,
+        validate: request("GetMonitoringReport"),
         handle: createGetMonitoringReportHandlerV201("v201"),
       },
     ],
     [
       "SetMonitoringBase",
       {
-        validate: isValidSetMonitoringBaseRequestV201,
+        validate: request("SetMonitoringBase"),
         handle: (p, ctx) => ({
           response: {
             status: ctx.chargePoint.monitoring.applyMonitoringBase(
@@ -646,7 +614,7 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
     [
       "SetMonitoringLevel",
       {
-        validate: isValidSetMonitoringLevelRequestV201,
+        validate: request("SetMonitoringLevel"),
         handle: (p, ctx) => ({
           response: handleSetMonitoringLevelV201(
             p as SetMonitoringLevelRequestV201,
@@ -658,21 +626,21 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
     [
       "SetNetworkProfile",
       {
-        validate: isValidSetNetworkProfileRequestV201,
+        validate: request("SetNetworkProfile"),
         handle: handleSetNetworkProfileAckV201,
       },
     ],
     [
       "SendLocalList",
       {
-        validate: isValidSendLocalListRequestV201,
+        validate: request("SendLocalList"),
         handle: handleSendLocalListAckV201,
       },
     ],
     [
       "GetLog",
       {
-        validate: isValidGetLogRequestV201,
+        validate: request("GetLog"),
         handle: handleGetLogAckV201,
       },
     ],
@@ -680,84 +648,84 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
     [
       "CustomerInformation",
       {
-        validate: isValidCustomerInformationRequestV201,
+        validate: request("CustomerInformation"),
         handle: handleCustomerInformationV201,
       },
     ],
     [
       "DataTransfer",
       {
-        validate: isValidDataTransferRequestV201,
+        validate: request("DataTransfer"),
         handle: handleDataTransferAckV201,
       },
     ],
     [
       "CertificateSigned",
       {
-        validate: isValidCertificateSignedRequestV201,
+        validate: request("CertificateSigned"),
         handle: certificateHandlers.CertificateSigned,
       },
     ],
     [
       "DeleteCertificate",
       {
-        validate: isValidDeleteCertificateRequestV201,
+        validate: request("DeleteCertificate"),
         handle: certificateHandlers.DeleteCertificate,
       },
     ],
     [
       "GetInstalledCertificateIds",
       {
-        validate: isValidGetInstalledCertificateIdsRequestV201,
+        validate: request("GetInstalledCertificateIds"),
         handle: certificateHandlers.GetInstalledCertificateIds,
       },
     ],
     [
       "InstallCertificate",
       {
-        validate: isValidInstallCertificateRequestV201,
+        validate: request("InstallCertificate"),
         handle: certificateHandlers.InstallCertificate,
       },
     ],
     [
       "PublishFirmware",
       {
-        validate: isValidPublishFirmwareRequestV201,
+        validate: request("PublishFirmware"),
         handle: handlePublishFirmwareAckV201,
       },
     ],
     [
       "UnpublishFirmware",
       {
-        validate: isValidUnpublishFirmwareRequestV201,
+        validate: request("UnpublishFirmware"),
         handle: handleUnpublishFirmwareAckV201,
       },
     ],
     [
       "UpdateFirmware",
       {
-        validate: isValidUpdateFirmwareRequestV201,
+        validate: request("UpdateFirmware"),
         handle: handleUpdateFirmwareAckV201,
       },
     ],
     [
       "GetLocalListVersion",
       {
-        validate: isValidGetLocalListVersionRequestV201,
+        validate: request("GetLocalListVersion"),
         handle: handleGetLocalListVersionAckV201,
       },
     ],
     [
       "CostUpdated",
       {
-        validate: isValidCostUpdatedRequestV201,
+        validate: request("CostUpdated"),
         handle: handleCostUpdatedAckV201,
       },
     ],
     [
       "SetVariableMonitoring",
       {
-        validate: isValidSetVariableMonitoringRequestV201,
+        validate: request("SetVariableMonitoring"),
         handle: (p, ctx) => ({
           response: handleSetVariableMonitoringV201(
             p as SetVariableMonitoringRequestV201,
@@ -771,7 +739,7 @@ export function buildV201InboundRegistry(): V201InboundRegistry {
     [
       "ClearVariableMonitoring",
       {
-        validate: isValidClearVariableMonitoringRequestV201,
+        validate: request("ClearVariableMonitoring"),
         handle: (p, ctx) => ({
           response: handleClearVariableMonitoringV201(
             p as ClearVariableMonitoringRequestV201,

@@ -1,21 +1,59 @@
 import { describe, expect, it } from "bun:test";
-import {
-  isValidClearVariableMonitoringResponseV201,
-  isValidGetMonitoringReportResponseV201,
-  isValidNotifyMonitoringReportRequestV201,
-  isValidSetMonitoringLevelResponseV201,
-  isValidSetVariableMonitoringResponseV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidClearVariableMonitoringResponseV21,
-  isValidGetMonitoringReportResponseV21,
-  isValidNotifyMonitoringReportRequestV21,
-  isValidSetMonitoringLevelResponseV21,
-  isValidSetVariableMonitoringResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidClearVariableMonitoringResponseV201 = payloadGuard(
+  "2.0.1",
+  "ClearVariableMonitoring",
+  "response",
+);
+const isValidGetMonitoringReportResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetMonitoringReport",
+  "response",
+);
+const isValidNotifyMonitoringReportRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyMonitoringReport",
+  "request",
+);
+const isValidSetMonitoringLevelResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetMonitoringLevel",
+  "response",
+);
+const isValidSetVariableMonitoringResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetVariableMonitoring",
+  "response",
+);
+const isValidClearVariableMonitoringResponseV21 = payloadGuard(
+  "2.1",
+  "ClearVariableMonitoring",
+  "response",
+);
+const isValidGetMonitoringReportResponseV21 = payloadGuard(
+  "2.1",
+  "GetMonitoringReport",
+  "response",
+);
+const isValidNotifyMonitoringReportRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyMonitoringReport",
+  "request",
+);
+const isValidSetMonitoringLevelResponseV21 = payloadGuard(
+  "2.1",
+  "SetMonitoringLevel",
+  "response",
+);
+const isValidSetVariableMonitoringResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariableMonitoring",
+  "response",
+);
 
 type Validator = (data: unknown) => boolean;
 

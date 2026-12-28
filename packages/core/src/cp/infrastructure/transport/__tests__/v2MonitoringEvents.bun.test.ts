@@ -1,18 +1,32 @@
 import { describe, expect, it } from "bun:test";
-import {
-  isValidNotifyEventRequestV201,
-  isValidSetMonitoringBaseResponseV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidNotifyEventRequestV21,
-  isValidSetMonitoringBaseResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import type { Database } from "../../../domain/persistence/Database";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidNotifyEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidSetMonitoringBaseResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetMonitoringBase",
+  "response",
+);
+const isValidNotifyEventRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidSetMonitoringBaseResponseV21 = payloadGuard(
+  "2.1",
+  "SetMonitoringBase",
+  "response",
+);
 
 /**
  * #457 part B: monitors installed by SetVariableMonitoring are evaluated

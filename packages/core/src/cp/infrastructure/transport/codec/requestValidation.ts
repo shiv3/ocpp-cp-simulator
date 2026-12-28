@@ -1,9 +1,9 @@
+import { withoutUndefinedMembers } from "../../../shared/withoutUndefinedMembers";
 import {
   hasPayloadSchema,
   payloadViolation,
-  type OcppSchemaVersion,
-} from "@ocpp-cp-simulator/ocpp/validate";
-import { withoutUndefinedMembers } from "../../../shared/withoutUndefinedMembers";
+} from "../../../shared/ocppPayloads";
+import type { OcppSchemaVersion } from "../../../shared/ocppPayloads";
 
 /** The verdict on a CALL request payload the station sends. */
 export interface RequestValidationResult {

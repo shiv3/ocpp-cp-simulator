@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { isValidTransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
 import type { StopTransactionRequest as StopTransactionRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
@@ -13,6 +12,13 @@ import {
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { MainMeter } from "../../../domain/charge-point/MainMeter";
 import { TX_ENDED_SAMPLES_MAX } from "../../../domain/connector/Transaction";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidTransactionEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "TransactionEvent",
+  "request",
+);
 
 /**
  * #607: transaction-end meter data. 1.6 §3.16.1 / §3.16.2 put the

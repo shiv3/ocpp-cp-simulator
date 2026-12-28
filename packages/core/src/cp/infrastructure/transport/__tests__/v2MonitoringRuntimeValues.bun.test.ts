@@ -1,22 +1,48 @@
 import { describe, expect, it } from "bun:test";
 import {
-  isValidGetVariablesResponseV201,
-  isValidSetVariableMonitoringResponseV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidGetMonitoringReportResponseV21,
-  isValidGetVariablesResponseV21,
-  isValidNotifyMonitoringReportRequestV21,
-  isValidSetVariableMonitoringResponseV21,
-  isValidSetVariablesResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
-import {
   answerTo,
   startMockCsms,
   type MockCsms,
   type OcppFrame,
 } from "./mockCsms";
 import { bootedChargePoint, callOf } from "./stationHarness";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidGetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetVariables",
+  "response",
+);
+const isValidSetVariableMonitoringResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetVariableMonitoring",
+  "response",
+);
+const isValidGetMonitoringReportResponseV21 = payloadGuard(
+  "2.1",
+  "GetMonitoringReport",
+  "response",
+);
+const isValidGetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "GetVariables",
+  "response",
+);
+const isValidNotifyMonitoringReportRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyMonitoringReport",
+  "request",
+);
+const isValidSetVariableMonitoringResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariableMonitoring",
+  "response",
+);
+const isValidSetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariables",
+  "response",
+);
 
 /**
  * #538 over the wire: the runtime device-model values (EVSE.Power) resolve

@@ -1,12 +1,9 @@
 import { schemas } from "@ocpp-cp-simulator/ocpp/index";
-import {
-  hasPayloadSchema,
-  payloadViolation,
-  type OcppSchemaVersion,
-} from "@ocpp-cp-simulator/ocpp/validate";
 import { V16_TO_V201_CSMS_ACTION } from "../../domain/types/csmsActionNames";
 import { isOcpp2Version } from "../../domain/types/OcppVersion";
 import { withoutUndefinedMembers } from "../../shared/withoutUndefinedMembers";
+import { hasPayloadSchema, payloadViolation } from "../../shared/ocppPayloads";
+import type { OcppSchemaVersion } from "../../shared/ocppPayloads";
 
 /** The schema version of a station's OCPP version. */
 export function responseSchemaVersion(ocppVersion: string): OcppSchemaVersion {

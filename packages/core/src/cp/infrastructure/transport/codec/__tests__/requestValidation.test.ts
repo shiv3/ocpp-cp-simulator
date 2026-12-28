@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { validateRequest } from "../requestValidation";
 import {
   hasPayloadSchema,
   payloadViolation,
-} from "@ocpp-cp-simulator/ocpp/validate";
-import { validateRequest } from "../requestValidation";
+} from "../../../../shared/ocppPayloads";
 
 // An inherited name of the action catalog is no action: it has no schema and
 // must not throw (#1780 review).

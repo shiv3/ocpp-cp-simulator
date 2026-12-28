@@ -6,14 +6,22 @@ import type {
   SecurityEventNotificationRequest as SecurityEventNotificationRequestV16,
   SignCertificateRequest as SignCertificateRequestV16,
 } from "@open-ocpp-stack/ocpp-ts/model/v16";
-import {
-  isValidSecurityEventNotificationRequestV16,
-  isValidSignCertificateRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import { startMockCsms } from "./mockCsms";
 import { canBindBunServe } from "../../../../test/bunServe";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidSecurityEventNotificationRequestV16 = payloadGuard(
+  "1.6",
+  "SecurityEventNotification",
+  "request",
+);
+const isValidSignCertificateRequestV16 = payloadGuard(
+  "1.6",
+  "SignCertificate",
+  "request",
+);
 
 /** The CSR a SignCertificate.req carries, after checking the payload shape. */
 function csrOf(payload: unknown): x509.Pkcs10CertificateRequest {

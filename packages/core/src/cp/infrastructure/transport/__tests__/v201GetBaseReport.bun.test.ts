@@ -1,10 +1,16 @@
 import { describe, it, expect } from "bun:test";
 import type { NotifyReportRequest as NotifyReportRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ReportDataType } from "@open-ocpp-stack/ocpp-ts/model/v201";
-import { isValidNotifyReportRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
 import { startMockCsms, normalizeTranscript } from "./mockCsms";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidNotifyReportRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyReport",
+  "request",
+);
 
 function reportDatum(
   reportData: readonly ReportDataType[],

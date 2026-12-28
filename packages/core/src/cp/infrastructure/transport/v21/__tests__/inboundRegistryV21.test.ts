@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { actionValidatorV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import { buildV21InboundRegistry } from "../inboundRegistryV21";
 import type { V201HandlerResult } from "../../v201/inboundRegistryV201";
+import { requestGuards } from "../../../../shared/ocppPayloads";
+
+const actionValidatorV21 = requestGuards("2.1");
 
 const SHARED_ACTIONS = [
   "GetVariables",

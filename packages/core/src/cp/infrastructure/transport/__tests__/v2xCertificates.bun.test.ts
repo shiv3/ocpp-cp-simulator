@@ -14,14 +14,30 @@ import {
   selfSignedRoot,
   subCa,
 } from "../../../domain/security/__tests__/certificateFixtures";
-import {
-  isValidGetInstalledCertificateIdsResponseV201,
-  isValidGetInstalledCertificateIdsResponseV21,
-  isValidGetVariablesResponseV201,
-  isValidGetVariablesResponseV21,
-} from "@ocpp-cp-simulator/ocpp/index";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import { canBindBunServe } from "../../../../test/bunServe";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidGetInstalledCertificateIdsResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetInstalledCertificateIds",
+  "response",
+);
+const isValidGetInstalledCertificateIdsResponseV21 = payloadGuard(
+  "2.1",
+  "GetInstalledCertificateIds",
+  "response",
+);
+const isValidGetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetVariables",
+  "response",
+);
+const isValidGetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "GetVariables",
+  "response",
+);
 
 /**
  * #456: OCPP 2.0.1 / 2.1 certificate management runs on the station's

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  actionValidatorV16,
-  actionValidatorV201,
-  actionValidatorV21,
-} from "@ocpp-cp-simulator/ocpp/index";
 import { buildV16CallHandlerRegistry } from "../../handlers/buildV16CallHandlerRegistry";
 import type { OCPPAction } from "../../../../domain/types/OcppTypes";
 import { buildV201InboundRegistry } from "../../v201/inboundRegistryV201";
 import { buildV21InboundRegistry } from "../../v21/inboundRegistryV21";
 import { getOcppCallCatalog } from "../ocppCallCatalog";
+import { requestGuards } from "../../../../shared/ocppPayloads";
+
+const actionValidatorV16 = requestGuards("1.6");
+const actionValidatorV201 = requestGuards("2.0.1");
+const actionValidatorV21 = requestGuards("2.1");
 
 const JSON_VERSIONS = [
   {

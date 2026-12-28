@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { isValidNotifyReportRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
-import { isValidNotifyReportRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import { ConfigurationStore } from "../../../../domain/charge-point/ConfigurationStore";
 import { DeviceModelTargets } from "../../../../domain/charge-point/DeviceModelTargets";
 import { buildBaseReportData } from "../baseReportV201";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidNotifyReportRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyReport",
+  "request",
+);
+const isValidNotifyReportRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyReport",
+  "request",
+);
 
 /** #538: the per-EVSE runtime values and the 2.1 Target of EVSE.Power. */
 

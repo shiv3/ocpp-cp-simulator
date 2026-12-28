@@ -4,7 +4,6 @@ import {
   ClearChargingProfileHandler,
   GetCompositeScheduleHandler,
 } from "../SmartChargingHandlers";
-import { isValidGetCompositeScheduleResponseV16 } from "@ocpp-cp-simulator/ocpp/index";
 import type { HandlerContext } from "../../MessageHandlerRegistry";
 import type { ChargePoint } from "../../../../../domain/charge-point/ChargePoint";
 import { createChargePoint } from "../../../../charge-point/createChargePoint";
@@ -12,6 +11,13 @@ import {
   ChargingProfilePurposeType,
   DefaultBootNotification,
 } from "../../../../../domain/types/OcppTypes";
+import { payloadGuard } from "../../../../../shared/ocppPayloads";
+
+const isValidGetCompositeScheduleResponseV16 = payloadGuard(
+  "1.6",
+  "GetCompositeSchedule",
+  "response",
+);
 
 /**
  * A HandlerContext over a real, unconnected ChargePoint: the handlers route

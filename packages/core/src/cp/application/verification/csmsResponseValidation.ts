@@ -18,7 +18,6 @@ import {
   OCPPErrorCodeV16,
   OCPPErrorCodeV201,
 } from "@ocpp-cp-simulator/ocpp/enums";
-import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 import { violationKind, type ViolationKind } from "./violationKind";
 import { responseSchemaVersion } from "../engine/responseValidation";
 import {
@@ -27,6 +26,7 @@ import {
 } from "../../shared/redaction";
 import type { AssertionResult } from "../scenario/ScenarioTypes";
 import type { Frame } from "./ocpp";
+import { payloadViolation } from "../../shared/ocppPayloads";
 
 /**
  * What a run does with the violations it finds.

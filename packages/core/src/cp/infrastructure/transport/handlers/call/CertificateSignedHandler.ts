@@ -5,12 +5,18 @@ import type {
   CertificateSignedRequest as CertificateSignedRequestV16,
   CertificateSignedResponse as CertificateSignedResponseV16,
 } from "@open-ocpp-stack/ocpp-ts/model/v16";
-import { isValidCertificateSignedRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
 import { CERTIFICATE_PEM_RE } from "../../../../domain/security/certificateHash";
 import { checkSignedChain } from "../../../../domain/security/signedChain";
 import type { HandlerOutcome } from "../HandlerOutcome";
 import { LogType } from "../../../../shared/Logger";
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidCertificateSignedRequestV16 = payloadGuard(
+  "1.6",
+  "CertificateSigned",
+  "request",
+);
 
 x509.cryptoProvider.set(globalThis.crypto as Crypto);
 

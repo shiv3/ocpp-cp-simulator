@@ -1,19 +1,47 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
-import {
-  isValidClearedChargingLimitRequestV201,
-  isValidNotifyChargingLimitRequestV201,
-  isValidReportChargingProfilesRequestV201,
-  isValidTransactionEventRequestV201,
-  isValidClearedChargingLimitRequestV21,
-  isValidNotifyChargingLimitRequestV21,
-  isValidReportChargingProfilesRequestV21,
-} from "@ocpp-cp-simulator/ocpp/index";
 import { OCPPStatus } from "../../cp/domain/types/OcppTypes";
 import { externalLimitsOf } from "../../cp/domain/charge-point/ExternalLimitStore";
 import { drainMicrotasks, VirtualClock } from "../../cp/shared/clock";
 import type { WireFrame, WireVersion } from "./FakeCsms";
 import { Rig } from "./rig";
+import { payloadGuard } from "../../cp/shared/ocppPayloads";
+
+const isValidClearedChargingLimitRequestV201 = payloadGuard(
+  "2.0.1",
+  "ClearedChargingLimit",
+  "request",
+);
+const isValidNotifyChargingLimitRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyChargingLimit",
+  "request",
+);
+const isValidReportChargingProfilesRequestV201 = payloadGuard(
+  "2.0.1",
+  "ReportChargingProfiles",
+  "request",
+);
+const isValidTransactionEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "TransactionEvent",
+  "request",
+);
+const isValidClearedChargingLimitRequestV21 = payloadGuard(
+  "2.1",
+  "ClearedChargingLimit",
+  "request",
+);
+const isValidNotifyChargingLimitRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyChargingLimit",
+  "request",
+);
+const isValidReportChargingProfilesRequestV21 = payloadGuard(
+  "2.1",
+  "ReportChargingProfiles",
+  "request",
+);
 
 /**
  * #931 (UC-05): the OCPP 2.x reporting of external limits (2.0.1 Part 2 K11,

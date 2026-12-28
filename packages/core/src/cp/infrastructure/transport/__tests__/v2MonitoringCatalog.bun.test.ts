@@ -1,24 +1,70 @@
 import { describe, expect, it } from "bun:test";
-import {
-  isValidClearVariableMonitoringResponseV201,
-  isValidGetMonitoringReportResponseV201,
-  isValidGetVariablesResponseV201,
-  isValidNotifyMonitoringReportRequestV201,
-  isValidSetMonitoringBaseResponseV201,
-  isValidSetVariableMonitoringResponseV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidClearVariableMonitoringResponseV21,
-  isValidGetMonitoringReportResponseV21,
-  isValidGetVariablesResponseV21,
-  isValidNotifyMonitoringReportRequestV21,
-  isValidSetMonitoringBaseResponseV21,
-  isValidSetVariableMonitoringResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import { answerTo, startMockCsms, type MockCsms } from "./mockCsms";
 import { bootedChargePoint, callOf, stationFor } from "./stationHarness";
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import { DEFAULT_MONITOR_CATALOG } from "../../../domain/monitoring/monitorCatalog";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidClearVariableMonitoringResponseV201 = payloadGuard(
+  "2.0.1",
+  "ClearVariableMonitoring",
+  "response",
+);
+const isValidGetMonitoringReportResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetMonitoringReport",
+  "response",
+);
+const isValidGetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetVariables",
+  "response",
+);
+const isValidNotifyMonitoringReportRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyMonitoringReport",
+  "request",
+);
+const isValidSetMonitoringBaseResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetMonitoringBase",
+  "response",
+);
+const isValidSetVariableMonitoringResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetVariableMonitoring",
+  "response",
+);
+const isValidClearVariableMonitoringResponseV21 = payloadGuard(
+  "2.1",
+  "ClearVariableMonitoring",
+  "response",
+);
+const isValidGetMonitoringReportResponseV21 = payloadGuard(
+  "2.1",
+  "GetMonitoringReport",
+  "response",
+);
+const isValidGetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "GetVariables",
+  "response",
+);
+const isValidNotifyMonitoringReportRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyMonitoringReport",
+  "request",
+);
+const isValidSetMonitoringBaseResponseV21 = payloadGuard(
+  "2.1",
+  "SetMonitoringBase",
+  "response",
+);
+const isValidSetVariableMonitoringResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariableMonitoring",
+  "response",
+);
 
 /**
  * #538: the station's hardwired and preconfigured monitors on the wire

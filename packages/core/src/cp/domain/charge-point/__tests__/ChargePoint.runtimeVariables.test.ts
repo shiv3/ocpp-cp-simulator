@@ -1,9 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isValidNotifyEventRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
-import { isValidNotifyEventRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import { OCPPStatus } from "../../types/OcppTypes";
 import type { ChargePoint } from "../ChargePoint";
 import { makeChargePoint } from "./chargePointFixtures";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidNotifyEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidNotifyEventRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyEvent",
+  "request",
+);
 
 /**
  * #538: a 2.x station publishes runtime values as device-model variables

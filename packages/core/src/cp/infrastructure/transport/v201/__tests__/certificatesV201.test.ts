@@ -1,15 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  isValidCertificateSignedResponseV201,
-  isValidCertificateSignedResponseV21,
-  isValidGetInstalledCertificateIdsResponseV201,
-  isValidGetInstalledCertificateIdsResponseV21,
-  isValidInstallCertificateResponseV201,
-  isValidInstallCertificateResponseV21,
-  isValidSecurityEventNotificationRequestV201,
-  isValidSecurityEventNotificationRequestV21,
-} from "@ocpp-cp-simulator/ocpp/index";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import type { CertificateRepository } from "../../../../domain/persistence/CertificateRepository";
 import { computeCertificateHashData } from "../../../../domain/security/certificateHash";
@@ -30,6 +20,48 @@ import type {
   V201HandlerResult,
   V201InboundContext,
 } from "../inboundRegistryV201";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidCertificateSignedResponseV201 = payloadGuard(
+  "2.0.1",
+  "CertificateSigned",
+  "response",
+);
+const isValidCertificateSignedResponseV21 = payloadGuard(
+  "2.1",
+  "CertificateSigned",
+  "response",
+);
+const isValidGetInstalledCertificateIdsResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetInstalledCertificateIds",
+  "response",
+);
+const isValidGetInstalledCertificateIdsResponseV21 = payloadGuard(
+  "2.1",
+  "GetInstalledCertificateIds",
+  "response",
+);
+const isValidInstallCertificateResponseV201 = payloadGuard(
+  "2.0.1",
+  "InstallCertificate",
+  "response",
+);
+const isValidInstallCertificateResponseV21 = payloadGuard(
+  "2.1",
+  "InstallCertificate",
+  "response",
+);
+const isValidSecurityEventNotificationRequestV201 = payloadGuard(
+  "2.0.1",
+  "SecurityEventNotification",
+  "request",
+);
+const isValidSecurityEventNotificationRequestV21 = payloadGuard(
+  "2.1",
+  "SecurityEventNotification",
+  "request",
+);
 
 function context(
   store: CertificateStore,

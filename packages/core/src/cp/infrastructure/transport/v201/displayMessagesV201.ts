@@ -12,11 +12,6 @@ import type {
   SetDisplayMessageResponse as SetDisplayMessageResponseV201,
 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { DisplayMessage } from "../../../domain/display/DisplayMessageStore";
-import {
-  isValidClearDisplayMessageRequestV201,
-  isValidGetDisplayMessagesRequestV201,
-  isValidSetDisplayMessageRequestV201,
-} from "@ocpp-cp-simulator/ocpp/validation/v201/index";
 import { LogType } from "../../../shared/Logger";
 import { splitIntoParts } from "./reportParts";
 import type {
@@ -24,6 +19,23 @@ import type {
   V201InboundContext,
   V201InboundHandler,
 } from "./inboundRegistryV201";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidClearDisplayMessageRequestV201 = payloadGuard(
+  "2.0.1",
+  "ClearDisplayMessage",
+  "request",
+);
+const isValidGetDisplayMessagesRequestV201 = payloadGuard(
+  "2.0.1",
+  "GetDisplayMessages",
+  "request",
+);
+const isValidSetDisplayMessageRequestV201 = payloadGuard(
+  "2.0.1",
+  "SetDisplayMessage",
+  "request",
+);
 
 /**
  * Messages per NotifyDisplayMessagesRequest. The specification leaves the

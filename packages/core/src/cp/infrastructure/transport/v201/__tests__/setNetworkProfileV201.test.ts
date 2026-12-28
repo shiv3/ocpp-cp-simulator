@@ -1,13 +1,23 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { SetNetworkProfileRequest as SetNetworkProfileRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
-import { isValidSetNetworkProfileResponseV201 } from "@ocpp-cp-simulator/ocpp/v201/validators";
-import { isValidSetNetworkProfileResponseV21 } from "@ocpp-cp-simulator/ocpp/v21/validators";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import { makeChargePoint } from "../../../../domain/charge-point/__tests__/chargePointFixtures";
 import type { Logger } from "../../../../shared/Logger";
 import { handleSetNetworkProfileAckV201 } from "../csmsAcksV201";
 import { handleSetVariablesV201 } from "../setVariablesV201";
 import { handleGetVariablesV201 } from "../getVariablesV201";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidSetNetworkProfileResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetNetworkProfile",
+  "response",
+);
+const isValidSetNetworkProfileResponseV21 = payloadGuard(
+  "2.1",
+  "SetNetworkProfile",
+  "response",
+);
 
 // B09 SetNetworkProfile: validated, stored in its slot, never a reconnect.
 // The 2.1 registry reuses the 2.0.1 handler, so both versions run it.

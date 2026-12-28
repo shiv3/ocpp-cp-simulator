@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-
-import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
+import { payloadViolation } from "../../../../shared/ocppPayloads";
 
 /**
  * #285 — the formats the refusal gate depends on.

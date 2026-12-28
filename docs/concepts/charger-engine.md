@@ -141,8 +141,7 @@ stamps of reports (`ChargePoint.nowDate()`), and their message and transaction i
 `transaction-id`). Core's `CallWaiters` arms its timers on the `SimClock` it is handed, `realClock` by default
 (its own class since lot 9a; [Reusable OCPP protocol stack](../analyses/ocpp-protocol-stack.md)).
 `scripts/check-direct-time.ts` (in `check:boundaries`) lists direct `Date.now`, `new Date()`,
-`setTimeout`, `setInterval` and `Math.random` in those places, `packages/ocpp-rpc/src/CallWaiters.ts` and
-`RpcEndpoint.ts` included, against a shrinking exemption list. `scripts/check-station-timers.ts` does the same for
+`setTimeout`, `setInterval` and `Math.random` in those places against a shrinking exemption list. `scripts/check-station-timers.ts` does the same for
 the timers armed on the injected clock: a station's own timers are named deadlines of `StationTimers`
 ([Station core](../analyses/station-core.md#m9-timers)), and the calls that remain are listed with their reason.
 

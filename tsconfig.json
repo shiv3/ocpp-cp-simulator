@@ -2,12 +2,6 @@
   "files": [],
   "references": [
     {
-      "path": "./packages/ocpp"
-    },
-    {
-      "path": "./packages/ocpp-rpc"
-    },
-    {
       "path": "./packages/contracts"
     },
     {

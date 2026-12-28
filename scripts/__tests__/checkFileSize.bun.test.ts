@@ -70,7 +70,6 @@ describe("isCappedSource", () => {
     expect(isCappedSource("packages/core/src/x.ts")).toBe(true);
     expect(isCappedSource("packages/core/src/__tests__/x.ts")).toBe(false);
     expect(isCappedSource("apps/web/src/x.test.tsx")).toBe(false);
-    expect(isCappedSource("packages/ocpp/src/x.ts")).toBe(false);
     expect(isCappedSource("scripts/x.ts")).toBe(false);
   });
 });

@@ -47,8 +47,6 @@ import ts from "typescript";
 // ---------------------------------------------------------------------------
 
 export const PACKAGE_NAMES = [
-  "ocpp",
-  "ocpp-rpc",
   "contracts",
   "trace",
   "vehicle",
@@ -74,8 +72,6 @@ export interface MapEntry {
 
 /** Workspace directory of each package. */
 export const PACKAGE_DIRS: Readonly<Record<PackageName, string>> = {
-  ocpp: "packages/ocpp",
-  "ocpp-rpc": "packages/ocpp-rpc",
   contracts: "packages/contracts",
   trace: "packages/trace",
   vehicle: "packages/vehicle",
@@ -100,10 +96,6 @@ export function packageNameOf(pkg: PackageName): string {
  * so a new workspace directory has to be registered here on purpose.
  *
  * What lives where (the reasons the files were placed this way):
- * - packages/ocpp: generated message types, validators and the vendored OCA
- *   schemas.
- * - packages/ocpp-rpc: the OCPP-J frame codec and a role-agnostic RPC
- *   endpoint (#978), with no simulator domain: it may import only ocpp.
  * - packages/contracts: the wire/RPC vocabulary shared by daemon and clients.
  * - packages/trace: the trace format reader/writer.
  * - packages/vehicle: the vehicle behavior domain (#835): what the vehicle
@@ -126,8 +118,6 @@ export function packageNameOf(pkg: PackageName): string {
  * - apps/web: the browser console and everything only it uses.
  */
 export const PACKAGE_MAP: readonly MapEntry[] = [
-  { match: "packages/ocpp/", pkg: "ocpp" },
-  { match: "packages/ocpp-rpc/", pkg: "ocpp-rpc" },
   { match: "packages/contracts/", pkg: "contracts" },
   { match: "packages/trace/", pkg: "trace" },
   { match: "packages/vehicle/", pkg: "vehicle" },
@@ -143,25 +133,15 @@ export const PACKAGE_MAP: readonly MapEntry[] = [
 export const ALLOWED_DEPENDENCIES: Readonly<
   Record<PackageName, readonly PackageName[]>
 > = {
-  ocpp: [],
-  "ocpp-rpc": ["ocpp"],
   contracts: [],
   trace: [],
   vehicle: [],
   suite: [],
-  core: ["ocpp-rpc", "contracts", "trace", "vehicle"],
+  core: ["contracts", "trace", "vehicle"],
   "k6-host": ["contracts", "core"],
-  client: ["core", "contracts", "ocpp", "trace"],
-  "apps/cli": [
-    "ocpp",
-    "contracts",
-    "trace",
-    "core",
-    "k6-host",
-    "client",
-    "suite",
-  ],
-  "apps/web": ["ocpp", "contracts", "trace", "core", "client"],
+  client: ["core", "contracts", "trace"],
+  "apps/cli": ["contracts", "trace", "core", "k6-host", "client", "suite"],
+  "apps/web": ["contracts", "trace", "core", "client"],
 };
 
 // ---------------------------------------------------------------------------
@@ -170,8 +150,6 @@ export const ALLOWED_DEPENDENCIES: Readonly<
 
 /** Packages that must run in both Bun and the browser. */
 export const PORTABLE_PACKAGES: ReadonlySet<PackageName> = new Set([
-  "ocpp",
-  "ocpp-rpc",
   "contracts",
   "trace",
   "vehicle",

@@ -41,8 +41,6 @@ on:
       - "apps/cli/src/suite/**"
       - "packages/suite/**"
       - "packages/core/src/**"
-      - "packages/ocpp/**"
-      - "packages/ocpp-rpc/**"
       - "e2e/suite/**"
       - "e2e/csms-peers/gocpp/**"
       - "e2e/support/uploadReceiver.ts"

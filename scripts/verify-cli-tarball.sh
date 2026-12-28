@@ -254,8 +254,8 @@ fi
 
 # ---------------------------------------------------------------------------
 # Stage C — it serves. Boots the daemon WITH a charge point, because creating
-# a CP is what pulls in packages/ocpp/src's validators (ChargePoint -> profiles ->
-# OCPPMessageHandlerV201 -> ocpp/validation/v201) — the Dockerfile carries the
+# a CP is what pulls in the SDK's payload validators (ChargePoint -> profiles ->
+# OCPPMessageHandlerV201 -> shared/ocppPayloads) — the Dockerfile carries the
 # same warning. The CSMS URL points at a closed port on purpose: the CP fails
 # to connect, which is fine, /v1/healthz must still answer 200.
 # ---------------------------------------------------------------------------

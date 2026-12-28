@@ -6,10 +6,12 @@ sources:
   - apps/cli/src/server/mcp/tools.ts
   - apps/cli/src/server/mcp/tools/
   - apps/cli/src/server/mcp/schemaResources.ts
-  - packages/ocpp/src/schemaSources.ts
+  - apps/cli/src/server/mcp/ocppSchemaFiles.ts
+  - scripts/generate-mcp-schema-files.ts
   - apps/cli/src/server/__tests__/mcpSchemaResources.test.ts
-  - packages/ocpp/vendor/ocpp-schemas/NOTICE
+  - node_modules/@open-ocpp-stack/ocpp-ts/schemas/NOTICE.md
   - "issue #613"
+  - "issue #1750"
   - apps/cli/src/server/__tests__/mcp.test.ts
   - apps/cli/src/server/__tests__/networkSimMcp.bun.test.ts
   - apps/cli/src/server/__tests__/mcpToolSchemaParity.test.ts
@@ -164,22 +166,36 @@ subscriptions.
 | `ocpp-schema://<version>/<Action>/<direction>` | `<version>` is `v16`, `v201` or `v21`; `<Action>` is the OCPP action name (`BootNotification`); `<direction>` is `request` or `response`. MIME type `application/schema+json` |
 | `ocpp-schema://NOTICE`                         | The attribution and license text, `text/plain`                                                                                                                                |
 
-One resource exists per vendored schema file (181 for 2.1, 128 for 2.0.1, 78 for
-1.6, plus the notice). The schema text is **byte-identical** to the vendored
-file: nothing is parsed or re-serialized, because the files are CC BY-ND and
-may be redistributed only unmodified. The URI is built from the file name.
-Every schema read returns the vendored `NOTICE` verbatim as a second content
-item, and the description of every resource (the notice included) carries the
-attribution "© Open Charge Alliance, CC BY-ND 4.0" with the license link
-<https://creativecommons.org/licenses/by-nd/4.0/>, so attribution and license
-travel with the schema. The same license covers the 1.6, 2.0.1 and 2.1
-schemas. An unknown URI, or one that tries to leave the list
-(`ocpp-schema://v21/../NOTICE`), is answered with a JSON-RPC error. The texts
-are compiled into the binary from
-[`packages/ocpp/vendor/ocpp-schemas/`](../../packages/ocpp/vendor/ocpp-schemas/NOTICE)
-by `bun run gen:ocpp` (`packages/ocpp/src/schemaSources.ts`, generated); the
-vendored directory stays verbatim-only ([Conventions](../conventions.md#layers),
-[Vendored OCPP schemas](../sources/vendored-ocpp-schemas.md)).
+One resource exists per schema file the ocpp-ts SDK ships under `schemas/`
+(181 for 2.1, 128 for 2.0.1, 78 for 1.6, plus the notice). The schema text is
+**byte-identical** to the SDK's file: nothing is parsed or re-serialized,
+because the files are redistributed only unmodified. The URI is built from the
+file name. Every schema read returns the SDK's `schemas/NOTICE.md` verbatim as
+a second content item, and the description of every resource (the notice
+included) carries "© Open Charge Alliance, unmodified" and points at
+`ocpp-schema://NOTICE`, which states per version where the files come from and
+which carry CC BY-ND 4.0 (the 1.6 and 2.0.1 files state no license, so no
+single license is claimed for all; until lot 9d, #1750, every description
+named CC BY-ND 4.0). An unknown URI, or one that tries to leave the list
+(`ocpp-schema://v21/../NOTICE`), is answered with a JSON-RPC error.
+
+The texts are compiled into the bundle and the `--compile` binary as string
+literals, a copy of the installed SDK's files that
+[`scripts/generate-mcp-schema-files.ts`](../../scripts/generate-mcp-schema-files.ts)
+writes to `apps/cli/src/server/mcp/schemaFiles.generated.ts` (`bun run
+gen:mcp-schemas`), served through
+[`apps/cli/src/server/mcp/ocppSchemaFiles.ts`](../../apps/cli/src/server/mcp/ocppSchemaFiles.ts).
+They are not imported `with { type: "text" }`: a bundler keys a module by its
+path, and the SDK's validators import the same files as JSON, so `bun build`
+gave one shape to both importers (the Docker image's validators got strings,
+#1831), and rolldown (`build:cli`) does not read text imports. Re-serializing
+the parsed JSON is no option either, since 8 of the 387 files do not round-trip.
+`mcpSchemaResources.test.ts` holds the copy to the SDK's `schemas/manifest.json`
+in both directions and to every file and the notice byte for byte, so an SDK
+bump without regenerating fails that test
+([OCA schemas of the SDK](../sources/sdk-ocpp-schemas.md)).
+Lot 9d measured the 387 URIs and texts against the generated module they
+replace: identical.
 
 ## Generic Escape Hatch
 

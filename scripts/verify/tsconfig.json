@@ -15,7 +15,6 @@
     { "path": "../../packages/contracts" },
     { "path": "../../packages/core" },
     { "path": "../../packages/k6-host" },
-    { "path": "../../packages/ocpp" },
     { "path": "../../packages/trace" }
   ]
 }

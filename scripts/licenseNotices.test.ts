@@ -11,7 +11,7 @@ import {
 } from "./licenseNotices";
 
 describe("OCA schema attribution (#1052)", () => {
-  it("carries the vendored NOTICE verbatim and the CC BY-ND 4.0 reference in both notice files", () => {
+  it("carries the SDK's schema NOTICE verbatim and the CC BY-ND 4.0 reference in both notice files", () => {
     const notice = readFileSync(OCA_SCHEMA_NOTICE_FILE, "utf-8").trimEnd();
     // The web build passes the plugin's dependencies; the CLI passes the
     // bundled packages and no asset packages.

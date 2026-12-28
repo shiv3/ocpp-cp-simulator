@@ -43,11 +43,10 @@ bun.lock
 
 # Tauri generated files
 src-tauri/target/
-# Vendored OCA OCPP schemas — kept VERBATIM (do not reformat; ND license + reproducibility)
-packages/ocpp/vendor/ocpp-schemas/
-
 # Generated k6 engine bundle (about 1 MB on one line)
 apps/cli/src/exportK6/engine.generated.ts
+# OCA schema texts of the SDK, verbatim (bun run gen:mcp-schemas)
+apps/cli/src/server/mcp/schemaFiles.generated.ts
 
 # Generated control-plane JSON Schema (scripts/control-plane-schema.ts --check compares it byte for byte)
 packages/contracts/schema/control-plane.schema.json

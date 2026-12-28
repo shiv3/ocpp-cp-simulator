@@ -122,7 +122,6 @@ const readLines = (file: string): number | null => {
 export function isCappedSource(file: string): boolean {
   return (
     /^(packages|apps)\/.*\.(ts|tsx)$/.test(file) &&
-    !file.startsWith("packages/ocpp/src/") &&
     !file.includes("/__tests__/") &&
     !/\.test\.(ts|tsx)$/.test(file)
   );

@@ -1,21 +1,17 @@
 ---
 title: Reusable OCPP protocol stack
 type: analysis
-summary: Design for #978 — where the OCPP-J/SOAP protocol code lives today and what ties it to the simulator, the target modules (model, rpc, transports, toolkit), the seams to cut, what the new domain-free packages/ocpp-rpc proves and does not, decisions on the RFC's open questions, and the phase → issue plan.
+summary: Design for #978 — where the OCPP-J/SOAP protocol code lives today and what ties it to the simulator, the target modules (model, rpc, transports, toolkit), the seams to cut, what the domain-free packages/ocpp-rpc proved before the ocpp-ts SDK replaced it (both packages retired in lot 9d, #1750), decisions on the RFC's open questions, and the phase → issue plan.
 sources:
   - "issue #978"
   - "issue #1126"
   - packages/core/src/cp/infrastructure/transport/wsUrlWithBasic.ts
   - packages/core/src/cp/infrastructure/charge-point/createHeadlessServices.ts
-  - packages/ocpp-rpc/src/index.ts
-  - packages/ocpp-rpc/src/RpcEndpoint.ts
-  - packages/ocpp-rpc/src/frames.ts
-  - packages/ocpp-rpc/src/dialects.ts
-  - packages/ocpp-rpc/src/malformedFrames.ts
-  - packages/ocpp-rpc/src/__tests__/RpcEndpoint.test.ts
-  - packages/ocpp-rpc/src/__tests__/webSocket.bun.test.ts
-  - packages/ocpp-rpc/src/testing/index.ts
+  - packages/core/src/cp/infrastructure/transport/__tests__/memoryCsms.ts
+  - packages/core/src/cp/infrastructure/transport/__tests__/memoryCsmsIdentity.bun.test.ts
   - "issue #1086"
+  - "issue #1750"
+  - "open-ocpp-stack/ocpp-ts#499"
   - scripts/check-package-boundaries.ts
   - scripts/check-direct-time.ts
   - packages/core/src/cp/infrastructure/transport/
@@ -29,7 +25,7 @@ sources:
   - "open-ocpp-stack/ocpp-ts#34"
 related:
   - ../concepts/ocpp-versions-and-transports.md
-  - ../sources/vendored-ocpp-schemas.md
+  - ../sources/sdk-ocpp-schemas.md
   - ../overview.md
   - ../concepts/network-simulation.md
   - ../concepts/trace-format.md
@@ -47,8 +43,8 @@ first: the current state, the target modules, the seams to cut, the first
 extracted package (`packages/ocpp-rpc`) and the follow-up issues. The versions
 and transports themselves are described in
 [OCPP versions and transports](../concepts/ocpp-versions-and-transports.md);
-the model package's schemas in
-[vendored OCPP schemas](../sources/vendored-ocpp-schemas.md); the workspace
+the OCA schemas in
+[OCA schemas of the SDK](../sources/sdk-ocpp-schemas.md); the workspace
 rules in [Overview → package boundaries](../overview.md#source-layout-and-package-boundaries).
 
 ## Current state
@@ -57,7 +53,7 @@ All paths below are under `packages/core/src/cp/` unless stated otherwise.
 
 | Concern                  | Where it lives                                                                                                                                                                                                                                                                                         | Simulator coupling                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Model                    | `packages/ocpp` (generated types, validators, vendored OCA schemas)                                                                                                                                                                                                                                    | None, but not publishable: private at `0.0.0`, exports `"./*": "./src/*.ts"`, extensionless relative imports, JSON imported without import attributes, `ajv` / `ajv-draft-04` declared only in the root manifest                                                                                                                                                                                                                                                                                  |
+| Model                    | `packages/ocpp` (generated types, validators, vendored OCA schemas); since lot 9d (#1750) the ocpp-ts SDK                                                                                                                                                                                              | None, but not publishable: private at `0.0.0`, exports `"./*": "./src/*.ts"`, extensionless relative imports, JSON imported without import attributes, `ajv` / `ajv-draft-04` declared only in the root manifest                                                                                                                                                                                                                                                                                  |
 | OCPP-J frame codec       | `packages/ocpp-rpc` now; still re-implemented in `infrastructure/transport/ws/wsNetworkSim.ts` (`dispatchIncomingFrame`), `transport/network-sim/FrameContext.ts`, `RawFrameSender.ts` (`messageIdOf`) and the mock CSMS helpers                                                                       | The k6 export no longer carries a copy: since #1126 it runs core's own codec (`packages/k6-host`)                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Correlation and timeouts | `CallWaiters` (core's own since lot 9a, on the `SimClock`) covers only DataTransfer and expert calls (`ExpertCalls.ts`, `RawFrameSender.ts`); the real correlation is `transport/v16/serialCallQueueV16.ts` + `RequestHistory` (`v16/outboundRequestsV16.ts`) and `transport/v201/callPipelineV201.ts` | Both `SerialCallQueueV16` and `CallPipelineV201` hold a `ChargePoint`                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | WebSocket transport      | `infrastructure/transport/OCPPWebSocket.ts` and `ws/` (opener, close handling, ping, `reconnectScheduler.ts`), `profile/subprotocols.ts`                                                                                                                                                               | `OCPPWebSocket` builds a `NetworkSimController` in its constructor; `domain/transport/ChargePointSocket.ts` mixes transport and fault control; `ws/reconnectScheduler.ts` arms raw `setTimeout` / `Date.now()`; the negotiated subprotocol (`ws/socketWrappers.ts`) is compared with the offered list after open ([#1061](https://github.com/shiv3/ocpp-cp-simulator/issues/1061), [WebSocket subprotocol check](../concepts/ocpp-versions-and-transports.md#subprotocol-the-csms-selected-1061)) |
@@ -146,10 +142,17 @@ process. Nothing observable changes.
 
 ## `packages/ocpp-rpc`
 
-`@ocpp-cp-simulator/ocpp-rpc` is the first extracted module: private, string
+**Retired in lot 9d (#1750).** The package, its tests and its test support
+are deleted; the ocpp-ts SDK holds what it held (codec, correlation, error
+codes, validation, the CSMS side of the test link), and core holds the few
+simulator-specific pieces listed under "What core consumes today". The rest of
+this section records what the package was, because the decisions below refer
+to it.
+
+`@ocpp-cp-simulator/ocpp-rpc` was the first extracted module: private, string
 exports like its siblings, portable (no `bun:`, `node:` or `Bun.*`), and its only
 workspace dependency is `@ocpp-cp-simulator/ocpp`, for the schema validator. Its
-curated entry point is [`src/index.ts`](../../packages/ocpp-rpc/src/index.ts); the
+curated entry point was `src/index.ts`; the
 manifest still exports `"./*"`, so every consumer imports
 `@ocpp-cp-simulator/ocpp-rpc/index` by convention, not by enforcement.
 
@@ -214,10 +217,10 @@ manifest still exports `"./*"`, so every consumer imports
   then ignores frames and does not answer handlers that finish later.
 - `ocppSchemaValidator` is the SDK validator of its version, formats included
   (lot 4, #1749): a 1.6 `expiryDate: "not-a-date"` is refused, as core refuses
-  it on every path. Its `RpcViolation.kind` comes from the SDK category of the
-  first issue (`violationKind`); the code is still the package's dialect table,
-  so its 2.x structure answer stays `FormatViolation` where core answers
-  `ProtocolError`. The package goes in lot 9 (#1750).
+  it on every path. Its `RpcViolation.kind` came from the SDK category of the
+  first issue (`violationKind`); the code was still the package's dialect table,
+  so its 2.x structure answer stayed `FormatViolation` where core answers
+  `ProtocolError`. The package went in lot 9d (#1750).
 
 **What core consumes today.** Since lot 9a (#1750) no production file of core
 imports `ocpp-rpc`. The expert frames (an expert CALL, a CALLRESULT or
@@ -225,9 +228,10 @@ CALLERROR written as given, SEND and CALLRESULTERROR) are written by
 `domain/transport/expertFrames.ts`, the same bytes the package's encoders
 wrote; `OCPPMessageType` is defined in `domain/types/OcppTypes.ts`;
 `transport/CallWaiters.ts` is core's own class on the `SimClock`;
-`violationKind` is `application/verification/violationKind.ts`. What still
-imports the package is test support, `transport/__tests__/memoryCsms.ts`
-(see [Test support](#test-support-ocpp-rpctesting)). Since lot 4 (#1749)
+`violationKind` is `application/verification/violationKind.ts`. The last
+importer, the test support `transport/__tests__/memoryCsms.ts`, moved onto the
+SDK's `acceptMemory` in lot 9d (see [Test support](#test-support-the-memory-csms)).
+Since lot 4 (#1749)
 `codec/validateV16.ts` / `validateV2x.ts` take the error code from the SDK
 validator, not from the dialects' code tables.
 
@@ -238,18 +242,27 @@ that was `OCPPErrorCodeV16.NotSupported` is the literal `"NotSupported"`. The
 schemas core reads (the call and answer catalogs, the 1.6-S dispatch table, the
 measurand lists, the k6 canned answers) come from the SDK's sets through
 `shared/ocppSchemaSets.ts` (`SCHEMA_SETS.V16.request.MeterValues`), the same
-JSON the validators compile. What still imports `packages/ocpp` is
-`packages/ocpp-rpc` and the CLI's MCP schema resources, which serve the
-vendored files byte for byte.
+JSON the validators compile.
 Message ids and the three log lines are untouched, and the golden-wire suite
 passed without a re-recorded fixture.
 
-**Boundary enforcement.** `scripts/check-package-boundaries.ts` lists
-`ocpp-rpc` as portable and lets it import `ocpp` only; a test case rejects an
-`ocpp-rpc` → `core` import, which is the RFC's "no dependency on the simulator
-domain" criterion made executable. `scripts/check-direct-time.ts` scans
-core's `transport/CallWaiters.ts` and, until the package goes, ocpp-rpc's
-`CallWaiters.ts` and `RpcEndpoint.ts`, so a direct `setTimeout` there fails
+**Lot 9d, final: both packages deleted.** The last importers moved: the CLI's
+MCP schema resources serve the files the SDK ships under `schemas/` (imported
+as text, the same 387 URIs and bytes as the generated `schemaSources.ts`;
+[MCP endpoint](../entities/mcp-endpoint.md#ocpp-schema-resources)), and the
+transport tests' memory CSMS is an SDK CSMS session
+([Test support](#test-support-the-memory-csms)). `packages/ocpp`,
+`packages/ocpp-rpc`, `scripts/generate-ocpp.ts` (with `gen:ocpp` and its CI
+step), `scripts/fetch-ocpp-schemas.sh` and the vendored schema copy are gone;
+the schemas, the payload types, the validators, the codec and the sessions
+are the SDK's alone ([OCA schemas of the SDK](../sources/sdk-ocpp-schemas.md)).
+
+**Boundary enforcement.** Until lot 9d `scripts/check-package-boundaries.ts`
+listed `ocpp-rpc` as portable and let it import `ocpp` only, a test case
+rejecting an `ocpp-rpc` → `core` import: the RFC's "no dependency on the
+simulator domain" criterion made executable. With the packages gone, that
+criterion is the SDK's to keep. `scripts/check-direct-time.ts` scans core's
+`transport/CallWaiters.ts`, so a direct `setTimeout` there fails
 `bun run check:boundaries`.
 
 ### Typed clients (#1074)
@@ -281,8 +294,9 @@ the kind always read from the catalog, never from a missing file (review of
 #1774). `--vendor <dir>` reads another copy of the vendored tree, for the
 generator's own refusal tests.
 
-`bun run gen:ocpp --check` regenerates beside `packages/ocpp/src`, compares
-and exits 1 with the stale, missing and extra files; CI runs it.
+`bun run gen:ocpp --check` regenerated beside `packages/ocpp/src`, compared
+and exited 1 with the stale, missing and extra files; CI ran it until lot 9d
+deleted the generator with the package.
 
 The typed clients these maps were written for, `TypedRpcClient<Role>` in
 `packages/ocpp-rpc/src/typed.ts`, never had a consumer in the simulator; the
@@ -633,17 +647,18 @@ What changes for the code:
   schemas, the payloads are built as before, and the report of a variable with
   a Target is a copy with its attributes rather than the datum changed in place.
 
-What remains in `packages/ocpp` after this lot: the vendored schemas, the Ajv
+What remained in `packages/ocpp` after this lot: the vendored schemas, the Ajv
 validators and their error lists (lot 4, #1749, below), the error-code and
-action-name enums, and `schemaSources.ts` for the MCP resources.
+action-name enums, and `schemaSources.ts` for the MCP resources. Lots 9c and
+9d moved or replaced each of them, and lot 9d deleted the package.
 
 ## The SDK validators
 
 Lot 4 of the migration (open-ocpp-stack/ocpp-ts#111, #1749): every payload
 check of the station is the SDK's `createValidator`, one per version, over the
-SDK's copy of the OCA schemas. That copy is the same JSON as
-`packages/ocpp/vendor/ocpp-schemas/`: all 387 request and response schemas of
-1.6, 2.0.1 and 2.1 compare equal. `packages/core/src/cp/shared/ocppPayloads.ts`
+SDK's copy of the OCA schemas. That copy was the same JSON as the
+simulator's own vendored copy, `packages/ocpp/vendor/ocpp-schemas/` until lot
+9d: all 387 request and response schemas of 1.6, 2.0.1 and 2.1 compared equal. `packages/core/src/cp/shared/ocppPayloads.ts`
 holds the three validators and `payloadViolation(version, action, direction,
 payload)`, which returns the SDK's error code and the issues, each with a
 message written from its diagnostic. `payloadGuard(version, action, kind)` is
@@ -654,10 +669,9 @@ schema (`isValidAuthorizeRequestV16`, ...) and one `actionValidator*` map per
 version; a file that used a guard now declares it,
 `const isValidAuthorizeRequestV16 = payloadGuard("1.6", "Authorize", "request")`,
 and the 384 generated guards answered as these do on every schema
-(checked when they were replaced). The generator still writes
-`validate.ts` for `packages/ocpp-rpc`'s test support until both packages go
-(lot 9d). Ajv is gone from
-`packages/ocpp`; the root still uses it for the scenario schema.
+(checked when they were replaced). The generator kept writing
+`validate.ts` for `packages/ocpp-rpc`'s test support until lot 9d deleted both
+packages. The root still uses Ajv for the scenario schema.
 
 Consumers moved onto it:
 
@@ -667,7 +681,7 @@ Consumers moved onto it:
 - the 1.6-S refusal gate: `soap/v16RegistryDispatch.ts`;
 - the behavior response check: `engine/responseValidation.ts`;
 - the CSMS answer check: `verification/csmsResponseValidation.ts`;
-- `ocpp-rpc`'s `ocppSchemaValidator`.
+- `ocpp-rpc`'s `ocppSchemaValidator`, until lot 9d deleted the package.
 
 A payload built in code is checked as the frame would carry it:
 `withoutUndefinedMembers` (now in `cp/shared/`) drops an `undefined` member
@@ -693,8 +707,7 @@ verdict agrees, `multipleOf` 0.3 included. The differences:
 version, and `payloadViolation(..., formats)` picks one (`"check"` by
 default). Formats are checked where the station enforces or diagnoses: an
 inbound CALL on every version, its admission to the handler and its error
-code; a CSMS reply (`csmsResponseValidation.ts`); the 1.6-S gate; ocpp-rpc's
-`ocppSchemaValidator`. They are not checked where the station tolerates
+code; a CSMS reply (`csmsResponseValidation.ts`); the 1.6-S gate. They are not checked where the station tolerates
 itself: the warning on a request it sends (`codec/requestValidation.ts`) and
 the response a behavior builds (`engine/responseValidation.ts`). Before
 #1749 the 2.x admission did not check formats either; that leniency is not
@@ -708,8 +721,10 @@ values`.
 
 ## What the proof proves
 
-Tests in `packages/ocpp-rpc/src/__tests__/` import only the public entries of
-`ocpp-rpc` and `ocpp`:
+This is what the package's tests proved before lot 9d deleted them with it;
+the SDK's own suites (codec, sessions, memory transport) cover the same ground
+for the code that replaced it. Tests in `packages/ocpp-rpc/src/__tests__/`
+imported only the public entries of `ocpp-rpc` and `ocpp`:
 
 - two in-memory endpoints exchange an OCPP 1.6J and an OCPP 2.0.1
   `BootNotification`, validated on both sides with `ocppSchemaValidator`; the CSMS
@@ -741,93 +756,52 @@ covered, the 2.1 message types are exchanged in memory only, and the WebSocket
 test is a test, not a transport:
 it wires a raw socket to `send` / `receive` by hand.
 
-## Test support: `ocpp-rpc/testing`
+## Test support: the memory CSMS
 
 [#1086](https://github.com/shiv3/ocpp-cp-simulator/issues/1086) asked whether
-socket-free OCPP-J tests need an outside harness. They do not: the package
-ships its own fixtures under a test-support entry point,
-`@ocpp-cp-simulator/ocpp-rpc/testing/index`
-([`src/testing/index.ts`](../../packages/ocpp-rpc/src/testing/index.ts)). It has
-the package's rules (no simulator domain, no `bun:` / `node:`, imports `ocpp`
-only) and arms no platform timer. It is for tests; nothing in production imports
-it. Whether the existing mock CSMS helpers move onto it is
-[#1062](https://github.com/shiv3/ocpp-cp-simulator/issues/1062)'s question, not
-decided here.
+socket-free OCPP-J tests need an outside harness. They do not. Until lot 9d
+the answer was `ocpp-rpc`'s test entry point
+(`@ocpp-cp-simulator/ocpp-rpc/testing/index`: a memory link, `ManualClock`, a
+scriptable `MockCsms` on `RpcEndpoint`, and `memoryWebSocketConstructor`).
+Lot 9d (#1750) deleted it: the CSMS side is now an ocpp-ts CSMS session on an
+SDK memory link, opened by `acceptMemory` (open-ocpp-stack/ocpp-ts#499, first
+shipped in 0.0.1-alpha.9), which needs no SDK station on the other end.
 
-| Export                                         | What it does                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RpcLink`, `RpcLinkCloseEvent`                 | One end of a text-frame link: `send`, `onMessage`, `onClose`, `onError`, `close(code, reason)`, `isOpen`; each `on*` returns its remover                                                                                                                                                                          |
-| `createMemoryLink(options)`, `MemoryLink`      | A duplex link with a `station` and a `csms` end. Frames arrive in send order per direction, in a promise job (never inside `send`); `delivery: "manual"` holds them for `flush()` / `deliverNext(from)`; `latencyMs` (a number or a function of the frame) holds them on the supplied `clock`, without overtaking |
-| `MemoryLinkEnd.dropNext(n)`, `failNextSend(e)` | Lose the next frames an end sends (`send` succeeds, `link.dropped` lists them), or make the next `send` throw                                                                                                                                                                                                     |
-| `MemoryLinkEnd.close`, `MemoryLink.fail(e)`    | `close` stops both ends sending, delivers what is queued, then fires `onClose` on each end with the closer's code and reason. `fail` drops the queue, calls `onError` on both ends, then `onClose` with 1006                                                                                                      |
-| `createLinkedEndpoint(link, options)`          | An `RpcEndpoint` on a link end: `send` writes to it, every delivered frame goes to `receive`, a close closes the endpoint                                                                                                                                                                                         |
-| `ManualClock`                                  | An `RpcClock` that moves only on `advance(ms)`, firing timers in due order                                                                                                                                                                                                                                        |
-| `createMockCsms(options)`, `MockCsms`          | A scriptable CSMS on `RpcEndpoint` for 1.6, 2.0.1 and 2.1 (see below)                                                                                                                                                                                                                                             |
+`packages/core/src/cp/infrastructure/transport/__tests__/memoryCsms.ts`
+(`startMemoryCsms({ version, answers })`) installs, through the transport's
+host seam `setOcppWebSocketConstructor`, a WebSocket constructor whose every
+connection is the station end of a fresh `createMemoryLink()`. For each one it
+creates a CSMS endpoint with the version's offer and the SDK's schemas, opens
+its session with `acceptMemory(csms, link, { version, identity })`, the
+identity read from the last path segment of the URL the station connected to,
+and registers one `onCall` handler per scripted answer. The SDK owns the CSMS
+side: correlation, validation of what the station sends, and the answer to an
+action without a handler. What the file adds:
 
-`MockCsms` takes `version`, `link` and optionally `answers` (by action),
-`fallback`, `validate` (OCA schemas, off by default), `clock`, `callTimeoutMs`
-and `messageIdPrefix` (default `csms-`). It has **no built-in OCPP behaviour**:
+- `frames`, every frame in both directions as the link's `intercept` sees it,
+  with a view of the SDK's `decodeFrame` result (`kind`, `messageId`,
+  `action`, `payload`); `waitForCall(action)` (each CALL once, already
+  received or still to come) and `waitForFrame(match)` read it;
+- `noAnswer(action)`, a handler that returns the SDK's `noReply()`, so the
+  station's own timeout acts; `sendRaw(text)`, the SDK's `sendRaw`;
+- `openedIdentity` (from the endpoint's `session-opened` event) and
+  `handlerIdentities` (each handler's `context.connection.identity`);
+- the WebSocket face of the link end: it opens in a microtask and closes with
+  the station's own code when the station closed it, 1006 otherwise, since an
+  SDK link carries no close code.
 
-- `answer(action, payloadOrFunction)` answers a CALL with a fixed CALLRESULT
-  payload or with what a function of the request returns; a function that throws
-  `RpcHandlerError` answers with that CALLERROR. `answerError(action, code,
-description)` is the shorthand. A CALL with no answer gets `fallback` if set,
-  else `NotImplemented`, as `RpcEndpoint` does.
-- `call(action, payload)` sends a CSMS-initiated CALL; on 2.1, `send` writes a
-  SEND and `sendCallResultError` a CALLRESULTERROR. `acceptSend(action, fn)`
-  takes the station's SENDs (an untaken one is still recorded, and listed in
-  `problems` as `unhandled-send`; it is never answered, Part 4 §4.2.4).
-  `sendRaw(text)` writes a frame as given.
-- `frames` records every frame in both directions, raw and decoded;
-  `calls(action?)`, `sends(action?)`, `waitForCall(action)` (each CALL once,
-  already received or still to come), `problems` and `callResultErrors` read it.
-
-```ts
-const clock = new ManualClock();
-const link = createMemoryLink();
-const csms = createMockCsms({
-  version: "2.0.1",
-  link: link.csms,
-  clock,
-  answers: {
-    BootNotification: { status: "Accepted", currentTime, interval: 300 },
-  },
-});
-const station = createLinkedEndpoint(link.station, {
-  dialect: OCPP2X_RPC_DIALECT,
-  clock,
-  nextMessageId: () => crypto.randomUUID(),
-});
-await station.call("BootNotification", boot); // resolves with the answer
-link.csms.dropNext(); // the next answer is lost
-const lost = station.call("Heartbeat", {});
-clock.advance(30_000); // rejects with RpcTimeoutError, no real wait
-```
-
-`noAnswer(action)` records a CALL and never answers it, leaving the
-station's own timeout to act.
-
-**A WebSocket client on a link.** Code that opens its connection with the
-WebSocket API takes `memoryWebSocketConstructor(accept)`: a constructor called
-like the DOM client (`new C(url, protocols)`) or like Bun's
-(`new C(url, { protocols, … })`, other options ignored) whose every
-connection is a `LinkWebSocket` on the link end `accept({ url, protocols })`
-returns (the selected subprotocol defaults to the first offered; `null`
-refuses with `error`, then `close` 1006). The simulator's transport takes it
-through its host seam `setOcppWebSocketConstructor`: core's
-`transport/__tests__/memoryCsms.ts` (`startMemoryCsms`) runs a real
-`ChargePoint` against a `MockCsms` with no `Bun.serve` and no port, and the
-boot-handshake tests for 1.6, 2.0.1 and 2.1 and the unknown-action tests for
-1.6 and 2.0.1, and the 2.0.1 station-initiated DataTransfer test
+The boot-handshake tests for 1.6, 2.0.1 and 2.1, the unknown-action tests for
+1.6 and 2.0.1 and the 2.0.1 station-initiated DataTransfer test
 (`bootHandshake`, `v201BootHandshake`, `v21BootHandshake`, `unknownAction`,
-`v201UnknownAction`, `v201DataTransfer`) use it with their golden snapshots
-unchanged.
+`v201UnknownAction`, `v201DataTransfer`) run on it with their golden snapshots
+unchanged. `memoryCsmsIdentity.bun.test.ts` is the regression the review of
+ocpp-ts#499 asked for: the charge point id a station connects with, plain on
+1.6 and 2.0.1 and one that needs URL encoding (`CP 16/é`) on 1.6, is the
+identity `session-opened` reports and the one the boot handler reads in
+`context.connection.identity`; a decoding step left out fails it.
 
-Tests: `src/__tests__/testing.memoryLink.test.ts`,
-`src/__tests__/testing.mockCsms.test.ts` (every case on 1.6, 2.0.1 and 2.1)
-and `src/__tests__/testing.linkWebSocket.test.ts`. Not covered: SOAP, and the
-WebSocket handshake itself (headers, TLS, refusal status codes), which the
-real-socket tests keep.
+Not covered: SOAP, and the WebSocket handshake itself (headers, TLS, refusal
+status codes), which the real-socket tests keep.
 
 ## Decisions
 

@@ -11,10 +11,7 @@ import type {
  * they differ from those copies, so a refresh from a patched or older source
  * shows up here rather than on the wire. The validators are the SDK's, over
  * its copy of the same files (open-ocpp-stack/ocpp-ts#111, lot 4), so the
- * cases pin that copy too.
- *
- * It lives here rather than under `packages/ocpp/src/`, which the schema
- * generator rewrites.
+ * cases pin that copy too: since lot 9d (#1750) it is the only one.
  */
 const errors = (
   version: OcppSchemaVersion,

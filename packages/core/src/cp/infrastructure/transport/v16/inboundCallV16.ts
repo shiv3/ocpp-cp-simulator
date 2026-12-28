@@ -96,7 +96,11 @@ export class InboundCallsV16 {
     return this._registryOf();
   }
 
-  public async handleCall(
+  /**
+   * Synchronous up to the exchange: a throw before it opens reaches the
+   * caller (the ocpp-ts session answers it); one after fails the exchange.
+   */
+  public handleCall(
     messageId: string,
     action: OCPPAction,
     payload: OcppMessagePayloadCall,
@@ -113,7 +117,25 @@ export class InboundCallsV16 {
     // produced by an async handler settles against its originating generation.
     const gen = this._webSocket.currentGeneration();
     const exchange = this.openExchange(messageId, action, gen);
+    // Once the exchange is open it owns the answer: a throw before the
+    // handler's own try (the gate, validation) fails it here rather than
+    // leave the CALL open with nobody to answer it.
+    return this.answer(exchange, messageId, action, payload, refusal).catch(
+      (error: unknown) => {
+        if (exchange.state !== "open") return;
+        this._logger.error(`Error handling ${action}: ${error}`, LogType.OCPP);
+        exchange.fail(error);
+      },
+    );
+  }
 
+  private async answer(
+    exchange: CallExchange,
+    messageId: string,
+    action: OCPPAction,
+    payload: OcppMessagePayloadCall,
+    refusal: string | undefined,
+  ): Promise<void> {
     // The gate announces the CALL (issue #110, #396: csmsCallTrigger nodes and
     // the control plane), then applies the inbound policy (#247, sticky) and a
     // one-shot response override (#110; it replaces the handler entirely, so
@@ -246,6 +268,9 @@ export class InboundCallsV16 {
       warn: (message) => this._logger.warn(message, LogType.OCPP),
     });
     this._gate.track(exchange);
+    // Lot 8: the session holds the CALL until the exchange is done. A test
+    // double of the socket may have no session tracker.
+    this._webSocket.sessionInbound?.opened(messageId, exchange);
     return exchange;
   }
 }

@@ -10,26 +10,39 @@ function openSocket() {
   return { ws, close };
 }
 
-function session(ws: OcppSocket) {
+function session(
+  ws: OcppSocket,
+  version: "1.6" | "2.0.1" = "1.6",
+  answer: () => Promise<void> = () => Promise.resolve(),
+) {
   const texts: string[] = [];
+  const calls: Array<[string, string]> = [];
+  const written: string[] = [];
   const opened = openStationSession({
     ws,
-    protocol: "ocpp1.6",
-    version: "1.6",
+    protocol: version === "1.6" ? "ocpp1.6" : "ocpp2.0.1",
+    version,
     url: "ws://csms.test/ocpp",
     identity: "CP-1",
     clock: realClock,
     hooks: {
       onText: (raw) => texts.push(raw),
+      onCall: (raw, messageId) => {
+        texts.push(raw);
+        calls.push([messageId, raw]);
+        return answer();
+      },
+      onFault: () => {},
       onReply: () => false,
-      write: (_raw, onSettled) => {
+      write: (raw, onSettled) => {
+        written.push(raw);
         onSettled({ outcome: "written" });
         return true;
       },
     },
     onRefused: () => {},
   });
-  return { opened, texts };
+  return { opened, texts, calls, written };
 }
 
 const until = async (check: () => boolean) => {
@@ -68,6 +81,12 @@ describe("openStationSession", () => {
       clock,
       hooks: {
         onText: (raw) => texts.push(raw),
+        // The station reads an admitted CALL as any other text.
+        onCall: (raw) => {
+          texts.push(raw);
+          return Promise.resolve();
+        },
+        onFault: () => {},
         onReply: (raw) => {
           replies.push(raw);
           return false;
@@ -169,6 +188,102 @@ describe("openStationSession", () => {
     opened.received(`[3,"m-1",${time}]`);
     expect(await outcome).toMatchObject({ ok: true });
     expect(delays.filter((ms) => ms >= 60_000)).toEqual([60_000]);
+    opened.dispose();
+  });
+
+  it("hands the station the CSMS's CALLs it admits, invalid ones too, and writes nothing for them", async () => {
+    const { ws } = openSocket();
+    const { opened, calls, written } = session(ws);
+    expect(await opened.ready).toBe(true);
+    const valid = '[2,"a","Reset",{"type":"Soft"}]';
+    const invalid = '[2,"b","Reset",{"type":"Immediate"}]';
+    opened.received(valid);
+    opened.received(invalid);
+    await until(() => calls.length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(calls).toEqual([
+      ["a", valid],
+      ["b", invalid],
+    ]);
+    expect(written).toEqual([]);
+    opened.dispose();
+  });
+
+  it.each([
+    ["an action no CSMS sends", "1.6", '[2,"u","FooBar",{}]'],
+    ["a CALL the station sends", "1.6", '[2,"u","Heartbeat",{}]'],
+    ["a signed CALL", "2.0.1", '[2,"u","Reset",{"type":"Immediate"},{}]'],
+    [
+      "a CALL the CSMS sends a Local Controller",
+      "2.0.1",
+      '[2,"u","PublishFirmware",{"location":"https://f/x","checksum":"00","requestId":1}]',
+    ],
+  ] as const)(
+    "leaves %s to the station, unanswered by the SDK",
+    async (_, version, raw) => {
+      const { ws } = openSocket();
+      const { opened, texts, calls, written } = session(ws, version);
+      expect(await opened.ready).toBe(true);
+      opened.received(raw);
+      await until(() => texts.length === 1);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(texts).toEqual([raw]);
+      expect(calls).toEqual([]);
+      expect(written).toEqual([]);
+      opened.dispose();
+    },
+  );
+
+  it.each([
+    ["the same CALL", '[2,"same","Reset",{"type":"Soft"}]'],
+    ["another CALL", '[2,"same","Reset",{"type":"Hard"}]'],
+  ])(
+    "leaves to the station %s under the id of one it still answers",
+    async (_, again) => {
+      const { ws } = openSocket();
+      const pending: Array<() => void> = [];
+      const { opened, texts, calls, written } = session(
+        ws,
+        "1.6",
+        () => new Promise<void>((resolve) => pending.push(resolve)),
+      );
+      expect(await opened.ready).toBe(true);
+      const first = '[2,"same","Reset",{"type":"Soft"}]';
+      opened.received(first);
+      await until(() => calls.length === 1);
+      opened.received(again);
+      await until(() => texts.length === 2);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(texts).toEqual([first, again]);
+      expect(calls).toEqual([["same", first]]);
+      expect(written).toEqual([]);
+      // Once the station is done with the first, the id is the SDK's again.
+      for (const resolve of pending.splice(0)) resolve();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      opened.received(first);
+      await until(() => calls.length === 2);
+      expect(calls).toHaveLength(2);
+      for (const resolve of pending.splice(0)) resolve();
+      opened.dispose();
+    },
+  );
+
+  it("holds no bound on the CALLs the station answers at once", async () => {
+    const { ws } = openSocket();
+    const pending: Array<() => void> = [];
+    const { opened, calls, written } = session(
+      ws,
+      "1.6",
+      () => new Promise<void>((resolve) => pending.push(resolve)),
+    );
+    expect(await opened.ready).toBe(true);
+    for (let i = 0; i < 40; i++) {
+      opened.received(`[2,"c${i}","Reset",{"type":"Soft"}]`);
+    }
+    await until(() => calls.length === 40);
+    expect(calls).toHaveLength(40);
+    expect(written).toEqual([]);
+    for (const resolve of pending) resolve();
     opened.dispose();
   });
 });

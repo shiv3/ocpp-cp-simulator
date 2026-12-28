@@ -147,6 +147,37 @@ export class InboundCallsV201 {
     });
     const gen = this._webSocket.currentGeneration();
     const exchange = this.openExchange(messageId, action, gen);
+    // Once the exchange is open it owns the answer: a throw on the way (the
+    // gate, validation, a handler's synchronous answer) fails it here rather
+    // than leave the CALL open with nobody to answer it.
+    try {
+      this.answer(exchange, action, payload, refusal);
+    } catch (error) {
+      this.failed(exchange, action, error);
+    }
+  }
+
+  /** A handler or the code around it threw: InternalError while still open. */
+  private failed(exchange: CallExchange, action: string, error: unknown): void {
+    // The exchange refuses an answer on a connection that changed (and runs
+    // no afterResult); that case needs no CALLERROR.
+    if (exchange.state !== "open") return;
+    // Same answer as the 1.6J handler: a failing handler is the station's
+    // fault, so the CSMS gets InternalError instead of waiting for its
+    // timeout (#399).
+    this._logger.error(
+      `[v2.0.1] Error handling ${action}: ${error}`,
+      LogType.OCPP,
+    );
+    exchange.fail(error);
+  }
+
+  private answer(
+    exchange: CallExchange,
+    action: string,
+    payload: unknown,
+    refusal: string | undefined,
+  ): void {
     if (this._gate.admit(exchange, payload).kind === "settled") return;
     if (refusal !== undefined) {
       exchange.replyRaw(refusal);
@@ -168,27 +199,8 @@ export class InboundCallsV201 {
       }
 
       const ctx = this.contextFor();
-      const fail = (error: unknown): void => {
-        // The exchange refuses an answer on a connection that changed (and
-        // runs no afterResult); that case needs no CALLERROR.
-        if (exchange.state !== "open") return;
-        // Same answer as the 1.6J handler: a failing handler is the
-        // station's fault, so the CSMS gets InternalError instead of
-        // waiting for its timeout (#399).
-        this._logger.error(
-          `[v2.0.1] Error handling ${action}: ${error}`,
-          LogType.OCPP,
-        );
-        exchange.replyError(
-          "InternalError",
-          // OCPP-J 2.0.1 / 2.1 Part 4 §4.2.3: ErrorDescription is
-          // string[255].
-          (error instanceof Error ? error.message : String(error)).slice(
-            0,
-            255,
-          ),
-        );
-      };
+      const fail = (error: unknown): void =>
+        this.failed(exchange, action, error);
       const finish = ({
         response,
         afterResult,
@@ -208,26 +220,15 @@ export class InboundCallsV201 {
           ...(effect ? { effect } : {}),
         });
       };
-      let handled: ReturnType<typeof entry.handle>;
-      try {
-        handled = entry.handle(payload, ctx);
-      } catch (error) {
-        fail(error);
-        return;
-      }
+      const handled = entry.handle(payload, ctx);
       // #456: await only a real thenable. An unconditional await would
       // defer every CALLRESULT by a microtask and reorder it against the
       // follow-up CALLs other code sends meanwhile. `Promise.resolve`
       // adopts any thenable, including one whose `then` returns nothing.
       if (isThenable(handled)) {
-        Promise.resolve(handled)
-          .then(finish, fail)
-          .catch((error: unknown) =>
-            this._logger.error(
-              `[v2.0.1] Error answering ${action}: ${error}`,
-              LogType.OCPP,
-            ),
-          );
+        // An answer that could not be written (`finish` threw) leaves the
+        // exchange open: it fails as a handler would, so it always closes.
+        Promise.resolve(handled).then(finish, fail).catch(fail);
         return;
       }
       finish(handled);
@@ -289,6 +290,9 @@ export class InboundCallsV201 {
         ),
     });
     this._gate.track(exchange);
+    // Lot 8: the session holds the CALL until the exchange is done. A test
+    // double of the socket may have no session tracker.
+    this._webSocket.sessionInbound?.opened(messageId, exchange);
     return exchange;
   }
 }

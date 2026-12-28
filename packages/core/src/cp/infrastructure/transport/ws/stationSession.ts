@@ -7,8 +7,12 @@ import {
 } from "@open-ocpp-stack/ocpp-ts/rpc";
 import {
   claimFrames,
+  noReply,
+  onInvalidCall,
   submitUnchecked,
 } from "@open-ocpp-stack/ocpp-ts/rpc/testing";
+import { actionCatalog } from "@open-ocpp-stack/ocpp-ts/model";
+import { AdmittedCalls } from "./admittedCalls";
 import {
   close as closeConnection,
   connectWebSocket,
@@ -57,6 +61,27 @@ export type SessionVersion = keyof typeof OFFERS;
 /** The largest limit the SDK takes (2^31 - 1): no bound, in practice. */
 const NO_BOUND = 2_147_483_647;
 
+/**
+ * The CALLs the SDK's catalog has a CSMS send to a station, per version
+ * (lot 8). One it sends only to a Local Controller (PublishFirmware) the SDK
+ * would answer NotSupported: the station answers it itself.
+ */
+const CSMS_CALLS: Readonly<Record<SessionVersion, ReadonlySet<string>>> = {
+  "1.6": csmsCallsOf("1.6"),
+  "2.0.1": csmsCallsOf("2.0.1"),
+  "2.1": csmsCallsOf("2.1"),
+};
+
+function csmsCallsOf(version: SessionVersion): ReadonlySet<string> {
+  return new Set(
+    Object.entries(actionCatalog[version])
+      .filter(([, rules]) =>
+        rules.CALL.some((c) => c.sender === "csms" && c.receiver === "station"),
+      )
+      .map(([action]) => action),
+  );
+}
+
 /** A JSON session, as `claimFrames` takes it. */
 type JsonSession = Parameters<typeof claimFrames>[0];
 
@@ -86,8 +111,19 @@ const submitAny = submitUnchecked as unknown as (
 
 /** What a station session hands back to the socket that owns it. */
 export interface StationSessionHooks {
-  /** Each text the CSMS sent that is not the reply to a CALL of the session. */
+  /** Each text the CSMS sent that the session does not read: see `onCall`. */
   readonly onText: (raw: string) => void;
+  /**
+   * A CALL the SDK admitted (lot 8): one the catalog has the CSMS send a
+   * station, with four elements, its payload valid or not. The station
+   * handles and answers it as any other text; the promise settles once it is
+   * done with it (answered, left unanswered or taken by an interceptor), and
+   * the SDK, which held the CALL in flight until then, writes nothing for it
+   * (`noReply`).
+   */
+  readonly onCall: (raw: string, messageId: string) => Promise<void>;
+  /** A breach of the session's own invariants, for the station's log. */
+  readonly onFault: (message: string) => void;
   /**
    * The reply to a CALL of the session, before the session reads it: the
    * station observes it, and `true` takes it from the session (an
@@ -268,6 +304,24 @@ export function openStationSession(params: {
       ? frame
       : undefined;
   };
+  const csmsCalls = CSMS_CALLS[version];
+  /**
+   * The CALL a text is that the SDK admits for the station, or undefined:
+   * one of an action in `csmsCalls`, with four elements. The head alone rules
+   * out every other kind of frame, as in `replyOf`; a signed CALL (five
+   * elements) stays the station's, which the SDK would drop unseen.
+   */
+  const csmsCallOf = (raw: string) => {
+    const head = HEAD.exec(raw);
+    if (head !== null && head[1] !== "2") return undefined;
+    const decoded = decodeFrame(raw, { version });
+    if (!decoded.ok) return undefined;
+    const { frame } = decoded;
+    return frame[0] === 2 && frame.length === 4 && csmsCalls.has(frame[2])
+      ? frame
+      : undefined;
+  };
+  const admitted = new AdmittedCalls();
   const wroteNothing = () => ws.readyState !== WS_READY_STATE.OPEN;
 
   const write = (text: string, done: (error?: unknown) => void) => {
@@ -309,6 +363,24 @@ export function openStationSession(params: {
       },
     },
     ...portsOf(params.clock),
+    // The station answers every CALL itself, in its own time: no bound on
+    // how many at once nor on how long, as before the session.
+    middleware: [
+      async (context) => {
+        const id = context.messageId;
+        await admitted.answer(
+          id,
+          (raw) => hooks.onCall(raw, id),
+          hooks.onFault,
+        );
+        return noReply();
+      },
+    ],
+    handlers: {
+      maxInFlight: NO_BOUND,
+      maxOverdue: NO_BOUND,
+      deadlineMs: null,
+    },
   });
   let session: JsonSession | undefined;
   let connection: { readonly state: string } | undefined;
@@ -331,7 +403,17 @@ export function openStationSession(params: {
     onSession(opened) {
       const json = opened as JsonSession;
       session = json;
+      // Lot 8: the SDK admits the CSMS's CALLs, invalid payloads included
+      // (`onInvalidCall`), and the station answers them through the
+      // middleware. A CALL of an action the catalog has no CSMS send, or a
+      // signed one, is the station's: it answers those as it always did,
+      // where the SDK would answer NotImplemented or drop it unseen.
+      onInvalidCall(json, () => noReply());
       claimFrames(json, (frame) => {
+        const call = csmsCallOf(frame.raw);
+        if (call !== undefined && admitted.admit(call[1], frame.raw)) {
+          return false;
+        }
         const reply = replyOf(frame.raw);
         if (reply !== undefined) {
           if (reply[0] === 3) replies.set(reply[1], reply[2]);
@@ -395,6 +477,7 @@ export function openStationSession(params: {
     errored: () => tell((to) => to.error()),
     dispose() {
       disposed = true;
+      admitted.clear();
       if (connection !== undefined) {
         void closeConnection(connection as never).catch(() => {});
       }

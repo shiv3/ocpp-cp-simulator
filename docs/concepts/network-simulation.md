@@ -352,7 +352,7 @@ gives `connectWebSocket` (`options.maxBufferedBytes`, 4 MiB by default, the
 SDK's default), and the link checks it before a text reaches an inner socket
 that reports no completion.
 
-### The station session (lots 5 and 6)
+### The station session (lots 5, 6 and 8)
 
 `OCPPWebSocket` runs an ocpp-ts session on each open socket
 (`ws/stationSession.ts`, #1054), on OCPP 1.6, 2.0.1 and 2.1. The session sits above the station's
@@ -368,8 +368,29 @@ station send, the security extension's included. Their CALLs still leave through
 the station's serial queue, one at a time, but the session correlates the
 reply and times the CALL out after 30 s of the station's clock. The reply is
 logged, observed and offered to the interceptor before the session reads it
-(`ws/sessionCalls.ts`). Every other frame the session claims and hands to the
-station a few microtasks later, for the station's own correlation.
+(`ws/sessionCalls.ts`).
+
+The SDK admits the CSMS's CALLs (lot 8, #1055): each CALL of an action the
+SDK's catalog has a CSMS send a station, with four elements, its payload valid
+or not (`onInvalidCall`). It holds the CALL in flight, with no bound on how many
+at once nor for how long, and one endpoint middleware hands it to the station,
+which answers it through its own exchange, with its own bytes, as before (the
+middleware returns `noReply`). A CALL whose id the SDK still holds goes to
+the station as before (the SDK would drop it, or answer GenericError when its
+payload differs), and the CALLs a connection held are settled when that
+connection closes, not those of a later one (`ws/admittedCalls.ts`,
+`ws/sessionInbound.ts`). A CALL the SDK admitted without the session having
+stored its text breaks the session's invariant: the station logs an error and
+the SDK answers that CALL with a CALLERROR, so no CSMS command goes unseen.
+A CALL whose station dispatch throws gets one answer, from one side: the SDK's
+InternalError while no exchange holds it yet, the exchange's InternalError
+once one does (`CallExchange.fail`). An exchange still open after that is
+abandoned, so a later answer from the station is not sent. Every other frame the session claims and hands to the
+station a few microtasks later, for the station's own correlation: a frame the
+codec refuses, a signed 2.x CALL, an action no CSMS sends a station (a
+station action or an unknown one, which the SDK would answer NotImplemented or
+NotSupported), and a CALL the CSMS sends only a Local Controller
+(PublishFirmware).
 
 On 2.0.1 and 2.1 the session correlates the actions in `SESSION_ACTIONS_V2`
 (`v201/sessionCallsV201.ts`): every CALL the SDK's catalog has a 2.x station
@@ -383,11 +404,15 @@ then 120 s with the default interval), and discards it once
 `MessageAttempts` transmissions, the first one included, have failed (E13,
 #528, #529).
 
-On 2.0.1 and 2.1 the session applies the identity rule of OCPP 2.x: no `:`
-and at most 48 characters. A station whose id breaks it is refused at its
-first connection, with an error that names the rule, and does not reconnect:
-every attempt would be refused alike. The BootNotification the station writes
-at the open may still reach the CSMS first. 1.6 has no such rule.
+On 2.0.1 and 2.1 the station id follows the identity rule of OCPP 2.x: no `:`
+and at most 48 characters. The opener asks the SDK's verdict
+(`encodeStationIdentity`, ocpp-ts#485, in `0.0.1-alpha.8`) before any socket:
+a station whose id breaks it opens no connection, logs an error that names
+the rule, and does not retry, since every attempt would be refused alike. No
+frame reaches the CSMS. The caller hears of it as of a failed attempt, one
+clock turn later: a close `1006` "Invalid station identity" with cause
+`internal` (`disconnected` on the charge point), so `connect()` fails at once
+rather than at its timeout. 1.6 has no such rule.
 
 The session writes asynchronously: a CALL it took reaches the controller a
 few microtasks later. A Hard reset that waits for the answer of a

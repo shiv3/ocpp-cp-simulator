@@ -72,10 +72,10 @@
     "gen:k6-engine": "bun run scripts/generate-k6-engine.ts"
   },
   "dependencies": {
-    "@evicons/react": "0.12.0",
-    "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@fontsource/ibm-plex-sans": "^5.3.0",
-    "@noble/curves": "2.5.1",
+    "@evicons/react": "0.13.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "@fontsource/ibm-plex-sans": "^6.0.0",
+    "@noble/curves": "2.5.2",
     "@ocpp-debugkit/toolkit": "0.4.8",
     "@peculiar/asn1-schema": "^3.0.0",
     "@peculiar/x509": "^3.1.0",
@@ -157,7 +157,7 @@
     "lint-staged": "^17.6.0",
     "postcss": "^8.5.32",
     "prettier": "3.10.3",
-    "rolldown": "~1.5.0",
+    "rolldown": "~1.6.0",
     "rollup-plugin-license": "^3.7.1",
     "tailwind-merge": "^3.7.0",
     "tailwindcss": "^4.3.5",

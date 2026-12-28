@@ -52,7 +52,7 @@ export interface StationSnapshot {
    *  (SOAP) and in the snapshots of older builds. */
   readonly connection?: SnapshotPart;
   /** What was left out because it is a secret, by name
-   *  (`variables.<key>`, `modem.sim.<field>`). */
+   *  (`variables.<key>`, `modem.sim.<field>`, `registration.<fact>`). */
   readonly withheld: readonly string[];
 }
 
@@ -97,7 +97,11 @@ export function snapshotStation(
     }
   }
   if (document.registration) {
-    const registration = registrationOf(document.registration, options);
+    const registration = registrationOf(
+      document.registration,
+      options,
+      withheld,
+    );
     if (registration) next.registration = registration;
     else delete next.registration;
   }
@@ -115,8 +119,12 @@ export function snapshotStation(
 function registrationOf(
   registration: RegistrationState,
   options: SnapshotOptions,
+  withheld: string[],
 ): RegistrationState | undefined {
-  const keep = (fact: string | undefined): string | undefined => {
+  const keep = (
+    name: "bootedWith" | "sentFingerprint",
+    fact: string | undefined,
+  ): string | undefined => {
     if (fact === undefined) return undefined;
     try {
       const parts = JSON.parse(fact) as unknown[];
@@ -127,6 +135,7 @@ function registrationOf(
         typeof payload === "object" &&
         SECRET_SIM_FIELDS.some((field) => field in payload)
       ) {
+        withheld.push(`registration.${name}`);
         return undefined;
       }
       return JSON.stringify([payload, null, parts[2] ?? null]);
@@ -135,8 +144,9 @@ function registrationOf(
     }
   };
   return changeRegistration(registration, {
-    bootedWith: keep(registration.bootedWith) ?? null,
-    sentFingerprint: keep(registration.sentFingerprint) ?? null,
+    bootedWith: keep("bootedWith", registration.bootedWith) ?? null,
+    sentFingerprint:
+      keep("sentFingerprint", registration.sentFingerprint) ?? null,
   });
 }
 

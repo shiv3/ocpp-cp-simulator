@@ -277,7 +277,7 @@ On OCPP 2.x, and with several connectors in an EVSE, the availability comes back
 **Redaction.** Secrets are declared on the definitions of configuration keys
 and device-model variables (`AuthorizationKey`, the SIM `iccid` and `imsi`, ...)
 and are left out of an export unless `--include-secrets` / `includeSecrets` is
-given. The file then lists them in `withheld`, and an import into a station
+given. The file then lists them in `withheld` (the boot facts of the `registration` slice that held a SIM identifier are named `registration.bootedWith` / `registration.sentFingerprint`; the station then boots again at its next reconnect), and an import into a station
 reports them as `missingSecrets`: the station keeps none of them, because an
 import replaces what the file covers. **idTags are not redacted**: the
 authorization cache, the local authorization list, reservations and open

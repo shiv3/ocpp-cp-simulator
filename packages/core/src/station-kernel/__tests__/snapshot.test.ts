@@ -122,6 +122,10 @@ describe("buildSnapshot", () => {
       });
       const s = buildSnapshot(d, "OCPP-1.6J", { isSecretVariable: secret });
       expect(s.station.registration).toEqual({ accepted: true });
+      expect(s.withheld).toEqual([
+        "registration.bootedWith",
+        "registration.sentFingerprint",
+      ]);
       expect(JSON.stringify(s)).not.toContain("8944501234567890123");
       expect(JSON.stringify(s)).not.toContain("310150123456789");
     });
@@ -155,6 +159,7 @@ describe("buildSnapshot", () => {
           ]);
         }
         expect(JSON.stringify(s)).not.toContain("csms.example");
+        expect(s.withheld).toEqual([]);
       }
     });
   });

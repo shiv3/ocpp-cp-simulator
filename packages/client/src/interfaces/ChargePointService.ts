@@ -106,6 +106,7 @@ import type {
   LocalChargePointHandle,
   ProbeConnectionParams,
 } from "./ChargePointServiceTypes";
+import type { StoredLogsInfo } from "@ocpp-cp-simulator/contracts/storedLogsInfo";
 import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/connectionProbe";
 
 export * from "./ChargePointServiceTypes";
@@ -175,6 +176,11 @@ export interface ChargePointService {
    *  by the Download Logs button — the returned shape is what the JSONL
    *  file ends up containing, one JSON object per line. */
   listStoredLogs?(cpId: string): Promise<StoredLogEntry[]>;
+
+  /** What is missing before the first row of {@link listStoredLogs}; ask after
+   *  it, so that the count is never too low. `null` when the daemon is too old
+   *  to say. */
+  getStoredLogsInfo?(cpId: string): Promise<StoredLogsInfo | null>;
 
   /** #388: the daemon's finished scenario runs across every charge point,
    *  newest first, filtered and paged (`scenario.runs.list`). Summaries only —

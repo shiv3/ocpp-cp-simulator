@@ -69,7 +69,11 @@ export async function executeConfigSet(
     ctx.callbacks.log?.("ConfigSet: no onConfigSet callback wired", "warn");
     return;
   }
-  ctx.callbacks.onConfigSet(data.key, data.value);
+  if (data.failIfRefused === true) {
+    ctx.callbacks.onConfigSet(data.key, data.value, { failIfRefused: true });
+  } else {
+    ctx.callbacks.onConfigSet(data.key, data.value);
+  }
   ctx.callbacks.log?.(`ConfigSet ${data.key}='${data.value}'`, "info");
 }
 /** Send a CP-initiated DataTransfer.req with the user's vendor/message id. */

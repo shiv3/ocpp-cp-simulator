@@ -43,7 +43,34 @@ export interface LogFilter {
 }
 
 import { EventEmitter2 } from "eventemitter2";
+import { realClock, type SimClock } from "./clock";
 import { redactSensitiveText } from "./redaction";
+import { LogBudget, LogStore, type LogStoreInfo } from "./LogStore";
+
+/** Most lines kept in memory; `0` is no limit. */
+export interface LogLimits {
+  readonly perStation: number;
+  /** All stations of the process together. */
+  readonly total: number;
+}
+
+/** What a daemon keeps unless it is told otherwise. */
+export const DEFAULT_LOG_LIMITS: LogLimits = {
+  perStation: 10_000,
+  total: 1_000_000,
+};
+
+let stationLimit = Number.POSITIVE_INFINITY;
+let budget: LogBudget | null = null;
+
+/**
+ * The limits of every {@link Logger} made from now on. A host that runs for
+ * long sets them once at its start; without them nothing is dropped.
+ */
+export function setLogLimits(limits: LogLimits): void {
+  stationLimit = limits.perStation || Number.POSITIVE_INFINITY;
+  budget = limits.total ? new LogBudget(limits.total) : null;
+}
 
 /** Output format for the console line that {@link Logger} writes for
  *  every entry. `plain` is the legacy
@@ -74,14 +101,16 @@ export function setGlobalLoggerCpId(cpId: string | null): void {
 
 export class Logger {
   private level: LogLevel;
-  private logList: LogEntry[] = [];
-  /** Most entries `logList` keeps (oldest dropped first). Unbounded by default. */
-  private maxEntries = Number.POSITIVE_INFINITY;
+  private readonly store = new LogStore(budget);
   private enabledTypes: Set<LogType> = new Set(Object.values(LogType));
   private emitter: EventEmitter2;
   /** Per-instance override for the cpId rendered into JSON output.
    *  Falls back to {@link setGlobalLoggerCpId} when null. */
   private cpId: string | null = null;
+
+  /** Where a line takes its time from; the platform clock unless a station
+   *  gave its own. */
+  private clock: Pick<SimClock, "now"> = realClock;
 
   // Keep for backward compatibility
   public _loggingCallback: ((entry: LogEntry) => void) | null = null;
@@ -108,6 +137,12 @@ export class Logger {
       delimiter: ".",
       maxListeners: 50,
     });
+    this.store.setLimit(stationLimit);
+  }
+
+  /** Lines are stamped with this clock's time, like the station's frames. */
+  setClock(clock: Pick<SimClock, "now">): void {
+    this.clock = clock;
   }
 
   setCpId(cpId: string | null): void {
@@ -120,18 +155,27 @@ export class Logger {
 
   /**
    * Bound the in-memory entry list to the newest `max` entries; `0` keeps
-   * none (console line and `log` events still fire). Unbounded by default:
-   * the console reads the whole list. A headless host running many stations
-   * sets it so a long run does not grow without limit.
+   * none (console line and `log` events still fire). Without it the limit of
+   * {@link setLogLimits} holds.
    */
   setMaxEntries(max: number): void {
-    this.maxEntries = Math.max(0, max);
-    this.trimEntries();
+    this.store.setLimit(max);
   }
 
-  private trimEntries(): void {
-    const excess = this.logList.length - this.maxEntries;
-    if (excess > 0) this.logList.splice(0, excess);
+  /** How many lines are kept, and what is missing before them. */
+  storeInfo(): LogStoreInfo {
+    return this.store.info();
+  }
+
+  /** The line written first of those kept. */
+  oldestEntry(): LogEntry | undefined {
+    return this.store.oldest();
+  }
+
+  /** The station is gone: its lines no longer count among those of the
+   *  process. */
+  release(): void {
+    this.store.leaveBudget();
   }
 
   /**
@@ -189,7 +233,7 @@ export class Logger {
       return;
     }
 
-    const timestamp = new Date();
+    const timestamp = new Date(this.clock.now());
     const safeMessage = redactSensitiveText(message);
     const logEntry: LogEntry = {
       timestamp,
@@ -198,7 +242,10 @@ export class Logger {
       message: safeMessage,
     };
 
-    const formattedMessage = this.formatLogEntry(logEntry);
+    const formattedMessage = this.formatLogEntry(
+      logEntry,
+      this.clock !== realClock,
+    );
 
     // Console output based on level
     switch (level) {
@@ -219,10 +266,7 @@ export class Logger {
         break;
     }
 
-    if (this.maxEntries > 0) {
-      this.logList.push(logEntry);
-      this.trimEntries();
-    }
+    this.store.add(logEntry);
 
     // Emit event with EventEmitter2
     // Hierarchical event name: log.{LogType}.{LogLevel}
@@ -250,9 +294,11 @@ export class Logger {
   }
 
   /**
-   * Format a log entry as a string
+   * Format a log entry as a string. `simulated` marks it as carrying simulated
+   * time: the console and `--log-file` mix it with the daemon's own lines,
+   * which carry the wall clock's.
    */
-  private formatLogEntry(entry: LogEntry): string {
+  private formatLogEntry(entry: LogEntry, simulated = false): string {
     const timestamp = entry.timestamp.toISOString();
     const level = LogLevel[entry.level];
     const type = entry.type;
@@ -270,23 +316,24 @@ export class Logger {
         message: entry.message,
       };
       if (cpId) obj.cpId = cpId;
+      if (simulated) obj.clock = "simulated";
       return JSON.stringify(obj);
     }
-    return `[${timestamp}] [${level}] [${type}] ${entry.message}`;
+    return `[${timestamp}${simulated ? " sim" : ""}] [${level}] [${type}] ${entry.message}`;
   }
 
   /**
    * Get all log entries
    */
   getLogEntries(): LogEntry[] {
-    return [...this.logList];
+    return this.store.all();
   }
 
   /**
    * Get filtered log entries
    */
   getFilteredLogs(filter: LogFilter): LogEntry[] {
-    return this.logList.filter((entry) => {
+    return this.store.all().filter((entry) => {
       // Filter by level
       if (filter.level !== undefined && entry.level < filter.level) {
         return false;
@@ -314,19 +361,19 @@ export class Logger {
    * @deprecated Use getLogEntries() for structured data
    */
   getLogs(): string[] {
-    return this.logList.map((entry) => this.formatLogEntry(entry));
+    return this.store.all().map((entry) => this.formatLogEntry(entry));
   }
 
   /**
    * Get logs as formatted strings with filtering
    */
   getLogsAsStrings(filter?: LogFilter): string[] {
-    const entries = filter ? this.getFilteredLogs(filter) : this.logList;
+    const entries = filter ? this.getFilteredLogs(filter) : this.store.all();
     return entries.map((entry) => this.formatLogEntry(entry));
   }
 
   clearLogs(): void {
-    this.logList = [];
+    this.store.clear();
   }
 
   getLogString(filter?: LogFilter): string {
@@ -342,12 +389,12 @@ export class Logger {
     byType: Record<string, number>;
   } {
     const stats = {
-      total: this.logList.length,
+      total: this.store.size,
       byLevel: {} as Record<string, number>,
       byType: {} as Record<string, number>,
     };
 
-    this.logList.forEach((entry) => {
+    this.store.all().forEach((entry) => {
       const levelName = LogLevel[entry.level];
       const typeName = entry.type;
 

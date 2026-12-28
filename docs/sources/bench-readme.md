@@ -107,7 +107,7 @@ linear interpolation within the bucket the target quantile falls in (the same
 approximation Prometheus's `histogram_quantile()` uses); a quantile past the
 last finite bucket edge (30s) is reported as `>30s`, never fabricated.
 Settling is read off the `ocppcp_charge_points` gauge rather than `cp.list`:
-that method's _result_ schema is `ARRAY_1000`, so polling it past 1000 charge
+that method's _result_ schema is `PER_STATION`, so polling it past 10,000 charge
 points fails validation and answers `internal` — which used to abort the
 documented sweep exactly where the tool is most interesting. The gauge is one
 bounded number at any fleet size, so `--counts` may genuinely reach its 2000
@@ -124,7 +124,7 @@ was abandoned.
 design, so charge points the bench did not create would put their traffic in
 the same histogram while the reported `N` counted only the bench's own fleet.
 `--allow-existing` waives the refusal and records the pre-existing count in the
-report and in the `--out` file — but only up to 1000 pre-existing charge
+report and in the `--out` file — but only up to 10,000 pre-existing charge
 points; above that the subscription the run depends on cannot be established at
 all (see `hb.load` below).
 
@@ -197,12 +197,12 @@ _daemon_ start; seeding at zero would charge a loss with every reconnect the
 daemon had ever recorded and make `drift` the permanent reading on any daemon
 that had been up a while.
 
-**`--allow-existing` cannot start above 1000 pre-existing charge points, and
+**`--allow-existing` cannot start above 10,000 pre-existing charge points, and
 the preflight says so.** The bench subscribes to the daemon's event stream
 before creating anything — that subscription is what reapplies the heartbeat
 override and confirms transaction starts — but the `events.subscribe` ack
 carries the daemon's whole registry through `subscribeResultSchema`'s
-`ARRAY_1000` cap _regardless of the requested scope_
+`PER_STATION` cap _regardless of the requested scope_
 ([envelope](../concepts/control-plane.md)), so there is no narrower
 subscription to ask for. The bounded array is a control-plane invariant, so the
 refusal is on the bench side and names the condition and both numbers instead

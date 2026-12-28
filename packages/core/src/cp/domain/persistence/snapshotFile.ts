@@ -14,7 +14,7 @@ export const SNAPSHOT_FILE_KIND = "ocpp-cp-simulator.snapshot";
  * station's state. The file names it, so nobody has to guess.
  */
 export const NOT_PORTABLE: readonly string[] = [
-  "sockets, in-flight calls, retry timers and wall-clock timers",
+  "sockets, in-flight calls and wall-clock timers",
   "a running scenario, the daemon's fleet and its other charge points",
   "installed certificates and their private keys",
   "network profile passwords, APN and VPN passwords and the SIM pin",

@@ -240,7 +240,9 @@ export class MetricsRecorder {
         });
         if (!record) return;
         this.correlator.observe(record);
-        this.observe(record, ctx.cpId);
+        // The lines carry the station's time, which a simulated clock runs at
+        // its own pace; how long a peer takes to answer is wall time.
+        this.observe(record, ctx.cpId, Date.now());
       } catch {
         // Swallowed on purpose; see above.
       }
@@ -258,11 +260,14 @@ export class MetricsRecorder {
    * overwrite the first, and the first answer would then be timed against the
    * wrong action and consume the entry the second answer needed.
    */
-  observe(record: TraceRecord, cpId = record.chargePointId ?? ""): void {
+  observe(
+    record: TraceRecord,
+    cpId = record.chargePointId ?? "",
+    atMs = Date.parse(record.timestamp),
+  ): void {
     const action = this.actionLabel(record.action);
     bump(this.messages, `${action} ${record.direction}`);
 
-    const atMs = Date.parse(record.timestamp);
     if (record.messageType === "CALL") {
       if (record.messageId && Number.isFinite(atMs)) {
         this.rememberCall(

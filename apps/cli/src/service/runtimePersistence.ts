@@ -11,6 +11,9 @@ export interface RuntimePersistenceHost {
   readonly runtime: StationRuntime;
   readonly init: ChargePointInitOptions;
   readonly database: Database | null;
+  /** Built over the stores of an import: without a database there is
+   *  something to read back only then. */
+  readonly imported?: boolean;
   readonly pendingScenarioResumes: Map<number, ScenarioPositionSnapshot>;
   readonly scenarioPositionByConnector: Map<number, ScenarioPositionSnapshot>;
   setAutoTrafficConfig(connectorId: number, config: AutoTrafficConfig): void;
@@ -69,7 +72,7 @@ export async function restoreAutoTrafficFromDatabase(
 export function restoreConnectorRuntimeFromDatabase(
   host: RuntimePersistenceHost,
 ): number {
-  if (!host.database) return 0;
+  if (!host.database && !host.imported) return 0;
   const restored = host.runtime.readBackConnectors();
   for (const [connectorId, snapshot] of restored) {
     // Capture the scenario position so the auto-start path can resume

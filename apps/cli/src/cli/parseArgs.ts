@@ -757,6 +757,7 @@ export function parseArgs(argv: string[]): CLIOptions {
     serveStatic: s.serveStatic,
     webConsolePort,
     stateDb: s.stateDb,
+    logLimits: s.logLimits,
     ...(logDbMaxRowsPerCp === undefined ? {} : { logDbMaxRowsPerCp }),
     ...(s.rpcRatePerSec === undefined
       ? {}

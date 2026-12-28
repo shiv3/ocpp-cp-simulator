@@ -68,6 +68,7 @@ function populate(db: BunSqliteDatabase, cpIds: readonly string[]): void {
       "INSERT INTO logs(cp_id, timestamp, level, log_type, message) VALUES (?, ?, 'info', 'ocpp', 'hello')",
       [cp, t],
     );
+    db.run("INSERT INTO log_gaps (cp_id, deleted) VALUES (?, 5)", [cp]);
     db.run(
       "INSERT OR IGNORE INTO charge_points (cp_id, ws_url, connectors, vendor, model, created_at) VALUES (?, 'ws://127.0.0.1:1/ocpp', 1, 'V', 'M', ?)",
       [cp, t],

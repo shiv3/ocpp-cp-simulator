@@ -24,6 +24,7 @@ import ChargePointConfigForm from "@/components/ChargePointConfigForm";
 import { type ChargePointConfig } from "@/components/chargePointConfig";
 import { useChargePointView } from "@/data/hooks/useChargePointView";
 import { downloadStoredLogs } from "@/lib/downloadStoredLogs";
+import { downloadDoneText } from "../../lib/downloadDoneText";
 import { cn } from "@/lib/utils";
 import { t as translate } from "@/i18n";
 import { useConfig } from "@/data/hooks/useConfig";
@@ -31,7 +32,7 @@ import { useDataContext } from "@/data/providers/DataProvider";
 import { useServerInfo } from "@/data/hooks/useServerInfo";
 import { useProbeConnection } from "@/data/hooks/useProbeConnection";
 import { useActiveScenarioRuns } from "../../lib/useActiveScenarioRuns";
-import { useGlobalLogs } from "../../lib/useGlobalLogs";
+import { useFollowedLogs } from "../../lib/useGlobalLogs";
 import { usePanelParams } from "../../lib/usePanelParams";
 import type { ChargePointSnapshot } from "@ocpp-cp-simulator/client/interfaces/ChargePointService";
 import type {
@@ -105,7 +106,7 @@ const CpDetailContent: React.FC<CpDetailContentProps> = ({
   const scrolledToConnectorRef = useRef(false);
 
   const view = useChargePointView(cpId || null);
-  const { entries: globalLogEntries } = useGlobalLogs();
+  const { entries: globalLogEntries } = useFollowedLogs([cpId]);
   const [snapshot, setSnapshot] = useState<ChargePointSnapshot | undefined>();
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isLabelsOpen, setIsLabelsOpen] = useState(false);
@@ -257,7 +258,7 @@ const CpDetailContent: React.FC<CpDetailContentProps> = ({
     notify
       .promise(downloadStoredLogs(chargePointService, [cpId], cpId), {
         loading: translate("dashboard.logs.downloadPending"),
-        success: translate("dashboard.logs.downloadDone"),
+        success: downloadDoneText,
         error: (err) =>
           translate("cp.page.downloadLogsFailed", {
             message: err instanceof Error ? err.message : String(err),

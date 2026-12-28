@@ -15,7 +15,7 @@ related:
   - control-plane.md
   - scenario-format.md
   - ../sources/reverse-proxy-sso-example.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Access control
@@ -116,7 +116,7 @@ authenticate the simulated CP's outgoing WebSocket to the CSMS
 
 `events.subscribe` accepts any scope from any connected client — `"*"`,
 `"registry"`, `"config"`, `"scenario-definitions"`, `"file-reload"`,
-`"transactions"`, a charge point id. Two separate facts, and
+`"transactions"`, `"summaries"`, a charge point id. Two separate facts, and
 conflating them overstates the gap in one direction and understates it in the
 other:
 

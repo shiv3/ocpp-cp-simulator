@@ -122,7 +122,7 @@ import { RpcFailure } from "@ocpp-cp-simulator/contracts/errors";
 import { RegistryNetworkOps } from "./registryNetworkOps";
 import { RegistryScenarioDefinitions } from "./registryScenarioDefinitions";
 import { RegistryScenarioRuns } from "./registryScenarioRuns";
-import { listStoredLogs } from "./registryStoredLogs";
+import { clearStoredLogs, listStoredLogs } from "./registryStoredLogs";
 import { refuseProfileOnSoap, toInitOptions } from "./registryInit";
 import { stopChargePointTransactionsAndWait } from "./gracefulShutdown";
 import {
@@ -301,9 +301,8 @@ export class RegistryChargePointService implements ChargePointService {
   }
 
   async clearStoredLogs(cpId: string): Promise<void> {
-    if (!this.deps.database) return;
-    this.deps.database.run("DELETE FROM logs WHERE cp_id = ?", [cpId]);
-    await this.deps.database.flush?.();
+    clearStoredLogs(this.registry, this.deps.database, cpId);
+    await this.deps.database?.flush?.();
   }
 
   async listStoredLogs(cpId: string): Promise<StoredLogEntry[]> {

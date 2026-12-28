@@ -2,6 +2,7 @@ import {
   RPC_TIMEOUT_MS,
   RpcFailure,
   type EventEnvelope,
+  type EventKind,
   type Params,
   type Result,
   type RpcAck,
@@ -117,11 +118,13 @@ export class RemoteRpcTransport {
   /**
    * Adds a raw `event` listener and subscribes `scope`. The listener is
    * removed again when the subscription fails; on success the returned
-   * function removes it.
+   * function removes it. With `events` the daemon sends only those kinds of
+   * the scope.
    */
   async subscribeRawEvents(
     scope: string,
     handler: (event: EventEnvelope) => void,
+    events?: readonly EventKind[],
   ): Promise<() => void> {
     const off = () => {
       this.socket.off("event", handler);
@@ -131,7 +134,7 @@ export class RemoteRpcTransport {
     try {
       ack = await this.emitRpcAck({
         method: "events.subscribe",
-        params: { scope },
+        params: { scope, ...(events ? { events } : {}) },
       });
     } catch (err) {
       off();

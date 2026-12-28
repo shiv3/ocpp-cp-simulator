@@ -127,6 +127,8 @@ export class ConnectionOpener {
           onText: (raw) => this.host.dispatchClaimed(raw),
           onCall: (raw, messageId) =>
             this.host.answerCall(raw, messageId, session),
+          onFault: (message) =>
+            this.host.logger.error(message, LogType.WEBSOCKET),
           onReply: (raw, frame) => this.host.observeReply(raw, frame),
           write: (raw, onSettled) =>
             this.host.controller.sendUpstream(raw, onSettled),

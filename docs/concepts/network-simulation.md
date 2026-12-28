@@ -378,7 +378,10 @@ which answers it through its own exchange, with its own bytes, as before (the
 middleware returns `noReply`). A CALL whose id the SDK still holds goes to
 the station as before (the SDK would drop it, or answer GenericError when its
 payload differs), and the CALLs a connection held are settled when that
-connection closes, not those of a later one (`ws/sessionInbound.ts`). Every other frame the session claims and hands to the
+connection closes, not those of a later one (`ws/admittedCalls.ts`,
+`ws/sessionInbound.ts`). A CALL the SDK admitted without the session having
+stored its text breaks the session's invariant: the station logs an error and
+the SDK answers that CALL with a CALLERROR, so no CSMS command goes unseen. Every other frame the session claims and hands to the
 station a few microtasks later, for the station's own correlation: a frame the
 codec refuses, a signed 2.x CALL, an action no CSMS sends a station (a
 station action or an unknown one, which the SDK would answer NotImplemented or

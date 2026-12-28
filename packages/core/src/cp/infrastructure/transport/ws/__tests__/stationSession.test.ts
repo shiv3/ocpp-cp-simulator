@@ -32,6 +32,7 @@ function session(
         calls.push([messageId, raw]);
         return answer();
       },
+      onFault: () => {},
       onReply: () => false,
       write: (raw, onSettled) => {
         written.push(raw);
@@ -85,6 +86,7 @@ describe("openStationSession", () => {
           texts.push(raw);
           return Promise.resolve();
         },
+        onFault: () => {},
         onReply: (raw) => {
           replies.push(raw);
           return false;

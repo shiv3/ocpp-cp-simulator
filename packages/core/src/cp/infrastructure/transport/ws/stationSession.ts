@@ -12,6 +12,7 @@ import {
   submitUnchecked,
 } from "@open-ocpp-stack/ocpp-ts/rpc/testing";
 import { actionCatalog } from "@open-ocpp-stack/ocpp-ts/model";
+import { AdmittedCalls } from "./admittedCalls";
 import {
   close as closeConnection,
   connectWebSocket,
@@ -121,6 +122,8 @@ export interface StationSessionHooks {
    * (`noReply`).
    */
   readonly onCall: (raw: string, messageId: string) => Promise<void>;
+  /** A breach of the session's own invariants, for the station's log. */
+  readonly onFault: (message: string) => void;
   /**
    * The reply to a CALL of the session, before the session reads it: the
    * station observes it, and `true` takes it from the session (an
@@ -318,15 +321,7 @@ export function openStationSession(params: {
       ? frame
       : undefined;
   };
-  /** The text of each CALL the SDK admitted, by id, until its middleware. */
-  const inbound = new Map<string, string>();
-  /**
-   * The id of each CALL the SDK admitted, until the station is done with it.
-   * The SDK drops a CALL whose id it holds, or answers it GenericError when
-   * its payload differs, where the station answered a reused id itself: such
-   * a CALL is the station's, as before the SDK admitted any.
-   */
-  const admitted = new Set<string>();
+  const admitted = new AdmittedCalls();
   const wroteNothing = () => ws.readyState !== WS_READY_STATE.OPEN;
 
   const write = (text: string, done: (error?: unknown) => void) => {
@@ -372,13 +367,12 @@ export function openStationSession(params: {
     // how many at once nor on how long, as before the session.
     middleware: [
       async (context) => {
-        const raw = inbound.get(context.messageId);
-        inbound.delete(context.messageId);
-        try {
-          if (raw !== undefined) await hooks.onCall(raw, context.messageId);
-        } finally {
-          admitted.delete(context.messageId);
-        }
+        const id = context.messageId;
+        await admitted.answer(
+          id,
+          (raw) => hooks.onCall(raw, id),
+          hooks.onFault,
+        );
         return noReply();
       },
     ],
@@ -417,9 +411,7 @@ export function openStationSession(params: {
       onInvalidCall(json, () => noReply());
       claimFrames(json, (frame) => {
         const call = csmsCallOf(frame.raw);
-        if (call !== undefined && !admitted.has(call[1])) {
-          admitted.add(call[1]);
-          inbound.set(call[1], frame.raw);
+        if (call !== undefined && admitted.admit(call[1], frame.raw)) {
           return false;
         }
         const reply = replyOf(frame.raw);
@@ -485,6 +477,7 @@ export function openStationSession(params: {
     errored: () => tell((to) => to.error()),
     dispose() {
       disposed = true;
+      admitted.clear();
       if (connection !== undefined) {
         void closeConnection(connection as never).catch(() => {});
       }

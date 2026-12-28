@@ -7,8 +7,7 @@ import {
   openOcppWebSocket,
   type OcppSocket,
 } from "../wsUrlWithBasic";
-import { completionOf, type CloseCause } from "../network-sim";
-import { NotTransmittedError } from "@open-ocpp-stack/ocpp-ts/rpc";
+import { type CloseCause } from "../network-sim";
 import { type SocketClose } from "../../../domain/transport/ChargePointSocket";
 import {
   classifyFailedAttempt,
@@ -115,9 +114,12 @@ export class ConnectionOpener {
               version,
               url: this.host.url,
               identity: this.host.chargePointId,
+              clock: this.host.clock ?? realClock,
               hooks: {
-                onText: (raw) => this.host.injectDownstream(raw),
-                write: (raw, done) => this.writeThroughSim(socket, raw, done),
+                onText: (raw) => this.host.dispatchClaimed(raw),
+                onReply: (raw) => this.host.observeReply(raw),
+                write: (raw, onSettled) =>
+                  this.host.controller.sendUpstream(raw, onSettled),
               },
               onRefused: (reason) => {
                 this.host.logger.error(
@@ -284,44 +286,6 @@ export class ConnectionOpener {
       );
       socket.close();
     }, timeoutMs);
-  }
-
-  /**
-   * A text of the session through the station's network simulation, as the
-   * station's own frames go: `done` learns from the settlement whether it
-   * left. A text the simulation wrote nothing of, on a socket no longer
-   * open, never left.
-   */
-  private writeThroughSim(
-    socket: OcppSocket,
-    raw: string,
-    done?: (error?: unknown) => void,
-  ): void {
-    const wroteNothing = () => socket.readyState !== WS_READY_STATE.OPEN;
-    let accepted: boolean;
-    try {
-      accepted = this.host.controller.sendUpstream(
-        raw,
-        done &&
-          ((settlement) => done(completionOf(settlement, wroteNothing()))),
-      );
-    } catch (error) {
-      // The pass-through path writes at once, outside the pipeline.
-      if (done === undefined) throw error;
-      done(
-        wroteNothing()
-          ? new NotTransmittedError("the socket is not open")
-          : error,
-      );
-      return;
-    }
-    if (!accepted) {
-      const refused = new NotTransmittedError(
-        "the network simulation refused the text",
-      );
-      if (done === undefined) throw refused;
-      done(refused);
-    }
   }
 
   public clearHandshakeTimer(): void {

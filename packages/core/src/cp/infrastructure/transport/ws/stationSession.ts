@@ -1,5 +1,14 @@
 import { createStation, defineOffer } from "@open-ocpp-stack/ocpp-ts";
-import { claimFrames } from "@open-ocpp-stack/ocpp-ts/rpc/testing";
+import {
+  NotTransmittedError,
+  type CallFailure,
+  type Clock,
+  type Scheduler,
+} from "@open-ocpp-stack/ocpp-ts/rpc";
+import {
+  claimFrames,
+  submitUnchecked,
+} from "@open-ocpp-stack/ocpp-ts/rpc/testing";
 import {
   close as closeConnection,
   connectWebSocket,
@@ -10,7 +19,10 @@ import {
 import { schemas as v16 } from "@open-ocpp-stack/ocpp-ts/validation/v16";
 import { schemas as v201 } from "@open-ocpp-stack/ocpp-ts/validation/v201";
 import { schemas as v21 } from "@open-ocpp-stack/ocpp-ts/validation/v21";
+import type { SimClock } from "../../../shared/clock";
+import { completionOf, type Settlement } from "../network-sim";
 import type { OcppSocket } from "../wsUrlWithBasic";
+import { WS_READY_STATE } from "./readyState";
 
 /** The versions an OCPP-J station speaks, with the SDK's schema set of each. */
 const OFFERS = {
@@ -25,16 +37,49 @@ export type SessionVersion = keyof typeof OFFERS;
 /** A JSON session, as `claimFrames` takes it. */
 type JsonSession = Parameters<typeof claimFrames>[0];
 
+/**
+ * What a CALL of the session became. `reply`: the payload of the
+ * CALLRESULT the SDK refused (`invalid-response`), as the CSMS sent it.
+ */
+export type SessionCallOutcome =
+  | { readonly ok: true; readonly value: unknown }
+  | {
+      readonly ok: false;
+      readonly error: CallFailure;
+      readonly reply?: unknown;
+    };
+
+/**
+ * `submitUnchecked` over an action and a payload the station checked itself
+ * (its outgoing warnings, its overrides): the SDK types each action of each
+ * version, which a station that sends any of them by name cannot name.
+ */
+const submitAny = submitUnchecked as unknown as (
+  session: JsonSession,
+  action: string,
+  request: unknown,
+  options: { readonly deadlines: Record<string, number | null> },
+) => { readonly outcome: Promise<SessionCallOutcome> };
+
 /** What a station session hands back to the socket that owns it. */
 export interface StationSessionHooks {
-  /** Each text the CSMS sent, in order, which the session claimed. */
+  /** Each text the CSMS sent that is not the reply to a CALL of the session. */
   readonly onText: (raw: string) => void;
   /**
-   * Writes a text of the session through the network simulation, which
-   * calls `done` once it knows what became of it: without an error once
-   * written, with a `NotTransmittedError` when it never left.
+   * The reply to a CALL of the session, before the session reads it: the
+   * station observes it, and `true` takes it from the session (an
+   * interceptor consumed it), whose CALL then waits until its deadline.
    */
-  readonly write: (raw: string, done?: (error?: unknown) => void) => void;
+  readonly onReply: (raw: string) => boolean;
+  /**
+   * Writes a text of the session through the network simulation, as the
+   * station writes its own: `false`, or a throw, when it took none of it,
+   * else `onSettled` tells what became of it.
+   */
+  readonly write: (
+    raw: string,
+    onSettled: (settlement: Settlement) => void,
+  ) => boolean;
 }
 
 /**
@@ -42,10 +87,11 @@ export interface StationSessionHooks {
  * already opened (security profiles, TLS, proxies and the refusal probe stay
  * the opener's until #1057). Lot 5 of the migration to ocpp-ts: the session
  * sits above the network simulation, which hands it every frame the CSMS
- * sent, and claims each one, so the station's own correlation still answers
- * every action. The station writes its own frames to the simulation, beside
- * the session; what the session writes goes through the same simulation
- * (`hooks.write`). The pings stay the station's.
+ * sent. It correlates the CALLs it sends (`call`) and claims every other
+ * frame, which the station's own correlation answers. The station writes its
+ * own frames to the simulation, beside the session; what the session writes
+ * goes through the same simulation (`hooks.write`). The pings stay the
+ * station's.
  */
 export interface StationSession {
   /**
@@ -54,12 +100,56 @@ export interface StationSession {
    * then closes the socket. What the socket told before is kept for it.
    */
   readonly ready: Promise<boolean>;
+  /**
+   * Sends a CALL with the id `messageId`, which the station chose, and
+   * correlates its reply. `onSettled` gets the settlement of its text in the
+   * network simulation. No queue or write deadline: the simulation may hold
+   * a text as long as its rules say. Never rejects.
+   */
+  call(
+    messageId: string,
+    action: string,
+    payload: unknown,
+    options: {
+      readonly responseMs: number;
+      readonly onSettled: (settlement: Settlement) => void;
+    },
+  ): Promise<SessionCallOutcome>;
   /** The socket's events: a text once the network simulation released it. */
   received(raw: string): void;
   closed(code: number, clean: boolean): void;
   errored(): void;
   /** Ends the session; the opener closes the socket. */
   dispose(): void;
+}
+
+/** The SDK's clock and scheduler, on the station's clock. */
+function portsOf(clock: SimClock): { clock: Clock; scheduler: Scheduler } {
+  return {
+    clock: { now: () => clock.now(), date: () => new Date(clock.now()) },
+    scheduler: {
+      schedule(delayMs, task) {
+        if (Number.isNaN(delayMs)) throw new RangeError("delay is NaN");
+        if (delayMs === Number.POSITIVE_INFINITY) return () => {};
+        const handle = clock.setTimeout(task, Math.max(0, delayMs));
+        return () => clock.clearTimeout(handle);
+      },
+    },
+  };
+}
+
+/** The id of a CALL text: `[2,"<id>",...]`. */
+function callIdOf(text: string): string | undefined {
+  try {
+    const frame: unknown = JSON.parse(text);
+    return Array.isArray(frame) &&
+      frame[0] === 2 &&
+      typeof frame[1] === "string"
+      ? frame[1]
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -70,7 +160,7 @@ export interface StationSession {
 function adopted(
   ws: OcppSocket,
   protocol: string,
-  write: StationSessionHooks["write"],
+  write: (text: string, done: (error?: unknown) => void) => void,
 ) {
   const early: Array<(to: SocketListener) => void> = [];
   let listener: SocketListener | undefined;
@@ -83,8 +173,9 @@ function adopted(
       return ws.readyState;
     },
     protocol,
-    send: (text) => write(text),
-    sendWithCompletion: (text, done) => write(text, done),
+    // The SDK writes with `sendWithCompletion` when a socket has it.
+    send: (text) => write(text, () => {}),
+    sendWithCompletion: write,
     // The opener closes the socket; its end reaches the session through
     // `closed`.
     close: () => {},
@@ -110,12 +201,56 @@ export function openStationSession(params: {
   readonly version: SessionVersion;
   readonly url: string;
   readonly identity: string;
+  /** The station's clock, which times the session's deadlines. */
+  readonly clock: SimClock;
   readonly hooks: StationSessionHooks;
   readonly onRefused: (reason: string) => void;
 }): StationSession {
   const { ws, version, hooks } = params;
-  const { adapter, tell } = adopted(ws, params.protocol, hooks.write);
-  const station = createStation({ offers: [OFFERS[version]()] });
+  /** The CALLs of the session waiting for their reply, by id. */
+  const calls = new Map<string, (settlement: Settlement) => void>();
+  /** The payload of each CALLRESULT the session read for one of them. */
+  const replies = new Map<string, unknown>();
+  const wroteNothing = () => ws.readyState !== WS_READY_STATE.OPEN;
+
+  const write = (text: string, done: (error?: unknown) => void) => {
+    const onSettled = (settlement: Settlement) => {
+      const id = calls.size > 0 ? callIdOf(text) : undefined;
+      if (id !== undefined) calls.get(id)?.(settlement);
+      done(completionOf(settlement, wroteNothing()));
+    };
+    let accepted: boolean;
+    try {
+      accepted = hooks.write(text, onSettled);
+    } catch (error) {
+      // The pass-through path writes at once, outside the pipeline.
+      done(
+        wroteNothing()
+          ? new NotTransmittedError("the socket is not open")
+          : error,
+      );
+      return;
+    }
+    if (!accepted) {
+      done(new NotTransmittedError("the network simulation refused the text"));
+    }
+  };
+
+  const { adapter, tell } = adopted(ws, params.protocol, write);
+  // The id of the CALL being submitted, which the station chose.
+  let nextId: string | undefined;
+  const station = createStation({
+    offers: [OFFERS[version]()],
+    ids: {
+      next() {
+        const id = nextId ?? crypto.randomUUID();
+        nextId = undefined;
+        return id;
+      },
+    },
+    ...portsOf(params.clock),
+  });
+  let session: JsonSession | undefined;
   let connection: { readonly state: string } | undefined;
   let disposed = false;
   const ready = connectWebSocket(station, {
@@ -125,7 +260,20 @@ export function openStationSession(params: {
     // The station's PingTimer pings, and its opener timed the handshake.
     limits: { pingIntervalMs: 0 },
     onSession(opened) {
-      claimFrames(opened as JsonSession, (frame) => {
+      const json = opened as JsonSession;
+      session = json;
+      claimFrames(json, (frame) => {
+        const { decoded } = frame;
+        const reply =
+          decoded.ok &&
+          (decoded.frame[0] === 3 || decoded.frame[0] === 4) &&
+          calls.has(decoded.frame[1]);
+        if (reply) {
+          if (decoded.frame[0] === 3) {
+            replies.set(decoded.frame[1], decoded.frame[2]);
+          }
+          return hooks.onReply(frame.raw);
+        }
         hooks.onText(frame.raw);
         return true;
       });
@@ -147,6 +295,38 @@ export function openStationSession(params: {
   );
   return {
     ready,
+    async call(messageId, action, payload, options) {
+      const live = (await ready) ? session : undefined;
+      if (live === undefined || disposed) {
+        return {
+          ok: false,
+          error: { kind: "closed", cause: new Error("no session") },
+        };
+      }
+      calls.set(messageId, options.onSettled);
+      try {
+        nextId = messageId;
+        const operation = submitAny(live, action, payload, {
+          deadlines: {
+            queueMs: null,
+            writeMs: null,
+            responseMs: options.responseMs,
+          },
+        });
+        nextId = undefined;
+        const outcome = await operation.outcome;
+        if (!outcome.ok && outcome.error.kind === "invalid-response") {
+          return { ...outcome, reply: replies.get(messageId) };
+        }
+        return outcome;
+      } catch (error) {
+        return { ok: false, error: { kind: "transport", cause: error } };
+      } finally {
+        nextId = undefined;
+        calls.delete(messageId);
+        replies.delete(messageId);
+      }
+    },
     received: (raw) => tell((to) => to.text(raw)),
     closed: (code, clean) => tell((to) => to.close(code, clean)),
     errored: () => tell((to) => to.error()),

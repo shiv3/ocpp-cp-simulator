@@ -3,10 +3,8 @@
 // offline queue, and the §3.7.1 resend of a transaction-related message
 // after a CALLERROR (#527) with its discard limits.
 import type { StartTransactionRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
-import type {
-  OCPPWebSocket,
-  OcppMessageRequestPayload,
-} from "../OCPPWebSocket";
+import type { OcppMessageRequestPayload } from "../OCPPWebSocket";
+import { sendSerialCall, type SerialCallSocket } from "./sessionCallsV16";
 import type { Settlement } from "../network-sim";
 import type { ProtocolCodec } from "../profile/ProtocolProfile";
 import { interceptOutgoing } from "./interceptOutgoingV16";
@@ -23,6 +21,7 @@ import {
   UNKNOWN_TRANSACTION_ID,
   isCriticalSecurityEventCall,
   applyStartOutcome,
+  recordStartOutcome,
   isRetriedOnCallError,
   isStartRequestOf,
   isTransactionRelated,
@@ -50,10 +49,7 @@ export interface SerialCallQueueV16Context {
     | "notifyTransactionMessageDiscarded"
     | "updateConnectorStatus"
   >;
-  readonly webSocket: Pick<
-    OCPPWebSocket,
-    "isConnected" | "currentGeneration" | "sendAction"
-  >;
+  readonly webSocket: SerialCallSocket;
   readonly logger: Logger;
   readonly codec: Pick<ProtocolCodec, "outgoingWarning">;
   readonly bootGate: Pick<BootGate, "isCallAllowed" | "status">;
@@ -94,7 +90,7 @@ export class SerialCallQueueV16 {
         phase: "written";
         action: OCPPAction;
         id: string;
-        timer: TimerHandle;
+        timer: TimerHandle | null; // null: the ocpp-ts session times it
       }
     | null = null;
   // §4.1.1 lets the implementation pick the CALL timeout. 30s is a common
@@ -262,15 +258,7 @@ export class SerialCallQueueV16 {
     connectorId: number,
     id: number,
   ): void {
-    this._startOutcomes.set(
-      startKey({ connectorId, idTag: start.idTag, startedAt: start.timestamp }),
-      id,
-    );
-    // A Stop removes its entry; this only bounds a station that never stops.
-    if (this._startOutcomes.size > 256) {
-      const oldest = this._startOutcomes.keys().next().value;
-      if (oldest !== undefined) this._startOutcomes.delete(oldest);
-    }
+    recordStartOutcome(this._startOutcomes, start, connectorId, id);
   }
 
   /**
@@ -473,12 +461,17 @@ export class SerialCallQueueV16 {
       };
 
       const gen = this._webSocket.currentGeneration();
-      const accepted = this._webSocket.sendAction(
-        head.id,
-        head.action,
+      const accepted = sendSerialCall(
+        this._webSocket,
+        head,
         head.wire ?? head.payload,
         gen,
-        (settlement) => this.onSerialSettled(head, settlement),
+        {
+          responseMs: SerialCallQueueV16.SERIAL_CALL_TIMEOUT_MS,
+          settled: (settlement, bySession) =>
+            this.onSerialSettled(head, settlement, bySession),
+          timedOut: () => this.handleSerialTimeout(head.id),
+        },
       );
 
       if (!accepted) {
@@ -501,7 +494,11 @@ export class SerialCallQueueV16 {
    * (socket_closed, disposed, write_failed). Handles the phase transition from
    * "queued" → "written" and manages custody (salvage vs. drop) on failure.
    */
-  private onSerialSettled(head: SerialEntry, settlement: Settlement): void {
+  private onSerialSettled(
+    head: SerialEntry,
+    settlement: Settlement,
+    timedBySession: boolean,
+  ): void {
     const cur = this._serialInFlight;
     // Staleness guard: ignore a settlement that no longer matches the current slot.
     if (!cur || cur.id !== head.id) return;
@@ -511,10 +508,12 @@ export class SerialCallQueueV16 {
       this._chargePoint.notifyOutgoingCall(
         head.action === OCPPAction.Heartbeat,
       );
-      const timer = this.clock.setTimeout(
-        () => this.handleSerialTimeout(head.id),
-        SerialCallQueueV16.SERIAL_CALL_TIMEOUT_MS,
-      );
+      const timer = timedBySession
+        ? null
+        : this.clock.setTimeout(
+            () => this.handleSerialTimeout(head.id),
+            SerialCallQueueV16.SERIAL_CALL_TIMEOUT_MS,
+          );
       this._serialInFlight = {
         phase: "written",
         action: head.action,
@@ -572,7 +571,8 @@ export class SerialCallQueueV16 {
   public settleSerialInFlight(messageId: string): void {
     const cur = this._serialInFlight;
     if (!cur || cur.id !== messageId) return;
-    if (cur.phase === "written") this.clock.clearTimeout(cur.timer);
+    if (cur.phase === "written" && cur.timer !== null)
+      this.clock.clearTimeout(cur.timer);
     this._serialInFlight = null;
     this.tellSettled("settled");
     this.pumpSerialQueue();
@@ -645,7 +645,7 @@ export class SerialCallQueueV16 {
     if (!request || request.timedOut || !isTransactionRelated(request.action)) {
       return false;
     }
-    this.clock.clearTimeout(inFlight.timer);
+    if (inFlight.timer !== null) this.clock.clearTimeout(inFlight.timer);
     this._serialInFlight = null;
     this.queueUnanswered(request, "no answer before shutdown");
     // No pump: the socket is closing, so the next queued CALL must stay
@@ -693,7 +693,7 @@ export class SerialCallQueueV16 {
     const inFlight = this._serialInFlight;
     this._serialInFlight = null;
     if (inFlight?.phase === "written") {
-      this.clock.clearTimeout(inFlight.timer);
+      if (inFlight.timer !== null) this.clock.clearTimeout(inFlight.timer);
       const request = this._requests.get(inFlight.id);
       if (request?.attempt !== undefined && !request.message?.answered)
         this.queueUnanswered(request, "socket_closed");

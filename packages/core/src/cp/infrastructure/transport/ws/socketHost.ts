@@ -110,8 +110,13 @@ export interface OcppWebSocketCallbacks {
   closeCauseOf(token: GenerationToken): CloseCause;
   reportClose(token: GenerationTokenImpl, ev: SocketClose): void;
   clearHandshakeTimer(): void;
-  /** A frame the CSMS sent, to the station's own handling. */
-  injectDownstream(raw: string): void;
+  /** A frame the CSMS sent that the session claimed, to the station's own handling. */
+  dispatchClaimed(raw: string): void;
+  /**
+   * The reply to a CALL of the session, observed before the session reads
+   * it: `true` when the interceptor took it.
+   */
+  observeReply(raw: string): boolean;
 }
 
 export type OcppWebSocketHost = OcppWebSocketFields & OcppWebSocketCallbacks;

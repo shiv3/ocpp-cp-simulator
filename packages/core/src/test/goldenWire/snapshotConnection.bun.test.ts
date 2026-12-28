@@ -403,6 +403,73 @@ for (const version of ["2.0.1", "2.1"] as const) {
   });
 }
 
+describe("the boot facts of a snapshot", () => {
+  const version: WireVersion = "2.0.1";
+  const urlOf = (fact: string | undefined) =>
+    (JSON.parse(fact ?? "null") as unknown[])[1];
+
+  test("a fact sent and not yet answered gets the address of this station back, and a later Accepted keeps the resume", async () => {
+    // The BootNotification is sent and its answer never comes.
+    const first = await create({
+      version,
+      noConnect: true,
+      responders: { BootNotification: () => "silent" },
+    });
+    first.cp.connect();
+    await first.csms.waitForFrame(
+      (f) => f.dir === "CP>" && f.action === "BootNotification",
+      { from: 0 },
+    );
+    const snapshot = snapshotOf(first);
+    expect(snapshot.station.registration?.unanswered).toBe(true);
+    // Without the address in the file: a file of this build.
+    expect(urlOf(snapshot.station.registration?.sentFingerprint)).toBeNull();
+    const { rig } = await restore(snapshot, { version });
+    // The restored station sends the boot again before anything else (its
+    // answer is not known), and that boot sets the fact itself, so the line
+    // that puts the address back into `sentFingerprint` cannot be told apart
+    // here by the wire; the unit test of the snapshot pins the file.
+    expect(calls(rig)).toEqual([]);
+    await back(rig, 1);
+    await rig.csms.settle();
+    expect(rig.cp.bootAccepted).toBe(true);
+    const mark = rig.csms.mark();
+    rig.csms.dropConnection();
+    await back(rig, 2);
+    expect(calls(rig, mark)).not.toContain("BootNotification");
+  }, 60_000);
+
+  test("a file of an older build, with the address in both facts, still restores and resumes", async () => {
+    const first = await create({ version });
+    const snapshot = snapshotOf(first);
+    // As the older build wrote it: the address of the old CSMS in both facts.
+    const old = JSON.stringify([
+      JSON.parse(snapshot.station.registration!.bootedWith!)[0],
+      "ws://old-csms.example/ocpp",
+      JSON.parse(snapshot.station.registration!.bootedWith!)[2],
+    ]);
+    const aged = {
+      ...snapshot,
+      station: {
+        ...snapshot.station,
+        registration: {
+          ...snapshot.station.registration,
+          bootedWith: old,
+          sentFingerprint: old,
+        },
+      },
+    };
+    const { rig } = await restore(aged, { version });
+    await back(rig, 1);
+    await rig.csms.settle();
+    expect(calls(rig)).not.toContain("BootNotification");
+    const mark = rig.csms.mark();
+    rig.csms.dropConnection();
+    await back(rig, 2);
+    expect(calls(rig, mark)).not.toContain("BootNotification");
+  }, 60_000);
+});
+
 describe("what a restore leaves out of the connection", () => {
   const version: WireVersion = "2.0.1";
 

@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
+import { bootedChargePoint } from "./stationHarness";
+
+/**
+ * Lot 8 of the migration to ocpp-ts, through the station's real inbound
+ * pipeline: the SDK session admits the CSMS's CALLs and the station answers
+ * each one itself, once, with its own bytes. The rows a unit test of the
+ * session cannot hold: a reused id while the first CALL is still in flight
+ * (which the SDK would drop or answer GenericError itself), many CALLs at
+ * once, and the CALLs of a connection that replaced another.
+ */
+const cleanups: Array<() => unknown> = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+async function booted(version = "OCPP-1.6J"): Promise<{
+  csms: MockCsms;
+  cp: ChargePoint;
+}> {
+  const csms = startMockCsms();
+  cleanups.push(() => csms.stop());
+  const cp = await bootedChargePoint(csms, "CP-INBOUND", version);
+  cleanups.push(() => cp.disconnect());
+  return { csms, cp };
+}
+
+/** The station's replies (CALLRESULT or CALLERROR) to the CALL `id`. */
+const repliesTo = (csms: MockCsms, id: string): OcppFrame[] =>
+  csms.received.filter(
+    (f) => (f[0] === 3 || f[0] === 4) && (f[1] as string) === id,
+  );
+
+const until = async (check: () => boolean, ms = 3_000) => {
+  const end = Date.now() + ms;
+  while (!check() && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe("the CSMS's CALLs on an ocpp-ts session", () => {
+  it("are answered by the station, valid or not, once each", async () => {
+    const { csms } = await booted();
+    csms.send([2, "valid", "GetConfiguration", { key: ["HeartbeatInterval"] }]);
+    csms.send([2, "invalid", "Reset", { type: "Immediate" }]);
+    await until(
+      () =>
+        repliesTo(csms, "valid").length === 1 &&
+        repliesTo(csms, "invalid").length === 1,
+    );
+    await pause(100);
+    expect(repliesTo(csms, "valid")).toHaveLength(1);
+    expect(repliesTo(csms, "valid")[0]![0]).toBe(3);
+    // Whatever the station's inbound validation answers, it is the station's
+    // one answer: the SDK took it in through `onInvalidCall`.
+    expect(repliesTo(csms, "invalid")).toHaveLength(1);
+  }, 10_000);
+
+  for (const [what, again] of [
+    ["the same CALL", [2, "same", "DataTransfer", { vendorId: "hold" }]],
+    ["another CALL", [2, "same", "DataTransfer", { vendorId: "other" }]],
+  ] as const) {
+    it(`hands the station ${what} under an id still in flight, and the SDK answers none`, async () => {
+      const { csms, cp } = await booted();
+      // What the station's own inbound dispatch read, in order.
+      const read: string[] = [];
+      const info = cp.logger.info.bind(cp.logger);
+      cp.logger.info = ((message: string, type: never) => {
+        if (message.startsWith('Received: [2,"same"')) read.push(message);
+        info(message, type);
+      }) as never;
+      // The station holds its answer to the first CALL until `release`.
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let handled = 0;
+      cp.loadBehavior({
+        api: 1,
+        id: "hold",
+        onCall: {
+          DataTransfer: {
+            mode: "replace",
+            handle: async () => {
+              if (handled++ === 0) await held;
+              return { response: { status: "Accepted" } };
+            },
+          },
+        },
+      });
+      csms.send([2, "same", "DataTransfer", { vendorId: "hold" }]);
+      await until(() => handled === 1);
+      csms.send([...again]);
+      // The SDK would have dropped the second one unseen, or answered it
+      // GenericError itself: the station reads it, and judges it.
+      await until(() => read.length === 2);
+      expect(read).toHaveLength(2);
+      await pause(100);
+      expect(
+        repliesTo(csms, "same").filter((f) => f[0] === 4 && f[3] === ""),
+      ).toEqual([]);
+      release();
+      await until(() =>
+        repliesTo(csms, "same").some(
+          (f) => f[0] === 3 && JSON.stringify(f[2]) === '{"status":"Accepted"}',
+        ),
+      );
+      expect(repliesTo(csms, "same").length).toBeGreaterThanOrEqual(1);
+    }, 10_000);
+  }
+
+  it("answers forty CALLs sent at once", async () => {
+    const { csms } = await booted();
+    const ids = Array.from({ length: 40 }, (_, i) => `many-${i}`);
+    for (const id of ids) {
+      csms.send([2, id, "GetConfiguration", { key: ["HeartbeatInterval"] }]);
+    }
+    await until(() => ids.every((id) => repliesTo(csms, id).length === 1));
+    expect(ids.filter((id) => repliesTo(csms, id).length !== 1)).toEqual([]);
+  }, 10_000);
+
+  it("answers the CALLs of the connection that replaced a dropped one", async () => {
+    const { csms } = await booted();
+    csms.closeCurrentConnection(1011);
+    const boots = () =>
+      csms.received.filter((f) => f[0] === 2 && f[2] === "BootNotification");
+    await until(() => boots().length === 2, 8_000);
+    const boot = boots()[1]!;
+    csms.replyCallResult(boot[1] as string, {
+      status: "Accepted",
+      currentTime: "2026-09-17T00:00:00.000Z",
+      interval: 300,
+    });
+    await pause(200);
+    csms.send([2, "after", "GetConfiguration", { key: ["HeartbeatInterval"] }]);
+    await until(() => repliesTo(csms, "after").length === 1);
+    expect(repliesTo(csms, "after")).toHaveLength(1);
+  }, 15_000);
+});

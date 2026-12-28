@@ -259,7 +259,7 @@ export class OCPPWebSocket implements ChargePointSocket {
         this.sessionInbound.handle(
           raw,
           id,
-          (r) => this.dispatchClaimed(r),
+          (r) => this.dispatchClaimed(r, true),
           session,
         ),
       endCalls: (session) => this.sessionInbound.clear(session),
@@ -627,14 +627,13 @@ export class OCPPWebSocket implements ChargePointSocket {
   /** A frame handled as if the CSMS had sent it; every incoming frame of the
    *  network simulation comes through here (`suppress` wire rules use it). */
   public injectDownstream(raw: string): void {
-    // Lot 5: the ocpp-ts session of a 1.6 socket reads it first, and hands
-    // the station each frame it claims (`dispatchClaimed`).
+    // Lot 5: the ocpp-ts session reads it first (it claims some frames).
     if (this._session) this._session.received(raw);
     else this.dispatchClaimed(raw);
   }
 
-  /** A frame the CSMS sent, to the station's own handling. */
-  private dispatchClaimed(raw: string): void {
+  /** A frame the CSMS sent, to the station's own handling; see `rethrow`. */
+  private dispatchClaimed(raw: string, rethrow = false): void {
     this.observers.emit("frameReceived", { raw });
     dispatchIncomingFrame(raw, {
       logger: this._logger,
@@ -642,6 +641,7 @@ export class OCPPWebSocket implements ChargePointSocket {
       intercept: (frame) => this._incomingInterceptor?.(frame) ?? false,
       handler: () => this._messageHandler,
       reply: (frame) => this._sender.sendRaw(frame, this._currentGeneration),
+      rethrow,
     });
   }
 

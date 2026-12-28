@@ -30,8 +30,19 @@ describe("the station id on an ocpp-ts session", () => {
       it(`${version} refuses ${id.length > 48 ? "a 49-character id" : "an id with ':'"} before any socket, with no reconnect`, async () => {
         const csms = startMockCsms();
         cleanups.push(() => csms.stop());
-        const cp = station(csms, id, version);
-        await pause(2_500);
+        const disconnected: Array<{ code: number; reason: string }> = [];
+        const cp = stationFor(csms, id, version);
+        cleanups.push(() => cp.disconnect());
+        cp.events.on("disconnected", (ev) => disconnected.push(ev));
+        cp.connect();
+        await pause(100);
+        // The caller hears of it at once, as of a failed attempt (the CLI's
+        // connect() would otherwise wait out its 30 s timeout).
+        expect(disconnected).toEqual([
+          { code: 1006, reason: "Invalid station identity" },
+        ]);
+        await pause(2_400);
+        expect(disconnected).toHaveLength(1);
         expect(csms.openCount()).toBe(0);
         expect(csms.received).toEqual([]);
         expect(cp.isOnline()).toBe(false);

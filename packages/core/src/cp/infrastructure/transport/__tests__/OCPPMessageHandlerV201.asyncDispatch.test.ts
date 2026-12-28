@@ -34,6 +34,8 @@ type WireEvent =
 
 class FakeSocket {
   readonly wire: WireEvent[] = [];
+  /** The next CALLRESULT is refused before it reaches the transport. */
+  refuseNextResult = false;
   readonly settlements = new Map<string, (s: Settlement) => void>();
   private handler:
     | ((type: number, id: string, action: string, payload: unknown) => void)
@@ -72,6 +74,10 @@ class FakeSocket {
     _gen: GenerationToken,
     onSettled?: (s: Settlement) => void,
   ): void {
+    if (this.refuseNextResult) {
+      this.refuseNextResult = false;
+      throw new Error("Frame not sent: refused");
+    }
     this.wire.push({ kind: "result", messageId, payload });
     if (onSettled) this.settlements.set(messageId, onSettled);
   }
@@ -135,6 +141,35 @@ async function flush(): Promise<void> {
 }
 
 describe("OCPPMessageHandlerV201 async inbound handlers (#456)", () => {
+  it("fails an async handler's CALL whose CALLRESULT could not be written: InternalError, once", async () => {
+    let release!: (r: V201HandlerResult) => void;
+    const { socket } = setup({
+      InstallCertificate: {
+        validate: () => true,
+        handle: () =>
+          new Promise<V201HandlerResult>((resolve) => {
+            release = resolve;
+          }),
+      },
+    });
+    socket.deliver("refused-1", "InstallCertificate", {});
+    socket.refuseNextResult = true;
+    release({ response: { status: "Accepted" } });
+    await flush();
+    // The refused answer left the exchange open: it fails rather than stay
+    // open with nobody to answer it.
+    expect(socket.wire).toEqual([
+      {
+        kind: "error",
+        messageId: "refused-1",
+        payload: expect.objectContaining({
+          errorCode: "InternalError",
+          errorDescription: "Frame not sent: refused",
+        }),
+      },
+    ]);
+  });
+
   it("keeps GetBaseReport synchronous: CALLRESULT in the same tick, NotifyReport only after it is written", async () => {
     const { socket } = setup({
       GetBaseReport: { validate: () => true, handle: handleGetBaseReportV201 },

@@ -31,6 +31,7 @@ class Harness {
   warnings: string[] = [];
   deferred: Array<() => void> = [];
   failNextWrite = false;
+  failNextError = false;
   readonly effects = new ResponseEffectQueue({
     isGenerationCurrent: (g) => g.gen === this.currentGen,
     defer: (run) => this.deferred.push(run),
@@ -53,6 +54,10 @@ class Harness {
         this.hooks.push(onSettled);
       },
       writeError: (code, description, _g, onSettled) => {
+        if (this.failNextError) {
+          this.failNextError = false;
+          throw new Error("error not written");
+        }
         this.frames.push({ kind: "error", code, description });
         this.hooks.push(onSettled);
       },
@@ -427,6 +432,20 @@ describe("CallExchange", () => {
       expect(h.frames).toEqual([
         { kind: "error", code: "InternalError", description: "x".repeat(255) },
       ]);
+    });
+
+    it("abandons the CALL when even its InternalError cannot be written, so it is closed either way", () => {
+      const closed: string[] = [];
+      const ex = h.exchange();
+      ex.onClosed(() => closed.push(ex.state));
+      h.failNextError = true;
+      expect(() => ex.fail(new Error("boom"))).not.toThrow();
+      expect(ex.state).toBe("abandoned");
+      expect(closed).toEqual(["abandoned"]);
+      expect(h.frames).toEqual([]);
+      expect(h.warnings.some((w) => w.includes("not written either"))).toBe(
+        true,
+      );
     });
 
     it("leaves a CALL no longer open as it is", () => {

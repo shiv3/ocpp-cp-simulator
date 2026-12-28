@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { call, createStation, defineOffer } from "@open-ocpp-stack/ocpp-ts";
+import { NotTransmittedError } from "@open-ocpp-stack/ocpp-ts/rpc";
 import {
   close,
   connectWebSocket,
@@ -82,6 +83,49 @@ describe("an ocpp-ts session over simulatedLink", () => {
       const result = await pending;
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.error.kind).toBe("transport");
+      expect(csms.received.some((frame) => frame[2] === "Heartbeat")).toBe(
+        false,
+      );
+    } finally {
+      link.dispose();
+      await csms.stop();
+    }
+  });
+
+  it("fails a CALL held at a forced disconnect as not handed over, before the socket drops", async () => {
+    const csms = startMockCsms();
+    const link = simulatedLink(globalClient(), {
+      chargePointId: "CP-LINK",
+      log: () => {},
+    });
+    link.controller.applyConfig({
+      ...slowHeartbeat(5_000),
+      rules: {
+        ...slowHeartbeat(5_000).rules,
+        manual: { type: "manual-disconnect" as const, reconnectDelayMs: 1 },
+      },
+    });
+    try {
+      const connected = await connectWebSocket(station(), {
+        url: csms.url,
+        identity: "CP-LINK",
+        client: link.adapter,
+      });
+      expect(connected.ok).toBe(true);
+      if (!connected.ok) return;
+      const pending = call(connected.value.session, "Heartbeat", {});
+      await Bun.sleep(50);
+      expect(link.controller.triggerManualDisconnect("manual")).toEqual({
+        ok: true,
+      });
+      const result = await pending;
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.kind).toBe("transport");
+        expect((result.error as { cause?: unknown }).cause).toBeInstanceOf(
+          NotTransmittedError,
+        );
+      }
       expect(csms.received.some((frame) => frame[2] === "Heartbeat")).toBe(
         false,
       );

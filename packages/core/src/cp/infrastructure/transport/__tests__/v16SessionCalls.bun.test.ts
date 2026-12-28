@@ -7,8 +7,10 @@ import { answerEverythingElse, stationFor } from "./stationHarness";
 
 /**
  * Lot 5 of the migration to ocpp-ts: on 1.6 the ocpp-ts session correlates
- * the CALLs of `SESSION_ACTIONS_V16` (Heartbeat, StatusNotification, Authorize, BootNotification), and the station's serial queue
- * still decides when each one goes (OCPP-J 1.6 §4.1.1, one CALL at a time).
+ * the CALLs of `SESSION_ACTIONS_V16` (Heartbeat, StatusNotification,
+ * Authorize, BootNotification and the transaction messages), and the
+ * station's serial queue still decides when each one goes (OCPP-J 1.6
+ * §4.1.1, one CALL at a time).
  * What changes owner is the answer and the timeout; what the CSMS sees must
  * not change.
  */
@@ -50,7 +52,14 @@ async function booted(clock?: VirtualClock): Promise<{
     return taken;
   };
   // Every CALL but Heartbeat is answered: each row answers those itself.
-  cleanups.push(answerEverythingElse(csms, ["BootNotification", "Heartbeat"]));
+  cleanups.push(
+    answerEverythingElse(csms, [
+      "BootNotification",
+      "Heartbeat",
+      "Authorize",
+      "StartTransaction",
+    ]),
+  );
   cp.connect();
   const boot = await csms.waitForCall("BootNotification");
   csms.replyCallResult(boot.messageId, {
@@ -72,7 +81,7 @@ describe("1.6 CALLs through the ocpp-ts session", () => {
       (f) => f[0] === 2 && f[2] === "BootNotification",
     );
     expect(boots).toHaveLength(1);
-    expect(viaSession).toContain(boots[0][1]);
+    expect(viaSession).toContain(boots[0][1] as string);
     const statuses = csms.received.filter(
       (f) => f[0] === 2 && f[2] === "StatusNotification",
     );
@@ -104,6 +113,31 @@ describe("1.6 CALLs through the ocpp-ts session", () => {
     expect(viaSession).toEqual(
       expect.arrayContaining([first.messageId, second[1]]),
     );
+  }, 20_000);
+
+  it("the transaction messages go through the session", async () => {
+    const { csms, cp } = await booted();
+    void cp.startTransaction("TAG-TX", 1);
+    // A local start authorizes the tag first.
+    const authorize = await csms.waitForCall("Authorize");
+    csms.replyCallResult(authorize.messageId, {
+      idTagInfo: { status: "Accepted" },
+    });
+    const start = await csms.waitForCall("StartTransaction");
+    csms.replyCallResult(start.messageId, {
+      idTagInfo: { status: "Accepted" },
+      transactionId: 7,
+    });
+    await settle();
+    cp.stopTransaction(1, "Local");
+    await csms.waitForCall("StopTransaction");
+    for (const action of ["StartTransaction", "StopTransaction"]) {
+      const ids = csms.received
+        .filter((f) => f[0] === 2 && f[2] === action)
+        .map((f) => f[1]);
+      expect(ids.length).toBeGreaterThan(0);
+      expect(viaSession).toEqual(expect.arrayContaining(ids));
+    }
   }, 20_000);
 
   it("one Heartbeat in flight: the next goes once the CSMS answered", async () => {

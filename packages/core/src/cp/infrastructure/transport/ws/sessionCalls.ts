@@ -22,6 +22,8 @@ export interface SessionCallHandlers {
   readonly settled: (settlement: Settlement) => void;
   /** No reply within `responseMs`. */
   readonly timedOut: () => void;
+  /** Its text reached the network simulation. */
+  readonly handed: () => void;
 }
 
 /** The facade's CALLs and replies of the ocpp-ts session (lot 5). */
@@ -52,6 +54,7 @@ export class SessionCalls {
       // SDK refuses (the station's own encoder does the same, lot 1).
       .call(messageId, action, withoutUndefinedMembers(payload), {
         responseMs: handlers.responseMs,
+        onHanded: handlers.handed,
         onSettled: (settlement) => {
           settled = true;
           handlers.settled(settlement);

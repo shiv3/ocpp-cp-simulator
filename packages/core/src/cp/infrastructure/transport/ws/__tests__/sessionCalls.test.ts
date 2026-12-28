@@ -45,6 +45,7 @@ async function run(
       responseMs: 30_000,
       settled: (s) => settlements.push(s),
       timedOut: () => {},
+      handed: () => {},
     },
   );
   expect(taken).toBe(true);
@@ -78,6 +79,7 @@ describe("SessionCalls.call settlements", () => {
         responseMs: 30_000,
         settled: () => {},
         timedOut: () => {},
+        handed: () => {},
       }),
     ).toBe(false);
   });

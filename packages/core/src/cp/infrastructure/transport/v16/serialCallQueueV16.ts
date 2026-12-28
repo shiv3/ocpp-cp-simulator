@@ -4,7 +4,7 @@
 // after a CALLERROR (#527) with its discard limits.
 import type { StartTransactionRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
 import type { OcppMessageRequestPayload } from "../OCPPWebSocket";
-import { sendSerialCall, type SerialCallSocket } from "./sessionCallsV16";
+import { sendSerialCall, type QueuedSlot } from "./sessionCallsV16";
 import type { Settlement } from "../network-sim";
 import type { ProtocolCodec } from "../profile/ProtocolProfile";
 import { interceptOutgoing } from "./interceptOutgoingV16";
@@ -49,7 +49,7 @@ export interface SerialCallQueueV16Context {
     | "notifyTransactionMessageDiscarded"
     | "updateConnectorStatus"
   >;
-  readonly webSocket: SerialCallSocket;
+  readonly webSocket: Parameters<typeof sendSerialCall>[0];
   readonly logger: Logger;
   readonly codec: Pick<ProtocolCodec, "outgoingWarning">;
   readonly bootGate: Pick<BootGate, "isCallAllowed" | "status">;
@@ -85,7 +85,7 @@ export class SerialCallQueueV16 {
   /** See {@link onTransactionCallSettled}. */
   private _onSettled: ((how: "settled" | "closed") => void) | null = null;
   private _serialInFlight:
-    | { phase: "queued"; action: OCPPAction; id: string }
+    | QueuedSlot
     | {
         phase: "written";
         action: OCPPAction;
@@ -454,23 +454,25 @@ export class SerialCallQueueV16 {
 
       // Create the slot in "queued" phase BEFORE sendAction, because the settlement
       // callback may fire SYNCHRONOUSLY (disabled path) and must find a slot to transition.
-      this._serialInFlight = {
+      const slot: QueuedSlot = (this._serialInFlight = {
         phase: "queued",
         action: head.action,
         id: head.id,
-      };
+      });
 
       const gen = this._webSocket.currentGeneration();
       const accepted = sendSerialCall(
         this._webSocket,
-        head,
+        slot,
         head.wire ?? head.payload,
         gen,
         {
           responseMs: SerialCallQueueV16.SERIAL_CALL_TIMEOUT_MS,
-          settled: (settlement, bySession) =>
-            this.onSerialSettled(head, settlement, bySession),
+          settled: (settlement) => this.onSerialSettled(head, settlement),
           timedOut: () => this.handleSerialTimeout(head.id),
+          handed: () => {
+            if (this._serialInFlight === slot) this.tellSettled("settled");
+          },
         },
       );
 
@@ -494,11 +496,7 @@ export class SerialCallQueueV16 {
    * (socket_closed, disposed, write_failed). Handles the phase transition from
    * "queued" → "written" and manages custody (salvage vs. drop) on failure.
    */
-  private onSerialSettled(
-    head: SerialEntry,
-    settlement: Settlement,
-    timedBySession: boolean,
-  ): void {
+  private onSerialSettled(head: SerialEntry, settlement: Settlement): void {
     const cur = this._serialInFlight;
     // Staleness guard: ignore a settlement that no longer matches the current slot.
     if (!cur || cur.id !== head.id) return;
@@ -508,12 +506,13 @@ export class SerialCallQueueV16 {
       this._chargePoint.notifyOutgoingCall(
         head.action === OCPPAction.Heartbeat,
       );
-      const timer = timedBySession
-        ? null
-        : this.clock.setTimeout(
-            () => this.handleSerialTimeout(head.id),
-            SerialCallQueueV16.SERIAL_CALL_TIMEOUT_MS,
-          );
+      const timer =
+        cur.phase === "queued" && cur.viaSession
+          ? null
+          : this.clock.setTimeout(
+              () => this.handleSerialTimeout(head.id),
+              SerialCallQueueV16.SERIAL_CALL_TIMEOUT_MS,
+            );
       this._serialInFlight = {
         phase: "written",
         action: head.action,
@@ -538,6 +537,7 @@ export class SerialCallQueueV16 {
       return;
     }
     if (settlement.outcome === "write_failed") {
+      this.tellSettled("settled");
       // Salvaged above; defer a pump that re-checks the socket is still open before releasing the next CALL.
       queueMicrotask(() => {
         if (this._webSocket.isConnected()) this.pumpSerialQueue();
@@ -613,8 +613,8 @@ export class SerialCallQueueV16 {
     done: (how: "settled" | "closed") => void,
   ): boolean {
     const cur = this._serialInFlight;
-    if (cur?.phase !== "written" || !isTransactionRelated(cur.action))
-      return false;
+    const sent = cur?.phase === "written" || cur?.handing === true;
+    if (!cur || !sent || !isTransactionRelated(cur.action)) return false;
     this._onSettled = done;
     return true;
   }

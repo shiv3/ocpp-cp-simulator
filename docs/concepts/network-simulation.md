@@ -17,7 +17,7 @@ related:
   - operational-timeline.md
   - power-loss.md
   - cellular-modem.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Network simulation
@@ -352,13 +352,21 @@ frames still go to the controller directly, synchronously, with their
 settlements.
 
 The session correlates the actions in `SESSION_ACTIONS_V16`
-(`v16/sessionCallsV16.ts`), Heartbeat, StatusNotification, Authorize and BootNotification so far. Their CALLs still leave through
+(`v16/sessionCallsV16.ts`), Heartbeat, StatusNotification, Authorize,
+BootNotification and the transaction messages (StartTransaction,
+StopTransaction, MeterValues) so far. Their CALLs still leave through
 the station's serial queue, one at a time, but the session correlates the
 reply and times the CALL out after 30 s of the station's clock. The reply is
 logged, observed and offered to the interceptor before the session reads it
 (`ws/sessionCalls.ts`). Every other frame the session claims and hands to the
 station a few microtasks later, for the station's own correlation. 2.0.1 and
 2.1 have no session yet (lot 6).
+
+The session writes asynchronously: a CALL it took reaches the controller a
+few microtasks later. A Hard reset that waits for the answer of a
+StopTransaction.req on the wire (#1692) waits for one being handed over as
+well, then decides again once it reached the controller: one still held
+there (a latency rule) goes out after the boot, as before.
 
 ## Documented limitations
 

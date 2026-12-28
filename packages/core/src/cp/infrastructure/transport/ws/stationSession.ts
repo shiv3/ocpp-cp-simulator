@@ -113,6 +113,8 @@ export interface StationSession {
     options: {
       readonly responseMs: number;
       readonly onSettled: (settlement: Settlement) => void;
+      /** Its text reached the network simulation. */
+      readonly onHanded?: () => void;
     },
   ): Promise<SessionCallOutcome>;
   /** The socket's events: a text once the network simulation released it. */
@@ -208,7 +210,10 @@ export function openStationSession(params: {
 }): StationSession {
   const { ws, version, hooks } = params;
   /** The CALLs of the session waiting for their reply, by id. */
-  const calls = new Map<string, (settlement: Settlement) => void>();
+  const calls = new Map<
+    string,
+    { onSettled(s: Settlement): void; onHanded?(): void }
+  >();
   /** The payload of each CALLRESULT the session read for one of them. */
   const replies = new Map<string, unknown>();
   const wroteNothing = () => ws.readyState !== WS_READY_STATE.OPEN;
@@ -216,7 +221,7 @@ export function openStationSession(params: {
   const write = (text: string, done: (error?: unknown) => void) => {
     const onSettled = (settlement: Settlement) => {
       const id = calls.size > 0 ? callIdOf(text) : undefined;
-      if (id !== undefined) calls.get(id)?.(settlement);
+      if (id !== undefined) calls.get(id)?.onSettled(settlement);
       done(completionOf(settlement, wroteNothing()));
     };
     let accepted: boolean;
@@ -233,6 +238,9 @@ export function openStationSession(params: {
     }
     if (!accepted) {
       done(new NotTransmittedError("the network simulation refused the text"));
+    } else if (calls.size > 0) {
+      const id = callIdOf(text);
+      if (id !== undefined) calls.get(id)?.onHanded?.();
     }
   };
 
@@ -303,7 +311,7 @@ export function openStationSession(params: {
           error: { kind: "closed", cause: new Error("no session") },
         };
       }
-      calls.set(messageId, options.onSettled);
+      calls.set(messageId, options);
       try {
         nextId = messageId;
         const operation = submitAny(live, action, payload, {

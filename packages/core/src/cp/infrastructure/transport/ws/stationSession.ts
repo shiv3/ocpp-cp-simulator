@@ -156,7 +156,8 @@ function portsOf(clock: SimClock): { clock: Clock; scheduler: Scheduler } {
     scheduler: {
       schedule(delayMs, task) {
         if (Number.isNaN(delayMs)) throw new RangeError("delay is NaN");
-        if (delayMs === Number.POSITIVE_INFINITY) return () => {};
+        // NO_BOUND is no bound: a timer for it would be armed for each write.
+        if (delayMs >= NO_BOUND) return () => {};
         const handle = clock.setTimeout(task, Math.max(0, delayMs));
         return () => clock.clearTimeout(handle);
       },

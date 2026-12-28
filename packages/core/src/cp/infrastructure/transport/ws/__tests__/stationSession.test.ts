@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { realClock } from "../../../../shared/clock";
+import { realClock, type SimClock } from "../../../../shared/clock";
 import type { OcppSocket } from "../../wsUrlWithBasic";
 import { openStationSession } from "../stationSession";
 
@@ -54,7 +54,7 @@ describe("openStationSession", () => {
   });
 
   /** A session with one Heartbeat CALL written, and what its hooks got. */
-  async function waiting(id: string) {
+  async function waiting(id: string, clock: SimClock = realClock) {
     const { ws } = openSocket();
     const texts: string[] = [];
     const replies: string[] = [];
@@ -65,7 +65,7 @@ describe("openStationSession", () => {
       version: "1.6",
       url: "ws://csms.test/ocpp",
       identity: "CP-1",
-      clock: realClock,
+      clock,
       hooks: {
         onText: (raw) => texts.push(raw),
         onReply: (raw) => {
@@ -150,6 +150,25 @@ describe("openStationSession", () => {
       error: { kind: "invalid-response" },
       reply: { currentTime: 7 },
     });
+    opened.dispose();
+  });
+
+  it("arms only the deadline of the reply for a CALL", async () => {
+    const delays: number[] = [];
+    const clock = {
+      ...realClock,
+      now: () => realClock.now(),
+      setTimeout: (fn: () => void, ms: number) => {
+        delays.push(ms);
+        return realClock.setTimeout(fn, ms);
+      },
+      clearTimeout: (handle: Parameters<typeof realClock.clearTimeout>[0]) =>
+        realClock.clearTimeout(handle),
+    };
+    const { opened, outcome } = await waiting("m-1", clock);
+    opened.received(`[3,"m-1",${time}]`);
+    expect(await outcome).toMatchObject({ ok: true });
+    expect(delays.filter((ms) => ms >= 60_000)).toEqual([60_000]);
     opened.dispose();
   });
 });

@@ -172,6 +172,39 @@ describe.each([V16, V201, V21])("dispatchIncomingFrame on %s", (version) => {
   });
 });
 
+// Review of #1745 (after #1817): a refused but readable CALL goes to the
+// handler inside the same exception boundary as a valid one.
+describe.each([V201, V21])(
+  "dispatchIncomingFrame and a throwing handler on %s",
+  (version) => {
+    it.each([
+      ["a valid CALL", '[2,"m1","Reset",{"type":"Immediate"}]'],
+      ["a CALL with a scalar payload", '[2,"m1","Reset",42]'],
+    ])("logs the throw on %s and does not let it escape", (_name, raw) => {
+      const logger = new Logger(LogLevel.ERROR);
+      const replies: string[] = [];
+      let called = 0;
+      expect(() =>
+        dispatchIncomingFrame(raw, {
+          logger,
+          ocppVersion: version,
+          intercept: () => false,
+          handler: () => () => {
+            called += 1;
+            throw new Error("handler broke");
+          },
+          reply: (frame) => replies.push(frame),
+        }),
+      ).not.toThrow();
+      expect(called).toBe(1);
+      expect(logger.getLogs().join("\n")).toContain(
+        "Error parsing message: Error: handler broke",
+      );
+      expect(replies).toEqual([]);
+    });
+  },
+);
+
 describe("dispatchIncomingFrame and the OCPP 2.1 message types", () => {
   it.each(["OCPP-1.6J", "OCPP-2.0.1"])(
     "ignores SEND and CALLRESULTERROR on %s, unknown types there",

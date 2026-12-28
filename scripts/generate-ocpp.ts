@@ -42,7 +42,23 @@ const sdkVersions: Record<Version, keyof typeof actionCatalog> = {
   v21: "2.1",
 };
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const vendorDir = join(rootDir, "packages", "ocpp", "vendor", "ocpp-schemas");
+/**
+ * `--vendor <dir>` reads the schemas from another copy of the vendored tree,
+ * for the generator's own refusal tests. Default: packages/ocpp/vendor/ocpp-schemas.
+ */
+function parseVendorDir(argv: string[]): string {
+  const index = argv.indexOf("--vendor");
+  if (index === -1) {
+    return join(rootDir, "packages", "ocpp", "vendor", "ocpp-schemas");
+  }
+  const value = argv[index + 1];
+  if (value === undefined || value.startsWith("--")) {
+    throw new Error("--vendor needs a directory");
+  }
+  return resolve(value);
+}
+
+const vendorDir = parseVendorDir(process.argv.slice(2));
 
 /**
  * `--out <dir>` writes the generated tree somewhere else (the drift test
@@ -145,15 +161,24 @@ async function writeGenerated(path: string, contents: string): Promise<void> {
  * type under the simulator's versioned name. A SEND action of 2.1 has no
  * response, and the SDK names its payload after the action.
  */
-/** The actions that have a response schema: the others are 2.1 SENDs. */
-function answeredActions(specs: MessageSpec[]): ReadonlySet<string> {
-  return new Set(
-    specs.filter((spec) => spec.kind === "Response").map((spec) => spec.action),
-  );
+type SdkKind = "request" | "response" | "send";
+
+/** The SDK's kind of a vendored schema, from the SDK's action catalog: a
+ *  request of a SEND action (OCPP 2.1) is its `send` payload. */
+function sdkKindOf(spec: MessageSpec): SdkKind {
+  if (spec.kind === "Response") return "response";
+  const catalog = actionCatalog[sdkVersions[spec.version]] as Record<
+    string,
+    { readonly SEND: readonly unknown[] }
+  >;
+  return Object.hasOwn(catalog, spec.action) &&
+    catalog[spec.action]!.SEND.length > 0
+    ? "send"
+    : "request";
 }
 
-function sdkName(spec: MessageSpec, answered: ReadonlySet<string>): string {
-  return spec.kind === "Request" && !answered.has(spec.action)
+function sdkName(spec: MessageSpec): string {
+  return sdkKindOf(spec) === "send"
     ? spec.action
     : spec.typeName.slice(0, -spec.versionSuffix.length);
 }
@@ -164,10 +189,7 @@ function sdkTypeStatement(
   specs: MessageSpec[],
   extra: string[] = [],
 ): string {
-  const answered = answeredActions(specs);
-  const names = specs.map(
-    (spec) => `${sdkName(spec, answered)} as ${spec.typeName}`,
-  );
+  const names = specs.map((spec) => `${sdkName(spec)} as ${spec.typeName}`);
 
   return `${keyword} type { ${[...names, ...extra].join(", ")} } from "@open-ocpp-stack/ocpp-ts/model/${version}";`;
 }
@@ -202,14 +224,8 @@ async function writeValidatorsFile(
 ): Promise<void> {
   const versionDir = join(outputDir, version);
   const suffix = versionSuffixes[version];
-  const answered = answeredActions(specs);
   const validators = specs.map((spec) => {
-    const kind =
-      spec.kind === "Response"
-        ? "response"
-        : answered.has(spec.action)
-          ? "request"
-          : "send";
+    const kind = sdkKindOf(spec);
     return `export const isValid${spec.typeName} = (
   data: unknown,
 ): data is ${spec.typeName} =>
@@ -260,7 +276,7 @@ ${sdkTypeStatement("export", version, specs, nested)}`,
  * (open-ocpp-stack/ocpp-ts#111, lot 3), whose directions replace the table
  * this generator kept; the Local Controller plays the station role. The
  * generator refuses to run when the catalog and the vendored schemas do not
- * name the same actions.
+ * hold the same (action, kind) pairs ({@link assertSdkParity}).
  */
 const sdkSchemaSets = {
   v16: sdkSchemasV16,
@@ -288,22 +304,15 @@ async function assertSdkSchemasEqual(
   version: Version,
   specs: MessageSpec[],
 ): Promise<void> {
-  const catalog = actionCatalog[sdkVersions[version]] as Record<
-    string,
-    { readonly SEND: readonly unknown[] }
-  >;
   const sets = sdkSchemaSets[version] as unknown as Record<
-    "request" | "response" | "send",
+    SdkKind,
     Readonly<Record<string, unknown>>
   >;
   for (const spec of specs) {
-    const kind =
-      spec.kind === "Response"
-        ? "response"
-        : catalog[spec.action]!.SEND.length > 0
-          ? "send"
-          : "request";
-    const sdk = sets[kind][spec.action];
+    const kind = sdkKindOf(spec);
+    const sdk = Object.hasOwn(sets[kind], spec.action)
+      ? sets[kind][spec.action]
+      : undefined;
     const vendored: unknown = JSON.parse(
       await readFile(spec.sourcePath, "utf8"),
     );
@@ -318,29 +327,49 @@ async function assertSdkSchemasEqual(
   }
 }
 
-async function writeActionsFile(
+/**
+ * The vendored schemas are exactly the SDK's: the same (action, kind) pairs
+ * in both directions, the kinds read from the SDK's catalog (a CALL action
+ * has a request and a response, a SEND action of 2.1 one `send` payload),
+ * and each schema the SDK's. Checked for every version before the output
+ * tree is touched, so a refusal leaves it as it was.
+ */
+async function assertSdkParity(
   version: Version,
   specs: MessageSpec[],
 ): Promise<void> {
+  const catalog = actionCatalog[sdkVersions[version]] as Record<
+    string,
+    { readonly SEND: readonly unknown[] }
+  >;
+  const vendored = new Set(
+    specs.map((spec) => `${spec.action} ${sdkKindOf(spec)}`),
+  );
+  const expected = new Set(
+    Object.keys(catalog).flatMap((action) =>
+      catalog[action]!.SEND.length > 0
+        ? [`${action} send`]
+        : [`${action} request`, `${action} response`],
+    ),
+  );
+  for (const pair of vendored) {
+    if (!expected.has(pair)) {
+      throw new Error(`${version} ${pair}: a schema the SDK's catalog has not`);
+    }
+  }
+  for (const pair of expected) {
+    if (!vendored.has(pair)) {
+      throw new Error(
+        `${version} ${pair}: in the SDK's catalog, and no schema`,
+      );
+    }
+  }
+  await assertSdkSchemasEqual(version, specs);
+}
+
+async function writeActionsFile(version: Version): Promise<void> {
   const suffix = versionSuffixes[version];
   const sdkVersion = JSON.stringify(sdkVersions[version]);
-  const catalog = actionCatalog[sdkVersions[version]];
-  const schemaActions = new Set(specs.map((spec) => spec.action));
-  const sdkActions = new Set(Object.keys(catalog));
-
-  for (const action of schemaActions) {
-    if (!sdkActions.has(action)) {
-      throw new Error(`${version} ${action}: a schema and no SDK action`);
-    }
-  }
-
-  for (const action of sdkActions) {
-    if (!schemaActions.has(action)) {
-      throw new Error(`${version} ${action}: an SDK action and no schema`);
-    }
-  }
-
-  await assertSdkSchemasEqual(version, specs);
 
   const roleType = (
     name: string,
@@ -493,10 +522,14 @@ import { schemas as v16 } from "@open-ocpp-stack/ocpp-ts/validation/v16";
 import { schemas as v201 } from "@open-ocpp-stack/ocpp-ts/validation/v201";
 import { schemas as v21 } from "@open-ocpp-stack/ocpp-ts/validation/v21";
 
-// The validators are the SDK's (open-ocpp-stack/ocpp-ts#111, lot 4): one per
+// The validators are the SDK's (open-ocpp-stack/ocpp-ts#111, lot 4): two per
 // version, over the SDK's copy of the vendored OCA schemas, which is the same
-// JSON as packages/ocpp/vendor/ocpp-schemas. Formats (date-time, uri) are
-// always checked, and the error code of a refused payload is the SDK's.
+// JSON as packages/ocpp/vendor/ocpp-schemas. The error code of a refused
+// payload is the SDK's. One checks formats (date-time, uri), for what the
+// station enforces and diagnoses: an inbound CALL (its admission and its
+// error code), a CSMS reply, the 1.6-S gate. The other leaves them unchecked
+// (#476), where a malformed date may be a deliberate negative test: the
+// warning on a request the station sends, the response a behavior builds.
 
 /** The OCPP-J version a payload is checked against. */
 export type OcppSchemaVersion = "1.6" | "2.0.1" | "2.1";
@@ -515,6 +548,26 @@ export const ocppValidatorV201 = createValidator({
 export const ocppValidatorV21 = createValidator({
   version: "2.1",
   schemas: v21,
+});
+
+/** Whether a check reads the \`date-time\` and \`uri\` formats. */
+export type FormatPolicy = "check" | "ignore";
+
+/** The validators that leave formats unchecked. */
+export const ocppLenientValidatorV16 = createValidator({
+  version: "1.6",
+  schemas: v16,
+  formats: "ignore",
+});
+export const ocppLenientValidatorV201 = createValidator({
+  version: "2.0.1",
+  schemas: v201,
+  formats: "ignore",
+});
+export const ocppLenientValidatorV21 = createValidator({
+  version: "2.1",
+  schemas: v21,
+  formats: "ignore",
 });
 
 /** One broken rule of a refused payload. */
@@ -603,38 +656,44 @@ export function hasPayloadSchema(
   return hasSchema(version, action, kindOf(version, action, direction));
 }
 
-/** The three validators, under one signature. */
+/** The validators, under one signature, by format policy and version. */
+type AnyValidator = {
+  validate(
+    action: string,
+    kind: "request" | "response" | "send",
+    payload: unknown,
+  ): ReturnType<typeof ocppValidatorV21.validate>;
+};
 const VALIDATORS: Readonly<
-  Record<
-    OcppSchemaVersion,
-    {
-      validate(
-        action: string,
-        kind: "request" | "response" | "send",
-        payload: unknown,
-      ): ReturnType<typeof ocppValidatorV21.validate>;
-    }
-  >
+  Record<FormatPolicy, Readonly<Record<OcppSchemaVersion, AnyValidator>>>
 > = {
-  "1.6": ocppValidatorV16 as unknown as typeof ocppValidatorV21,
-  "2.0.1": ocppValidatorV201 as unknown as typeof ocppValidatorV21,
-  "2.1": ocppValidatorV21,
+  check: {
+    "1.6": ocppValidatorV16 as unknown as AnyValidator,
+    "2.0.1": ocppValidatorV201 as unknown as AnyValidator,
+    "2.1": ocppValidatorV21,
+  },
+  ignore: {
+    "1.6": ocppLenientValidatorV16 as unknown as AnyValidator,
+    "2.0.1": ocppLenientValidatorV201 as unknown as AnyValidator,
+    "2.1": ocppLenientValidatorV21,
+  },
 };
 
 /**
- * Checks a payload against its schema. Returns null when it is valid, and
- * when no schema is bundled for the action (see {@link hasPayloadSchema}).
- * Never throws.
+ * Checks a payload against its schema, formats included unless \`formats\`
+ * is \`"ignore"\`. Returns null when it is valid, and when no schema is
+ * bundled for the action (see {@link hasPayloadSchema}). Never throws.
  */
 export function payloadViolation(
   version: OcppSchemaVersion,
   action: string,
   direction: PayloadDirection,
   payload: unknown,
+  formats: FormatPolicy = "check",
 ): PayloadViolation | null {
   const kind = kindOf(version, action, direction);
   if (!hasSchema(version, action, kind)) return null;
-  const result = VALIDATORS[version].validate(action, kind, payload);
+  const result = VALIDATORS[formats][version].validate(action, kind, payload);
   if (result.ok) return null;
   return {
     code: result.error.code,
@@ -873,7 +932,9 @@ async function main(): Promise<void> {
   const specsByVersion = new Map<Version, MessageSpec[]>();
 
   for (const version of versions) {
-    specsByVersion.set(version, await discoverSpecs(version));
+    const specs = await discoverSpecs(version);
+    await assertSdkParity(version, specs);
+    specsByVersion.set(version, specs);
   }
 
   await rm(outputDir, { force: true, recursive: true });
@@ -888,7 +949,7 @@ async function main(): Promise<void> {
 
     await writeSchemasFile(version, specs);
     await writeValidatorsFile(version, specs);
-    await writeActionsFile(version, specs);
+    await writeActionsFile(version);
     await writeVersionIndex(version, specs);
   }
 

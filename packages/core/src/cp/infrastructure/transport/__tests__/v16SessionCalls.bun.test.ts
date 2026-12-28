@@ -7,7 +7,7 @@ import { answerEverythingElse, stationFor } from "./stationHarness";
 
 /**
  * Lot 5 of the migration to ocpp-ts: on 1.6 the ocpp-ts session correlates
- * the CALLs of `SESSION_ACTIONS_V16` (Heartbeat, StatusNotification), and the station's serial queue
+ * the CALLs of `SESSION_ACTIONS_V16` (Heartbeat, StatusNotification, Authorize), and the station's serial queue
  * still decides when each one goes (OCPP-J 1.6 §4.1.1, one CALL at a time).
  * What changes owner is the answer and the timeout; what the CSMS sees must
  * not change.
@@ -79,6 +79,26 @@ describe("1.6 CALLs through the ocpp-ts session", () => {
     cp.sendHeartbeat();
     await settle();
     expect(heartbeats(csms)).toHaveLength(1);
+  }, 20_000);
+
+  it("Authorize: the answer goes through the session to the station", async () => {
+    const { csms, cp } = await booted();
+    const accepted = cp.authorizeAndWait("TAG-OK");
+    const first = await csms.waitForCall("Authorize");
+    csms.replyCallResult(first.messageId, {
+      idTagInfo: { status: "Accepted" },
+    });
+    expect(await accepted).toBe("Accepted");
+    // #181: a CALLERROR answering Authorize.req is a definite Invalid.
+    const refused = cp.authorizeAndWait("TAG-ERR");
+    const second = await csms.waitForFrame(
+      (f) => f[0] === 2 && f[2] === "Authorize" && f[1] !== first.messageId,
+    );
+    csms.send([4, second[1] as string, "InternalError", "boom", {}]);
+    expect(await refused).toBe("Invalid");
+    expect(viaSession).toEqual(
+      expect.arrayContaining([first.messageId, second[1]]),
+    );
   }, 20_000);
 
   it("one Heartbeat in flight: the next goes once the CSMS answered", async () => {

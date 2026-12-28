@@ -341,10 +341,10 @@ never reaches the next connection. A disconnect rule drops the connection and
 calls `onSimulatedDisconnect(reconnectDelayMs, ruleId, ruleType)`: holding the
 next connection back is the caller's, not the link's.
 
-### The 1.6 station session (lot 5)
+### The station session (lots 5 and 6)
 
-On OCPP 1.6, `OCPPWebSocket` runs an ocpp-ts session on each open socket
-(`ws/stationSession.ts`, #1054). The session sits above the station's
+`OCPPWebSocket` runs an ocpp-ts session on each open socket
+(`ws/stationSession.ts`, #1054), on OCPP 1.6, 2.0.1 and 2.1. The session sits above the station's
 controller: the controller releases each inbound frame to the session, and
 what the session writes goes through the same controller (the opener's
 `write` hook), so the rules, faults and caps apply to both. The station's own
@@ -358,8 +358,15 @@ the station's serial queue, one at a time, but the session correlates the
 reply and times the CALL out after 30 s of the station's clock. The reply is
 logged, observed and offered to the interceptor before the session reads it
 (`ws/sessionCalls.ts`). Every other frame the session claims and hands to the
-station a few microtasks later, for the station's own correlation. 2.0.1 and
-2.1 have no session yet (lot 6).
+station a few microtasks later, for the station's own correlation. On 2.0.1
+and 2.1 the session claims every frame so far: the station still correlates
+all of them (lot 6).
+
+On 2.0.1 and 2.1 the session applies the identity rule of OCPP 2.x: no `:`
+and at most 48 characters. A station whose id breaks it is refused at its
+first connection, with an error that names the rule, and does not reconnect:
+every attempt would be refused alike. The BootNotification the station writes
+at the open may still reach the CSMS first. 1.6 has no such rule.
 
 The session writes asynchronously: a CALL it took reaches the controller a
 few microtasks later. A Hard reset that waits for the answer of a

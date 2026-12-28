@@ -98,37 +98,37 @@ export class ConnectionOpener {
       }
       const socket = attemptSocket;
       if (socket === null) return;
-      // Lot 5, step 1: on 1.6, an ocpp-ts session takes the socket and
-      // claims every frame, so the station's own correlation still answers
-      // each one. The opener checked the subprotocol; a test double that
-      // tells none speaks the version offered. 2.x is lot 6: there the SDK
-      // also checks the identity (no ':', at most 48 characters), which some
-      // test stations break today.
+      // Lots 5 and 6: an ocpp-ts session takes the socket. It claims the
+      // frames the station still correlates itself. The opener checked the
+      // subprotocol; a test double that tells none speaks the version offered.
       const version = wireVersionOf(this.host.ocppVersion);
-      const session =
-        version !== "1.6"
-          ? null
-          : openStationSession({
-              ws: socket,
-              protocol: selected || subprotocolOf(version),
-              version,
-              url: this.host.url,
-              identity: this.host.chargePointId,
-              clock: this.host.clock ?? realClock,
-              hooks: {
-                onText: (raw) => this.host.dispatchClaimed(raw),
-                onReply: (raw) => this.host.observeReply(raw),
-                write: (raw, onSettled) =>
-                  this.host.controller.sendUpstream(raw, onSettled),
-              },
-              onRefused: (reason) => {
-                this.host.logger.error(
-                  `The ocpp-ts session refused the connection: ${reason}; closing it`,
-                  LogType.WEBSOCKET,
-                );
-                socket.close(1002, "Session refused");
-              },
-            });
+      const session = openStationSession({
+        ws: socket,
+        protocol: selected || subprotocolOf(version),
+        version,
+        url: this.host.url,
+        identity: this.host.chargePointId,
+        clock: this.host.clock ?? realClock,
+        hooks: {
+          onText: (raw) => this.host.dispatchClaimed(raw),
+          onReply: (raw) => this.host.observeReply(raw),
+          write: (raw, onSettled) =>
+            this.host.controller.sendUpstream(raw, onSettled),
+        },
+        onRefused: (reason) => {
+          // OCPP 2.x: no ':' and at most 48 characters. Another attempt
+          // would be refused alike, so none is made.
+          const identity = reason === "identity";
+          if (identity) this.host.isManualDisconnect = true;
+          this.host.logger.error(
+            identity
+              ? `The station id "${this.host.chargePointId}" is not valid on OCPP ${version} (no ':', at most 48 characters); closing the connection, no reconnect`
+              : `The ocpp-ts session refused the connection: ${reason}; closing it`,
+            LogType.WEBSOCKET,
+          );
+          socket.close(1002, "Session refused");
+        },
+      });
       attemptSession = session;
       this.host.session = session;
       opened = true;

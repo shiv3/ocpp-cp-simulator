@@ -3,17 +3,13 @@ import {
   type ChargePointErrorCode,
   type OCPPAvailability,
 } from "../types/OcppTypes";
-import {
-  reduceTransactionPatch,
-  type TransactionPatch,
-  type TransactionRecord,
-} from "./TransactionRecord";
+import type { TransactionPatch, TransactionRecord } from "./TransactionRecord";
 import {
   initialConnectorFacts,
   type ConnectorFacts,
 } from "../../../station-kernel/document";
 import {
-  joinedTransactionOf,
+  patchSession,
   reduceSessionWire,
   splitTransaction,
   type SessionRecord,
@@ -183,6 +179,14 @@ function clearErrorOnRecovery(
   after: ConnectorRecord,
   changes: readonly ConnectorChange[],
 ): ConnectorRecord {
+  // What the connector shows follows from these three (`connectorViewOf`).
+  if (
+    before.facts === after.facts &&
+    before.availability === after.availability &&
+    before.blocked === after.blocked
+  ) {
+    return after;
+  }
   if (
     shownStatusOf(before) !== OCPPStatus.Faulted ||
     shownStatusOf(after) === OCPPStatus.Faulted
@@ -233,15 +237,8 @@ function reduceStored(
     case "transaction.set":
       return { ...record, ...splitOrNone(write.transaction) };
     case "transaction.patch": {
-      const transaction = joinedTransactionOf(record);
-      return transaction
-        ? {
-            ...record,
-            ...splitTransaction(
-              reduceTransactionPatch(transaction, write.patch),
-            ),
-          }
-        : record;
+      const patched = patchSession(record, write.patch);
+      return patched ? { ...record, ...patched } : record;
     }
     case "start.pending":
       return { ...record, pendingStart: write.pendingStart };

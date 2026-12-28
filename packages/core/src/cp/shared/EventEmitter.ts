@@ -4,6 +4,7 @@
  */
 
 import EventEmitter2, { type ListenerFn } from "eventemitter2";
+import { EventAudience } from "./eventAudience";
 
 export type EventListener<T = unknown> = (data: T) => void;
 
@@ -23,6 +24,7 @@ export type EventMap = object;
  */
 export class EventEmitter<T extends EventMap> {
   private emitter: EventEmitter2;
+  private readonly audience: EventAudience;
 
   /**
    * Each subscribed listener runs inside its own try/catch, so one throwing
@@ -83,6 +85,7 @@ export class EventEmitter<T extends EventMap> {
       // Prevent memory leaks by warning
       verboseMemoryLeak: true,
     });
+    this.audience = new EventAudience(this.emitter);
   }
 
   private aroundListenerChange: (change: () => void) => void = (change) =>
@@ -96,9 +99,17 @@ export class EventEmitter<T extends EventMap> {
     this.aroundListenerChange = around;
   }
 
+  /** Every change of the listeners goes through here. */
+  private changeListeners(change: () => void): void {
+    this.aroundListenerChange(() => {
+      change();
+      this.audience.changed();
+    });
+  }
+
   /** Whether an `emit` of `event` would reach anybody. */
   isHeard<K extends keyof T>(event: K): boolean {
-    return this.hasListeners(event) || this.emitter.listenersAny().length > 0;
+    return this.audience.hears(event as string);
   }
 
   /**
@@ -110,13 +121,11 @@ export class EventEmitter<T extends EventMap> {
   on(event: string, listener: EventListener<unknown>): () => void;
   on(event: string | keyof T, listener: ListenerFn): () => void {
     const guarded = this.guard(listener);
-    this.aroundListenerChange(() => this.emitter.on(event as string, guarded));
+    this.changeListeners(() => this.emitter.on(event as string, guarded));
 
     // Return unsubscribe function
     return () => {
-      this.aroundListenerChange(() =>
-        this.emitter.off(event as string, guarded),
-      );
+      this.changeListeners(() => this.emitter.off(event as string, guarded));
     };
   }
 
@@ -128,15 +137,11 @@ export class EventEmitter<T extends EventMap> {
   once(event: string, listener: EventListener<unknown>): () => void;
   once(event: string | keyof T, listener: ListenerFn): () => void {
     const guarded = this.guard(listener);
-    this.aroundListenerChange(() =>
-      this.emitter.once(event as string, guarded),
-    );
+    this.changeListeners(() => this.emitter.once(event as string, guarded));
 
     // Return unsubscribe function
     return () => {
-      this.aroundListenerChange(() =>
-        this.emitter.off(event as string, guarded),
-      );
+      this.changeListeners(() => this.emitter.off(event as string, guarded));
     };
   }
 
@@ -144,6 +149,8 @@ export class EventEmitter<T extends EventMap> {
    * Emit an event to all listeners
    */
   emit<K extends keyof T>(event: K, data: T[K]): void {
+    // An `error` nobody listens to is not lost: the emitter throws it.
+    if (event !== "error" && !this.isHeard(event)) return;
     try {
       this.emitter.emit(event as string, data);
     } catch (error) {
@@ -157,7 +164,7 @@ export class EventEmitter<T extends EventMap> {
   off<K extends keyof T>(event: K, listener: EventListener<T[K]>): void;
   off(event: string, listener: EventListener<unknown>): void;
   off(event: string | keyof T, listener: ListenerFn): void {
-    this.aroundListenerChange(() =>
+    this.changeListeners(() =>
       this.emitter.off(event as string, this.guarded.get(listener) ?? listener),
     );
   }
@@ -166,7 +173,7 @@ export class EventEmitter<T extends EventMap> {
    * Remove all listeners for a specific event
    */
   removeAllListeners<K extends keyof T>(event?: K): void {
-    this.aroundListenerChange(() => {
+    this.changeListeners(() => {
       if (event) {
         this.emitter.removeAllListeners(event as string);
       } else {
@@ -198,9 +205,9 @@ export class EventEmitter<T extends EventMap> {
     listener: (event: string | string[], data: unknown) => void,
   ): () => void {
     const guarded = this.guardAny(listener);
-    this.aroundListenerChange(() => this.emitter.onAny(guarded));
+    this.changeListeners(() => this.emitter.onAny(guarded));
     return () => {
-      this.aroundListenerChange(() => this.emitter.offAny(guarded));
+      this.changeListeners(() => this.emitter.offAny(guarded));
     };
   }
 
@@ -208,7 +215,7 @@ export class EventEmitter<T extends EventMap> {
    * Remove a listener from all events
    */
   offAny(listener: (event: string | string[], data: unknown) => void): void {
-    this.aroundListenerChange(() =>
+    this.changeListeners(() =>
       this.emitter.offAny(this.guardedAny.get(listener) ?? listener),
     );
   }
@@ -236,6 +243,7 @@ export class EventEmitter<T extends EventMap> {
       };
 
       this.emitter.once(event as string, handler);
+      this.audience.changed();
     });
   }
 }

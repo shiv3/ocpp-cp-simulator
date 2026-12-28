@@ -136,6 +136,14 @@ export class ScheduleLimiter {
         .stationProfiles()
         ?.getActive(ChargingProfilePurposeType.ChargePointMaxProfile, now) ??
       null;
+    // Most stations have no profile, and this runs several times per sample.
+    if (!txProfile && !stationMax) {
+      return {
+        watts: Infinity,
+        activePhases: resolveActivePhases(this.host.evSettings(), undefined),
+        txProfile,
+      };
+    }
     const start = this.host.transaction()?.startTime ?? null;
     const resolved = resolveEffectiveLimitWatts(
       txProfile,

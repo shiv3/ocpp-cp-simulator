@@ -6,8 +6,9 @@ import {
   ChargingRateUnitType,
   OCPPStatus,
 } from "../../types/OcppTypes";
-import type { ChargingProfileStore } from "../../charge-point/ChargingProfileStore";
+import { ChargingProfileStore } from "../../charge-point/ChargingProfileStore";
 import type { ActiveChargingProfile } from "../Connector";
+import { ConnectorChargingProfiles } from "../ConnectorChargingProfiles";
 import type { EVSettings } from "../EVSettings";
 import type { Transaction } from "../Transaction";
 import { ScheduleLimiter } from "../ScheduleLimiter";
@@ -246,5 +247,63 @@ describe("ScheduleLimiter phases", () => {
       watts: 3000,
       activePhases: 1,
     });
+  });
+});
+
+describe("a station without any profile", () => {
+  it("is uncapped, and a profile counts from the resolve after it came or went", () => {
+    const store = new ChargingProfileStore();
+    const at = new Date(START.getTime() + 10_000);
+    const transaction = (): Transaction =>
+      ({ startTime: START }) as unknown as Transaction;
+    const profiles = new ConnectorChargingProfiles({
+      connectorId: () => 1,
+      nowDate: () => at,
+      stationProfiles: () => store,
+      transaction,
+      emitChargingProfilesChange: () => {},
+      emitChargingProfileChange: () => {},
+    });
+    const limiter = new ScheduleLimiter({
+      nowDate: () => at,
+      getActiveChargingProfile: (now) => profiles.getActiveChargingProfile(now),
+      stationProfiles: () => store,
+      evSettings: () =>
+        ({
+          currentType: "AC",
+          phases: 3,
+          voltageV: 230,
+        }) as unknown as EVSettings,
+      transaction,
+      canPause: () => true,
+      emitScheduleLimitChange: () => {},
+    });
+    const free = { scheduleLimitW: Infinity, activePhases: 3 };
+    expect(limiter.scheduleTerm(at)).toEqual(free);
+
+    const own = profile([{ startPeriod: 0, limit: 4000, numberPhases: 1 }]);
+    const max = profile([{ startPeriod: 0, limit: 3000 }], {
+      chargingProfileId: 2,
+      connectorId: 0,
+      chargingProfilePurpose: ChargingProfilePurposeType.ChargePointMaxProfile,
+    });
+    profiles.addChargingProfile(own);
+    expect(limiter.scheduleTerm(at)).toEqual({
+      scheduleLimitW: 4000,
+      activePhases: 1,
+    });
+    store.add(max);
+    expect(limiter.scheduleTerm(at)).toEqual({
+      scheduleLimitW: 3000,
+      activePhases: 1,
+    });
+    profiles.clearAllChargingProfiles();
+    expect(limiter.scheduleTerm(at)).toEqual({
+      scheduleLimitW: 3000,
+      activePhases: 3,
+    });
+    store.take({ profileId: 2 });
+    expect(store.isEmpty()).toBe(true);
+    expect(limiter.scheduleTerm(at)).toEqual(free);
   });
 });

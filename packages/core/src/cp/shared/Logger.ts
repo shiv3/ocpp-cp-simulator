@@ -44,6 +44,7 @@ export interface LogFilter {
 
 import { EventEmitter2 } from "eventemitter2";
 import { realClock, type SimClock } from "./clock";
+import { EventAudience } from "./eventAudience";
 import { redactSensitiveText } from "./redaction";
 import { LogBudget, LogStore, type LogStoreInfo } from "./LogStore";
 
@@ -99,11 +100,28 @@ export function setGlobalLoggerCpId(cpId: string | null): void {
   globalCpId = cpId;
 }
 
+const eventNames = new Map<LogType, string[][]>();
+
+/** The events of a line, in the order they are emitted: `log.OCPP.INFO`,
+ *  `log.OCPP`, `log.*.INFO`, `log`. */
+function eventsOf(type: LogType, level: LogLevel): readonly string[] {
+  let ofType = eventNames.get(type);
+  if (!ofType) eventNames.set(type, (ofType = []));
+  const name = LogLevel[level];
+  return (ofType[level] ??= [
+    `log.${type}.${name}`,
+    `log.${type}`,
+    `log.*.${name}`,
+    "log",
+  ]);
+}
+
 export class Logger {
   private level: LogLevel;
   private readonly store = new LogStore(budget);
   private enabledTypes: Set<LogType> = new Set(Object.values(LogType));
   private emitter: EventEmitter2;
+  private readonly audience: EventAudience;
   /** Per-instance override for the cpId rendered into JSON output.
    *  Falls back to {@link setGlobalLoggerCpId} when null. */
   private cpId: string | null = null;
@@ -127,6 +145,7 @@ export class Logger {
     if (callback) {
       this.emitter.on("log", callback);
     }
+    this.audience.changed();
   }
 
   constructor(level: LogLevel = LogLevel.DEBUG, cpId: string | null = null) {
@@ -137,6 +156,7 @@ export class Logger {
       delimiter: ".",
       maxListeners: 50,
     });
+    this.audience = new EventAudience(this.emitter);
     this.store.setLimit(stationLimit);
   }
 
@@ -268,26 +288,14 @@ export class Logger {
 
     this.store.add(logEntry);
 
-    // Emit event with EventEmitter2
-    // Hierarchical event name: log.{LogType}.{LogLevel}
-    const levelName = LogLevel[level];
-
-    // Detailed event: log.OCPP.INFO
-    this.emitter.emit(`log.${type}.${levelName}`, logEntry);
-
-    // Type-level event: log.OCPP
-    this.emitter.emit(`log.${type}`, logEntry);
-
-    // Level-level event: log.*.INFO
-    this.emitter.emit(`log.*.${levelName}`, logEntry);
-
-    // Generic event: log
-    this.emitter.emit("log", logEntry);
+    for (const event of eventsOf(type, level)) {
+      if (this.audience.hears(event)) this.emitter.emit(event, logEntry);
+    }
 
     // Backward compatibility (this call is no longer needed, but just in case)
     if (
       this._loggingCallback &&
-      !this.emitter.listeners("log").includes(this._loggingCallback)
+      !this.audience.of("log").includes(this._loggingCallback)
     ) {
       this._loggingCallback(logEntry);
     }
@@ -423,8 +431,10 @@ export class Logger {
    */
   on(event: string, listener: (entry: LogEntry) => void): () => void {
     this.emitter.on(event, listener);
+    this.audience.changed();
     return () => {
       this.emitter.off(event, listener);
+      this.audience.changed();
     };
   }
 
@@ -433,8 +443,10 @@ export class Logger {
    */
   once(event: string, listener: (entry: LogEntry) => void): () => void {
     this.emitter.once(event, listener);
+    this.audience.changed();
     return () => {
       this.emitter.off(event, listener);
+      this.audience.changed();
     };
   }
 
@@ -443,6 +455,7 @@ export class Logger {
    */
   off(event: string, listener: (entry: LogEntry) => void): void {
     this.emitter.off(event, listener);
+    this.audience.changed();
   }
 
   /**
@@ -453,8 +466,10 @@ export class Logger {
     listener: (event: string | string[], entry: LogEntry) => void,
   ): () => void {
     this.emitter.onAny(listener);
+    this.audience.changed();
     return () => {
       this.emitter.offAny(listener);
+      this.audience.changed();
     };
   }
 
@@ -463,6 +478,7 @@ export class Logger {
    */
   offAny(listener: (event: string | string[], entry: LogEntry) => void): void {
     this.emitter.offAny(listener);
+    this.audience.changed();
   }
 
   /**
@@ -475,6 +491,7 @@ export class Logger {
       const timer = timeout
         ? setTimeout(() => {
             this.emitter.off(event, handler);
+            this.audience.changed();
             reject(new Error(`Timeout waiting for log event: ${event}`));
           }, timeout)
         : null;
@@ -485,6 +502,7 @@ export class Logger {
       };
 
       this.emitter.once(event, handler);
+      this.audience.changed();
     });
   }
 }

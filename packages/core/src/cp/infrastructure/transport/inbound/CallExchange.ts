@@ -222,6 +222,18 @@ export class CallExchange {
     void this.answerResult(payload, options, false);
   }
 
+  /**
+   * The station failed while it handled the CALL. An open exchange answers
+   * with the one CALLERROR a failure has, `InternalError` (its description
+   * cut to the string[255] of OCPP-J 2.x Part 4 §4.2.3); one that is no
+   * longer open is left as it is, so a failure never makes a second answer.
+   */
+  fail(error: unknown): void {
+    if (this._state !== "open") return;
+    const description = error instanceof Error ? error.message : String(error);
+    this.replyError("InternalError", description.slice(0, 255));
+  }
+
   /** Answer with a CALLERROR without observing it (see the class comment). */
   replyError(
     errorCode: string,
@@ -350,7 +362,6 @@ export class CallExchange {
       });
     }
     this._state = "answered";
-    this.closed();
     let reported = false;
     // Without an observer and without an effect nothing listens, and the
     // transport gets no hook at all.
@@ -374,6 +385,7 @@ export class CallExchange {
       // Decided and announced now, written later. The transport checks the
       // connection generation again when the frame is written, and settles a
       // stale one as a closed socket.
+      this.closed();
       const hold = this._delayMs;
       const later = (): void => {
         try {
@@ -402,6 +414,9 @@ export class CallExchange {
       effectSettled?.({ outcome: "write_failed" } as Settlement);
       throw error;
     }
+    // Closed only once the transport took the answer: a refused write leaves
+    // the CALL open, and whoever follows open exchanges still holds it.
+    this.closed();
     return this.settled;
   }
 }

@@ -125,7 +125,8 @@ export class ConnectionOpener {
         clock: this.host.clock ?? realClock,
         hooks: {
           onText: (raw) => this.host.dispatchClaimed(raw),
-          onCall: (raw, messageId) => this.host.answerCall(raw, messageId),
+          onCall: (raw, messageId) =>
+            this.host.answerCall(raw, messageId, session),
           onReply: (raw, frame) => this.host.observeReply(raw, frame),
           write: (raw, onSettled) =>
             this.host.controller.sendUpstream(raw, onSettled),
@@ -182,7 +183,8 @@ export class ConnectionOpener {
       if (attemptSession) {
         attemptSession.closed(ev.code, ev.wasClean);
         attemptSession.dispose();
-        this.host.endCalls();
+        // Only this attempt's CALLs: a later one may hold its own already.
+        this.host.endCalls(attemptSession);
         if (this.host.session === attemptSession) this.host.session = null;
         attemptSession = null;
       }

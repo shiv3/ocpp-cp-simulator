@@ -320,6 +320,13 @@ export function openStationSession(params: {
   };
   /** The text of each CALL the SDK admitted, by id, until its middleware. */
   const inbound = new Map<string, string>();
+  /**
+   * The id of each CALL the SDK admitted, until the station is done with it.
+   * The SDK drops a CALL whose id it holds, or answers it GenericError when
+   * its payload differs, where the station answered a reused id itself: such
+   * a CALL is the station's, as before the SDK admitted any.
+   */
+  const admitted = new Set<string>();
   const wroteNothing = () => ws.readyState !== WS_READY_STATE.OPEN;
 
   const write = (text: string, done: (error?: unknown) => void) => {
@@ -367,7 +374,11 @@ export function openStationSession(params: {
       async (context) => {
         const raw = inbound.get(context.messageId);
         inbound.delete(context.messageId);
-        if (raw !== undefined) await hooks.onCall(raw, context.messageId);
+        try {
+          if (raw !== undefined) await hooks.onCall(raw, context.messageId);
+        } finally {
+          admitted.delete(context.messageId);
+        }
         return noReply();
       },
     ],
@@ -406,7 +417,8 @@ export function openStationSession(params: {
       onInvalidCall(json, () => noReply());
       claimFrames(json, (frame) => {
         const call = csmsCallOf(frame.raw);
-        if (call !== undefined) {
+        if (call !== undefined && !admitted.has(call[1])) {
+          admitted.add(call[1]);
           inbound.set(call[1], frame.raw);
           return false;
         }

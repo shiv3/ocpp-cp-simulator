@@ -232,6 +232,40 @@ describe("openStationSession", () => {
     },
   );
 
+  it.each([
+    ["the same CALL", '[2,"same","Reset",{"type":"Soft"}]'],
+    ["another CALL", '[2,"same","Reset",{"type":"Hard"}]'],
+  ])(
+    "leaves to the station %s under the id of one it still answers",
+    async (_, again) => {
+      const { ws } = openSocket();
+      const pending: Array<() => void> = [];
+      const { opened, texts, calls, written } = session(
+        ws,
+        "1.6",
+        () => new Promise<void>((resolve) => pending.push(resolve)),
+      );
+      expect(await opened.ready).toBe(true);
+      const first = '[2,"same","Reset",{"type":"Soft"}]';
+      opened.received(first);
+      await until(() => calls.length === 1);
+      opened.received(again);
+      await until(() => texts.length === 2);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(texts).toEqual([first, again]);
+      expect(calls).toEqual([["same", first]]);
+      expect(written).toEqual([]);
+      // Once the station is done with the first, the id is the SDK's again.
+      for (const resolve of pending.splice(0)) resolve();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      opened.received(first);
+      await until(() => calls.length === 2);
+      expect(calls).toHaveLength(2);
+      for (const resolve of pending.splice(0)) resolve();
+      opened.dispose();
+    },
+  );
+
   it("holds no bound on the CALLs the station answers at once", async () => {
     const { ws } = openSocket();
     const pending: Array<() => void> = [];

@@ -13,31 +13,41 @@ interface ClosableExchange {
  */
 export class SessionInbound {
   /** The CALL being dispatched, which an exchange may claim. */
-  private dispatching: { id: string; claimed: boolean } | undefined;
-  /** Each CALL whose exchange is still open, by id: its `done`. */
-  private readonly open = new Map<string, () => void>();
+  private dispatching:
+    { id: string; claimed: boolean; done: () => void } | undefined;
+  /**
+   * Each CALL whose exchange is still open, per session that admitted it:
+   * its `done`. A session admits no id it still holds (`stationSession.ts`
+   * hands a reused one to the station as before), so one id is one CALL.
+   */
+  private readonly open = new Map<object, Set<() => void>>();
 
   /**
-   * Dispatches `raw`, a CALL with the id `messageId`, and settles once done.
-   * A throw of `dispatch` settles the CALL and is passed on.
+   * Dispatches `raw`, a CALL with the id `messageId` that `session` admitted,
+   * and settles once done. A throw of `dispatch` settles the CALL and is
+   * passed on.
    */
   handle(
     raw: string,
     messageId: string,
     dispatch: (raw: string) => void,
+    session: object,
   ): Promise<void> {
     let resolve!: () => void;
     const settled = new Promise<void>((r) => (resolve = r));
-    // A CALL whose id is still open (the CSMS reused it) settles the older
-    // one: the SDK admitted this one, so it let that one go.
-    this.open.get(messageId)?.();
+    let calls = this.open.get(session);
+    if (calls === undefined) this.open.set(session, (calls = new Set()));
+    const held = calls;
     const done = () => {
-      if (this.open.get(messageId) === done) this.open.delete(messageId);
+      held.delete(done);
+      if (held.size === 0 && this.open.get(session) === held) {
+        this.open.delete(session);
+      }
       resolve();
     };
-    this.open.set(messageId, done);
+    held.add(done);
     const outer = this.dispatching;
-    const current = { id: messageId, claimed: false };
+    const current = { id: messageId, claimed: false, done };
     this.dispatching = current;
     try {
       dispatch(raw);
@@ -51,15 +61,13 @@ export class SessionInbound {
   /** The exchange of the CALL `messageId` opened: it tells when it is done. */
   opened(messageId: string, exchange: ClosableExchange): void {
     const current = this.dispatching;
-    if (current?.id !== messageId) return;
-    const done = this.open.get(messageId);
-    if (done === undefined) return;
+    if (current?.id !== messageId || current.claimed) return;
     current.claimed = true;
-    exchange.onClosed(done);
+    exchange.onClosed(current.done);
   }
 
-  /** The connection ended: the SDK holds none of them any longer. */
-  clear(): void {
-    for (const done of [...this.open.values()]) done();
+  /** `session` ended: it holds none of its CALLs any longer. */
+  clear(session: object): void {
+    for (const done of [...(this.open.get(session) ?? [])]) done();
   }
 }

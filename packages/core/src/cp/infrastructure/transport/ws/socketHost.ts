@@ -114,9 +114,9 @@ export interface OcppWebSocketCallbacks {
   /** A frame the CSMS sent that the session claimed, to the station's own handling. */
   dispatchClaimed(raw: string): void;
   /** A CALL the session admitted (lot 8): see `StationSessionHooks.onCall`. */
-  answerCall(raw: string, messageId: string): Promise<void>;
+  answerCall(raw: string, messageId: string, session: object): Promise<void>;
   /** The session ended: it holds none of those CALLs any longer. */
-  endCalls(): void;
+  endCalls(session: object): void;
   /**
    * The reply to a CALL of the session, observed before the session reads
    * it: `true` when the interceptor took it.

@@ -22,8 +22,14 @@ const settled = async (promise: Promise<void>) => {
 describe("SessionInbound", () => {
   it("holds a CALL until its exchange is done", async () => {
     const inbound = new SessionInbound();
+    const session = {};
     const ex = exchange();
-    const done = inbound.handle("raw", "a", () => inbound.opened("a", ex));
+    const done = inbound.handle(
+      "raw",
+      "a",
+      () => inbound.opened("a", ex),
+      session,
+    );
     expect(await settled(done)).toBe(false);
     ex.close();
     expect(await settled(done)).toBe(true);
@@ -31,48 +37,83 @@ describe("SessionInbound", () => {
 
   it("lets a CALL go at once when its dispatch opened no exchange", async () => {
     const inbound = new SessionInbound();
-    expect(await settled(inbound.handle("raw", "a", () => {}))).toBe(true);
+    const session = {};
+    expect(await settled(inbound.handle("raw", "a", () => {}, session))).toBe(
+      true,
+    );
   });
 
   it("ignores an exchange opened for another id, or outside a dispatch", async () => {
     const inbound = new SessionInbound();
+    const session = {};
     const ex = exchange();
-    const done = inbound.handle("raw", "a", () => inbound.opened("b", ex));
+    const done = inbound.handle(
+      "raw",
+      "a",
+      () => inbound.opened("b", ex),
+      session,
+    );
     inbound.opened("a", ex);
     expect(await settled(done)).toBe(true);
   });
 
-  it("lets the older CALL of a reused id go, and keeps the newer one", async () => {
+  it("lets go only the CALLs of the session that ended", async () => {
     const inbound = new SessionInbound();
-    const first = exchange();
-    const second = exchange();
-    const older = inbound.handle("raw", "a", () => inbound.opened("a", first));
-    const newer = inbound.handle("raw", "a", () => inbound.opened("a", second));
-    expect(await settled(older)).toBe(true);
-    first.close();
-    expect(await settled(newer)).toBe(false);
-    second.close();
-    expect(await settled(newer)).toBe(true);
+    const ended = {};
+    const next = {};
+    const old = inbound.handle(
+      "raw",
+      "a",
+      () => inbound.opened("a", exchange()),
+      ended,
+    );
+    const ex = exchange();
+    const kept = inbound.handle(
+      "raw",
+      "a",
+      () => inbound.opened("a", ex),
+      next,
+    );
+    inbound.clear(ended);
+    expect(await settled(old)).toBe(true);
+    expect(await settled(kept)).toBe(false);
+    ex.close();
+    expect(await settled(kept)).toBe(true);
   });
 
   it("lets every CALL go when the session ends", async () => {
     const inbound = new SessionInbound();
-    const done = inbound.handle("raw", "a", () =>
-      inbound.opened("a", exchange()),
+    const session = {};
+    const done = inbound.handle(
+      "raw",
+      "a",
+      () => inbound.opened("a", exchange()),
+      session,
     );
-    inbound.clear();
+    inbound.clear(session);
     expect(await settled(done)).toBe(true);
   });
 
   it("passes a throw of the dispatch on, and keeps no state of that CALL", async () => {
     const inbound = new SessionInbound();
+    const session = {};
     expect(() =>
-      inbound.handle("raw", "a", () => {
-        throw new Error("boom");
-      }),
+      inbound.handle(
+        "raw",
+        "a",
+        () => {
+          throw new Error("boom");
+        },
+        session,
+      ),
     ).toThrow("boom");
     const ex = exchange();
-    const next = inbound.handle("raw", "b", () => inbound.opened("b", ex));
+    const next = inbound.handle(
+      "raw",
+      "b",
+      () => inbound.opened("b", ex),
+      session,
+    );
     inbound.opened("a", exchange());
     expect(await settled(next)).toBe(false);
     ex.close();

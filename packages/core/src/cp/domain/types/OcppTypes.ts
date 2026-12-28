@@ -12,8 +12,17 @@ import { OCPPStatus } from "@ocpp-cp-simulator/contracts/connectorStatus";
 // Defined in `packages/contracts/src` (#578); re-exported for the existing import sites.
 export { OCPPStatus };
 
-// The OCPP-J frame codec lives in ocpp-rpc (#978); re-exported for the existing import sites.
-export { OCPPMessageType } from "@ocpp-cp-simulator/ocpp-rpc/index";
+/** The message type id, the first element of every OCPP-J frame. 2-4 exist
+ *  in every OCPP-J version; 5 and 6 only in OCPP 2.1 (Part 4 §4.1.3). */
+export enum OCPPMessageType {
+  CALL = 2,
+  CALLRESULT = 3,
+  CALLERROR = 4,
+  /** OCPP 2.1 CALLRESULTERROR: a caller's answer to a CALLRESULT it cannot accept. */
+  CALLRESULTERROR = 5,
+  /** OCPP 2.1 SEND: an unconfirmed message, never answered. */
+  SEND = 6,
+}
 
 /**
  * Subset of `OCPPStatus` valid for `connectorId = 0` (the Charge Point main

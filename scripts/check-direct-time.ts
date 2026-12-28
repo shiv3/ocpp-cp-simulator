@@ -36,9 +36,9 @@ export const SCANNED_DIRS = [
 
 /**
  * Single files scanned as well: the two JSON message handlers and the helpers
- * that arm their timers, including the `ocpp-rpc` code core's `CallWaiters`
- * delegates to (#978; its `platformClock` default is the one place it may
- * touch platform timers, so it lives in a file of its own). The rest of `infrastructure/transport` (the
+ * that arm their timers, and the two `ocpp-rpc` files that arm timers until
+ * the package goes (lot 9, #1750; its `platformClock` default is the one place
+ * it may touch platform timers). The rest of `infrastructure/transport` (the
  * WebSocket's handshake timeout and ping, the SOAP handler's HTTP timers)
  * still runs on the platform clock; see "What virtual time covers" in the design.
  */

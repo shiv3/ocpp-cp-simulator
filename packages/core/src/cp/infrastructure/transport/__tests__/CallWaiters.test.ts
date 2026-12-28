@@ -1,14 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  CallWaiters as RpcCallWaiters,
-  OCPPMessageType as RpcMessageType,
-  encodeCall,
-} from "@ocpp-cp-simulator/ocpp-rpc/index";
-
-import { OCPPMessageType } from "../../../domain/types/OcppTypes";
+import type { SimClock } from "../../../shared/clock";
 import { CallWaiters } from "../CallWaiters";
-import { encodeCallFrame } from "../callFrame";
 
 describe("CallWaiters", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -49,17 +42,77 @@ describe("CallWaiters", () => {
   });
 });
 
-describe("core's ocpp-rpc seam (#978)", () => {
-  it("is the ocpp-rpc CallWaiters", () => {
-    expect(new CallWaiters<string>(1, () => new Error())).toBeInstanceOf(
-      RpcCallWaiters,
+// A clock with only the two timer calls the waiters use; the handles are
+// opaque to them.
+function timerClock(
+  setTimeout: (fn: () => void, ms: number) => unknown,
+  clearTimeout: (handle: unknown) => void,
+): SimClock {
+  return { setTimeout, clearTimeout } as unknown as SimClock;
+}
+
+describe("CallWaiters on an injected clock", () => {
+  it("reads the clock when a waiter is registered", async () => {
+    const armed: number[] = [];
+    const cleared: unknown[] = [];
+    let current = timerClock(
+      (_fn, ms) => {
+        armed.push(ms);
+        return `t${armed.length}`;
+      },
+      (handle) => cleared.push(handle),
     );
+    const waiters = new CallWaiters<string>(
+      250,
+      (id) => new Error(id),
+      () => current,
+    );
+    const answer = waiters.register("a");
+    waiters.resolve("a", "ok");
+    await expect(answer).resolves.toBe("ok");
+    expect(armed).toEqual([250]);
+    expect(cleared).toEqual(["t1"]);
+
+    // A clock swapped in later is the one the next waiter uses.
+    const later: unknown[] = [];
+    current = timerClock(
+      () => "late",
+      (handle) => later.push(handle),
+    );
+    const second = waiters.register("b");
+    waiters.reject("b", new Error("no"));
+    await expect(second).rejects.toThrow("no");
+    expect(later).toEqual(["late"]);
   });
 
-  it("writes frames and message types through the ocpp-rpc codec", () => {
-    expect(OCPPMessageType).toBe(RpcMessageType);
-    expect(encodeCallFrame("m1", "Heartbeat", {})).toBe(
-      encodeCall("m1", "Heartbeat", {}),
+  it("clears a waiter's timer on the clock that armed it, even after a swap", async () => {
+    // Two independent clocks that both hand out handle 1.
+    const makeClock = () => {
+      const timers = new Map<number, () => void>();
+      const clock = timerClock(
+        (fn) => {
+          timers.set(1, fn);
+          return 1;
+        },
+        (handle) => timers.delete(handle as number),
+      );
+      return { clock, fire: () => [...timers.values()].forEach((fn) => fn()) };
+    };
+    const first = makeClock();
+    const second = makeClock();
+    let current = first.clock;
+    const waiters = new CallWaiters<string>(
+      100,
+      (id) => new Error(`${id} timed out`),
+      () => current,
     );
+    const a = waiters.register("a");
+    current = second.clock;
+    const b = waiters.register("b");
+
+    waiters.resolve("a", "ok");
+    await expect(a).resolves.toBe("ok");
+    second.fire();
+    await expect(b).rejects.toThrow("b timed out");
   });
 });

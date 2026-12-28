@@ -1,7 +1,7 @@
 import {
-  encodeCallResult,
-  encodeCallResultError,
-} from "@ocpp-cp-simulator/ocpp-rpc/index";
+  expertCallResult as encodeCallResult,
+  expertCallResultError as encodeCallResultError,
+} from "../../../domain/transport/expertFrames";
 import type { ChargePointBehaviorRegistry } from "../../../domain/engine/behaviorRules";
 import { BehaviorRegistry as DefaultBehaviorRegistry } from "../../../application/behavior/BehaviorRegistry";
 import type {

@@ -136,7 +136,8 @@ export interface RestorePlan {
   readonly connection?: SavedConnection;
   /** What the station shows of tariff and cost, with `keepOpenSession`. */
   readonly tariffCost?: TariffCostState;
-  /** What the outage the station was in took off it and remembers. */
+  /** What the outage or the restart the station was in took off it and
+   *  remembers. */
   readonly heldInOutage: {
     readonly reservations: boolean;
     readonly profiles: boolean;
@@ -183,7 +184,9 @@ export function planRestore(
   checkConnectionSlices(station);
   const tariffCost = tariffCostOf(station.tariffCost);
   const heldInOutage = {
-    reservations: (connection?.outage?.reservations.length ?? 0) > 0,
+    reservations:
+      (connection?.outage?.reservations.length ?? 0) > 0 ||
+      (connection?.reservationsForBoot?.length ?? 0) > 0,
     profiles: (connection?.outage?.profiles.length ?? 0) > 0,
   };
   return {
@@ -622,6 +625,7 @@ function connectionOf(snapshot: StationSnapshot): SavedConnection | undefined {
     return bad("connection part is not a connection");
   }
   reservationsOf(data.outage?.reservations);
+  reservationsOf(data.reservationsForBoot);
   profilesOf(
     (data.outage?.profiles ?? []) as unknown as ChargingProfileValue[],
   );

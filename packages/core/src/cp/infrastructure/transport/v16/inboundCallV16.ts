@@ -113,7 +113,25 @@ export class InboundCallsV16 {
     // produced by an async handler settles against its originating generation.
     const gen = this._webSocket.currentGeneration();
     const exchange = this.openExchange(messageId, action, gen);
+    // Once the exchange is open it owns the answer: a throw before the
+    // handler's own try (the gate, validation) fails it here rather than
+    // leave the CALL open with nobody to answer it.
+    try {
+      await this.answer(exchange, messageId, action, payload, refusal);
+    } catch (error) {
+      if (exchange.state !== "open") return;
+      this._logger.error(`Error handling ${action}: ${error}`, LogType.OCPP);
+      exchange.fail(error);
+    }
+  }
 
+  private async answer(
+    exchange: CallExchange,
+    messageId: string,
+    action: OCPPAction,
+    payload: OcppMessagePayloadCall,
+    refusal: string | undefined,
+  ): Promise<void> {
     // The gate announces the CALL (issue #110, #396: csmsCallTrigger nodes and
     // the control plane), then applies the inbound policy (#247, sticky) and a
     // one-shot response override (#110; it replaces the handler entirely, so

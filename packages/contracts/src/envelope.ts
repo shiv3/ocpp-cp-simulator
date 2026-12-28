@@ -25,6 +25,7 @@ import {
   wireSimulatorConfigSchema,
 } from "./events";
 
+import { EVENT_KINDS } from "./eventKinds";
 import { stationSummarySchema } from "./stationSummary";
 
 export {
@@ -121,10 +122,23 @@ export type EventEnvelope = z.infer<typeof eventEnvelopeSchema>;
  * one station of a charge point's scope, for `"registry"` no `perCp`, for the
  * scopes about something else no stations. By default every station comes along
  * whatever the scope, which older clients rely on.
+ *
+ * `events` narrows the scope to the kinds named: what is sent is in the scope
+ * and in the list. Without it everything the scope delivers is sent.
  */
 export const subscribeParamsSchema = z.object({
   scope: STR_64K,
   snapshot: z.enum(["full", "scope"]).optional(),
+  events: z
+    .array(
+      z.enum(EVENT_KINDS, {
+        error: ({ input }) =>
+          `events: unknown event kind ${JSON.stringify(input)?.slice(0, 100)}`,
+      }),
+    )
+    .min(1, "events: name at least one event kind, or leave it out")
+    .max(EVENT_KINDS.length)
+    .optional(),
 });
 
 /** Atomic `events.subscribe` ack: rooms joined + the current snapshot. */

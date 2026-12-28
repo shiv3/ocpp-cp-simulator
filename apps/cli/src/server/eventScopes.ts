@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import type { EventKind } from "@ocpp-cp-simulator/contracts/eventKinds";
+
 /**
  * Socket.IO subscription scopes that are not a charge point id. A charge
  * point's events go to the room named by its id, in the same namespace as
@@ -10,6 +13,25 @@ export const FILE_RELOAD_EVENTS_SCOPE = "file-reload";
 export const TRANSACTIONS_EVENTS_SCOPE = "transactions";
 /** What a list shows of every charge point, a few times a second at most. */
 export const SUMMARIES_EVENTS_SCOPE = "summaries";
+
+/** No charge point id can begin with it: rooms are named by those as well. */
+const KIND_ROOM = `${randomUUID()}:`;
+
+/** The room for one kind of event of a scope. Who wants the whole scope is in
+ *  the room named like the scope. */
+export function kindRoom(scope: string, kind: EventKind): string {
+  return `${KIND_ROOM}${kind}:${scope}`;
+}
+
+/** The scope of a room, and the kind when the room is for one kind. */
+export function readRoom(room: string): { scope: string; kind?: string } {
+  if (!room.startsWith(KIND_ROOM)) return { scope: room };
+  const end = room.indexOf(":", KIND_ROOM.length);
+  return {
+    scope: room.slice(end + 1),
+    kind: room.slice(KIND_ROOM.length, end),
+  };
+}
 
 const RESERVED_CP_IDS: ReadonlySet<string> = new Set([
   "*",

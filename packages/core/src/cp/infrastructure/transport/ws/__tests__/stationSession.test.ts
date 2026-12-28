@@ -52,4 +52,104 @@ describe("openStationSession", () => {
     expect(close).not.toHaveBeenCalled();
     opened.dispose();
   });
+
+  /** A session with one Heartbeat CALL written, and what its hooks got. */
+  async function waiting(id: string) {
+    const { ws } = openSocket();
+    const texts: string[] = [];
+    const replies: string[] = [];
+    const told: string[] = [];
+    const opened = openStationSession({
+      ws,
+      protocol: "ocpp1.6",
+      version: "1.6",
+      url: "ws://csms.test/ocpp",
+      identity: "CP-1",
+      clock: realClock,
+      hooks: {
+        onText: (raw) => texts.push(raw),
+        onReply: (raw) => {
+          replies.push(raw);
+          return false;
+        },
+        write: (_raw, onSettled) => {
+          queueMicrotask(() => onSettled({ outcome: "written" }));
+          return true;
+        },
+      },
+      onRefused: () => {},
+    });
+    await opened.ready;
+    const outcome = opened.call(
+      id,
+      "Heartbeat",
+      {},
+      {
+        responseMs: 60_000,
+        onHanded: () => told.push("handed"),
+        onSettled: ({ outcome: how }) => told.push(how),
+      },
+    );
+    await until(() => told.length === 2);
+    return { opened, texts, replies, told, outcome };
+  }
+  const time = '{"currentTime":"2026-01-02T03:04:05Z"}';
+
+  it.each([
+    ["a plain id", "m-1", `[3,"m-1",${time}]`],
+    ["spaces", "m-1", ` [ 3 , "m-1" , ${time} ] `],
+    ["an id with an escape", 'a"b', `[3,"a\\"b",${time}]`],
+    ["an id escaped by the CSMS only", "m-1", `[3,"m\\u002d1",${time}]`],
+  ])(
+    "hands a CALL over, settles it and takes its reply: %s",
+    async (_, id, raw) => {
+      const { opened, texts, replies, told, outcome } = await waiting(id);
+      expect(told).toEqual(["handed", "written"]);
+      opened.received(raw);
+      expect(await outcome).toMatchObject({ ok: true });
+      expect(replies).toEqual([raw]);
+      // A second one answers nothing: it is the station's to judge.
+      opened.received(raw);
+      await until(() => texts.length === 1);
+      expect(texts).toEqual([raw]);
+      expect(replies).toEqual([raw]);
+      opened.dispose();
+    },
+  );
+
+  it("leaves to the station what only looks like the reply, and waits on", async () => {
+    const { opened, texts, replies, outcome } = await waiting("m-1");
+    const others = [
+      '[3,"m-1",{}', // cut short
+      '[3,"m-1"]',
+      '[3,"m-1",{},{}]',
+      '[3,"m-1",7]',
+      '[4,"m-1",{}]',
+      '[2,"m-1","Reset",{"type":"Soft"}]',
+      '[3,"other",{}]',
+    ];
+    for (const raw of others) opened.received(raw);
+    await until(() => texts.length === others.length);
+    expect(texts).toEqual(others);
+    expect(replies).toEqual([]);
+    const error = '[4,"m-1","GenericError","no",{}]';
+    opened.received(error);
+    expect(await outcome).toMatchObject({
+      ok: false,
+      error: { kind: "remote", code: "GenericError" },
+    });
+    expect(replies).toEqual([error]);
+    opened.dispose();
+  });
+
+  it("gives the payload of a reply the SDK refuses", async () => {
+    const { opened, outcome } = await waiting("m-1");
+    opened.received('[3,"m-1",{"currentTime":7}]');
+    expect(await outcome).toMatchObject({
+      ok: false,
+      error: { kind: "invalid-response" },
+      reply: { currentTime: 7 },
+    });
+    opened.dispose();
+  });
 });

@@ -16,6 +16,7 @@ import {
   type ClientSocket,
   type SocketListener,
 } from "@open-ocpp-stack/ocpp-ts/transports/websocket";
+import { decodeFrame } from "@open-ocpp-stack/ocpp-ts/wire";
 import { schemas as v16 } from "@open-ocpp-stack/ocpp-ts/validation/v16";
 import { schemas as v201 } from "@open-ocpp-stack/ocpp-ts/validation/v201";
 import { schemas as v21 } from "@open-ocpp-stack/ocpp-ts/validation/v21";
@@ -246,6 +247,25 @@ export function openStationSession(params: {
   >();
   /** The payload of each CALLRESULT the session read for one of them. */
   const replies = new Map<string, unknown>();
+  /**
+   * The reply a text is to one of `calls`, or undefined. The head alone rules
+   * out every other text; it does not make a reply, for a malformed one is the
+   * station's to judge. The text is decoded here, not read from the SDK's
+   * `ReceivedFrame.decoded`, which costs a frozen copy as well.
+   */
+  const replyOf = (raw: string) => {
+    const head = HEAD.exec(raw);
+    if (head !== null) {
+      const [, type, id] = head;
+      if ((type !== "3" && type !== "4") || !calls.has(id!)) return undefined;
+    }
+    const decoded = decodeFrame(raw, { version });
+    if (!decoded.ok) return undefined;
+    const { frame } = decoded;
+    return (frame[0] === 3 || frame[0] === 4) && calls.has(frame[1])
+      ? frame
+      : undefined;
+  };
   const wroteNothing = () => ws.readyState !== WS_READY_STATE.OPEN;
 
   const write = (text: string, done: (error?: unknown) => void) => {
@@ -310,15 +330,9 @@ export function openStationSession(params: {
       const json = opened as JsonSession;
       session = json;
       claimFrames(json, (frame) => {
-        const { decoded } = frame;
-        const reply =
-          decoded.ok &&
-          (decoded.frame[0] === 3 || decoded.frame[0] === 4) &&
-          calls.has(decoded.frame[1]);
-        if (reply) {
-          if (decoded.frame[0] === 3) {
-            replies.set(decoded.frame[1], decoded.frame[2]);
-          }
+        const reply = replyOf(frame.raw);
+        if (reply !== undefined) {
+          if (reply[0] === 3) replies.set(reply[1], reply[2]);
           return hooks.onReply(frame.raw);
         }
         hooks.onText(frame.raw);

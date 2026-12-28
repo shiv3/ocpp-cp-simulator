@@ -52,10 +52,15 @@ for (const version of ["OCPP-2.0.1", "OCPP-2.1"]) {
   for (const [shape, station] of Object.entries(stations)) {
     describe(`${version}, ${shape} station`, () => {
       async function reserved(): Promise<void> {
-        cp = await bootedChargePoint(csms, `CP-RESET-RSV-${shape}`, version, {
-          connectors: station.connectors,
-          ...(station.topology ? { topology: station.topology } : {}),
-        });
+        cp = await bootedChargePoint(
+          csms,
+          `CP-RESET-RSV-${shape.replace(":", "-")}`,
+          version,
+          {
+            connectors: station.connectors,
+            ...(station.topology ? { topology: station.topology } : {}),
+          },
+        );
         expect(
           await ask("ReserveNow", {
             id: 7,
@@ -84,10 +89,15 @@ for (const version of ["OCPP-2.0.1", "OCPP-2.1"]) {
       });
 
       it("a reservation that expires after the reset still ends, reported Expired", async () => {
-        cp = await bootedChargePoint(csms, `CP-RESET-EXP-${shape}`, version, {
-          connectors: station.connectors,
-          ...(station.topology ? { topology: station.topology } : {}),
-        });
+        cp = await bootedChargePoint(
+          csms,
+          `CP-RESET-EXP-${shape.replace(":", "-")}`,
+          version,
+          {
+            connectors: station.connectors,
+            ...(station.topology ? { topology: station.topology } : {}),
+          },
+        );
         await ask("ReserveNow", {
           id: 8,
           evseId: 1,

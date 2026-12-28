@@ -24,7 +24,8 @@ const LABELS: Readonly<Record<OcppSchemaVersion, string>> = {
  *
  * It judges what the frame would carry: a payload built in code may set an
  * optional member to `undefined`, which JSON drops and the SDK validator
- * refuses, so those members are dropped first, as the encoder does.
+ * refuses, so a refused payload is judged again without those members, as the
+ * encoder drops them. Most payloads have none, and are walked once.
  */
 export function validateRequest(
   version: OcppSchemaVersion,
@@ -39,15 +40,15 @@ export function validateRequest(
       ],
     };
   }
-  const violation = payloadViolation(
-    version,
-    action,
-    "request",
-    withoutUndefinedMembers(payload),
-    // A warning on what the station sends, which a test may send malformed
-    // on purpose: formats are not checked, as before the SDK (#476).
-    "ignore",
-  );
+  // A warning on what the station sends, which a test may send malformed on
+  // purpose: formats are not checked, as before the SDK (#476).
+  const check = (judged: unknown) =>
+    payloadViolation(version, action, "request", judged, "ignore");
+  let violation = check(payload);
+  if (violation) {
+    const written = withoutUndefinedMembers(payload);
+    if (written !== payload) violation = check(written);
+  }
   return violation
     ? { valid: false, errors: violation.issues.map((issue) => issue.message) }
     : { valid: true, errors: [] };

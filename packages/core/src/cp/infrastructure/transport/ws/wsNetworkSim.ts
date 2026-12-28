@@ -102,24 +102,47 @@ function isReadableCall(
  * 4. A signed CALL is answered per {@link SIGNED_CALL_POLICY}.
  * 5. Any other frame reaches the message handler.
  */
+/**
+ * Logs a frame the CSMS sent and offers it to the interceptor (#393): the
+ * decoded frame, or `null` when the interceptor took it (or threw).
+ */
+export function interceptIncomingFrame(
+  raw: string,
+  ctx: Pick<IncomingDispatchContext, "logger" | "ocppVersion" | "intercept">,
+): ReturnType<typeof decodeIncoming> | null {
+  logReceived(raw, ctx.logger);
+  const incoming = decodeIncoming(ctx.ocppVersion, raw);
+  const parsed = incoming.ok ? incoming.frame : incoming.value;
+  return takenByInterceptor(parsed, ctx) ? null : incoming;
+}
+
+/** The log line of a frame the CSMS sent. */
+export function logReceived(raw: string, logger: Logger): void {
+  logger.info(`Received: ${raw}`, LogType.WEBSOCKET);
+}
+
+/** Offers a decoded frame to the interceptor: `true` when it took it, or threw. */
+export function takenByInterceptor(
+  parsed: unknown,
+  ctx: Pick<IncomingDispatchContext, "logger" | "intercept">,
+): boolean {
+  if (!Array.isArray(parsed) || parsed.length < 3 || parsed.length > 5)
+    return false;
+  try {
+    return ctx.intercept(parsed);
+  } catch (error) {
+    // A throwing interceptor must not escape into the socket's onmessage.
+    ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
+    return true;
+  }
+}
+
 export function dispatchIncomingFrame(
   raw: string,
   ctx: IncomingDispatchContext,
 ): void {
-  ctx.logger.info(`Received: ${raw}`, LogType.WEBSOCKET);
-  const incoming = decodeIncoming(ctx.ocppVersion, raw);
-  const parsed = incoming.ok ? incoming.frame : incoming.value;
-  if (Array.isArray(parsed) && parsed.length >= 3 && parsed.length <= 5) {
-    let consumed: boolean;
-    try {
-      consumed = ctx.intercept(parsed);
-    } catch (error) {
-      // A throwing interceptor must not escape into the socket's onmessage.
-      ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
-      return;
-    }
-    if (consumed) return;
-  }
+  const incoming = interceptIncomingFrame(raw, ctx);
+  if (incoming === null) return;
   if (!incoming.ok) {
     ctx.logger.error(
       `Invalid message format: ${incoming.reason}`,

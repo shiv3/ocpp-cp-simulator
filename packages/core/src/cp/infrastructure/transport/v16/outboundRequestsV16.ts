@@ -186,6 +186,27 @@ export function isStartRequestOf(
 }
 
 /**
+ * #565: what a StartTransaction.req got, the id of its conf or `-1`, by the
+ * transaction it started. A Stop removes its entry; the bound only holds a
+ * station that never stops.
+ */
+export function recordStartOutcome(
+  outcomes: Map<string, number>,
+  start: StartTransactionRequestV16,
+  connectorId: number,
+  id: number,
+): void {
+  outcomes.set(
+    startKey({ connectorId, idTag: start.idTag, startedAt: start.timestamp }),
+    id,
+  );
+  if (outcomes.size > 256) {
+    const oldest = outcomes.keys().next().value;
+    if (oldest !== undefined) outcomes.delete(oldest);
+  }
+}
+
+/**
  * #565: give a StopTransaction.req or MeterValues.req the id its
  * transaction's StartTransaction.req got, as late as the CALL is sent: the
  * conf can arrive after the message was built (the transaction stopped

@@ -15,6 +15,7 @@ import type {
   ChargingStationCallActionV16,
   CsmsCallActionV16,
 } from "@ocpp-cp-simulator/ocpp/index";
+import type { StationSession } from "./ws/stationSession";
 import {
   NetworkSimController,
   type ControllerHost,
@@ -51,6 +52,7 @@ import {
 } from "./ws/wsNetworkSim";
 
 import { ConnectionOpener } from "./ws/connectionOpener";
+import { SessionCalls } from "./ws/sessionCalls";
 import { FrameSender } from "./ws/frameSender";
 import { CloseHandler } from "./ws/closeHandler";
 import { ReconnectScheduler } from "./ws/reconnectScheduler";
@@ -165,6 +167,7 @@ export class OCPPWebSocket implements ChargePointSocket {
 
   // Network simulation
   private _controller: NetworkSimController;
+  private _session: StationSession | null = null;
   private _generationCounter: number = 0;
   private _currentGeneration: GenerationTokenImpl;
   /** Generation of the last socket opened; null before the first connect. */
@@ -190,6 +193,7 @@ export class OCPPWebSocket implements ChargePointSocket {
   private readonly _opener: ConnectionOpener;
   private readonly _sender: FrameSender;
   private readonly _closer: CloseHandler;
+  private readonly _sessionCalls: SessionCalls;
   readonly reconnects: ReconnectScheduler;
   private readonly _ping: PingTimer;
 
@@ -264,6 +268,8 @@ export class OCPPWebSocket implements ChargePointSocket {
       closeCauseOf: (token) => this._closer.closeCauseOf(token),
       reportClose: (token, ev) => this._closer.reportClose(token, ev),
       clearHandshakeTimer: () => this.clearHandshakeTimer(),
+      dispatchClaimed: (raw) => this.dispatchClaimed(raw),
+      observeReply: (raw, frame) => this._sessionCalls.observeReply(raw, frame),
     });
     // Read by the collaborators through `host` (ws/socketHost.ts) only.
     void [
@@ -298,6 +304,7 @@ export class OCPPWebSocket implements ChargePointSocket {
     this._opener = new ConnectionOpener(host);
     this._sender = new FrameSender(host);
     this._closer = new CloseHandler(host);
+    this._sessionCalls = new SessionCalls(host);
     this.reconnects = new ReconnectScheduler(host);
     this._ping = new PingTimer(host);
   }
@@ -626,6 +633,14 @@ export class OCPPWebSocket implements ChargePointSocket {
   /** A frame handled as if the CSMS had sent it; every incoming frame of the
    *  network simulation comes through here (`suppress` wire rules use it). */
   public injectDownstream(raw: string): void {
+    // Lot 5: the ocpp-ts session of a 1.6 socket reads it first, and hands
+    // the station each frame it claims (`dispatchClaimed`).
+    if (this._session) this._session.received(raw);
+    else this.dispatchClaimed(raw);
+  }
+
+  /** A frame the CSMS sent, to the station's own handling. */
+  private dispatchClaimed(raw: string): void {
     this.observers.emit("frameReceived", { raw });
     dispatchIncomingFrame(raw, {
       logger: this._logger,
@@ -634,6 +649,13 @@ export class OCPPWebSocket implements ChargePointSocket {
       handler: () => this._messageHandler,
       reply: (frame) => this._sender.sendRaw(frame, this._currentGeneration),
     });
+  }
+
+  /** Lot 5: see {@link SessionCalls.call}. */
+  public callThroughSession(
+    ...args: Parameters<SessionCalls["call"]>
+  ): boolean {
+    return this._sessionCalls.call(...args);
   }
 
   /** #393: see {@link IncomingFrameInterceptor}; null removes it. */

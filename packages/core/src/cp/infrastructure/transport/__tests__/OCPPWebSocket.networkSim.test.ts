@@ -170,13 +170,17 @@ describe("OCPPWebSocket Network Simulation", () => {
       expect(settlements[0]).toEqual({ outcome: "written" });
     });
 
-    it("onmessage should dispatch synchronously when disabled", () => {
+    // Lot 5: on 1.6 the ocpp-ts session reads each frame the simulation
+    // releases, and hands it back a few microtasks later; the order and the
+    // frames are the same.
+    it("onmessage should dispatch without a delay when disabled", async () => {
       const messages: Array<[number, string, string]> = [];
       ws.setMessageHandler((type, id, action) => {
         messages.push([type, id, action]);
       });
 
       fakeWs.simulateMessage(JSON.stringify([2, "msg-1", "Heartbeat", {}]));
+      await vi.advanceTimersByTimeAsync(0);
 
       expect(messages.length).toBe(1);
       expect(messages[0][2]).toBe("Heartbeat");

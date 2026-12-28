@@ -18,6 +18,9 @@ import {
 } from "./closeClassification";
 import { checkSelectedSubprotocol } from "../profile/subprotocols";
 import type { OcppWebSocketHost } from "./socketHost";
+import { subprotocolOf } from "@open-ocpp-stack/ocpp-ts/wire";
+import { wireVersionOf } from "../codec/ocppWire";
+import { openStationSession, type StationSession } from "./stationSession";
 
 export class ConnectionOpener {
   constructor(private readonly host: OcppWebSocketHost) {}
@@ -73,6 +76,7 @@ export class ConnectionOpener {
     // Per attempt, so a late open cannot be judged by a newer attempt's state.
     let offeredProtocols: ReadonlyArray<string> = [];
     let attemptSocket: OcppSocket | null = null;
+    let attemptSession: StationSession | null = null;
     const onopenHandler = () => {
       // #1061: the CSMS must have picked one of the versions offered. If it
       // did not, the connection has no agreed OCPP version: close it (1002,
@@ -92,6 +96,41 @@ export class ConnectionOpener {
         attemptSocket?.close(1002, "No matching WebSocket subprotocol");
         return;
       }
+      const socket = attemptSocket;
+      if (socket === null) return;
+      // Lots 5 and 6: an ocpp-ts session takes the socket. It claims the
+      // frames the station still correlates itself. The opener checked the
+      // subprotocol; a test double that tells none speaks the version offered.
+      const version = wireVersionOf(this.host.ocppVersion);
+      const session = openStationSession({
+        ws: socket,
+        protocol: selected || subprotocolOf(version),
+        version,
+        url: this.host.url,
+        identity: this.host.chargePointId,
+        clock: this.host.clock ?? realClock,
+        hooks: {
+          onText: (raw) => this.host.dispatchClaimed(raw),
+          onReply: (raw, frame) => this.host.observeReply(raw, frame),
+          write: (raw, onSettled) =>
+            this.host.controller.sendUpstream(raw, onSettled),
+        },
+        onRefused: (reason) => {
+          // OCPP 2.x: no ':' and at most 48 characters. Another attempt
+          // would be refused alike, so none is made.
+          const identity = reason === "identity";
+          if (identity) this.host.isManualDisconnect = true;
+          this.host.logger.error(
+            identity
+              ? `The station id "${this.host.chargePointId}" is not valid on OCPP ${version} (no ':', at most 48 characters); closing the connection, no reconnect`
+              : `The ocpp-ts session refused the connection: ${reason}; closing it`,
+            LogType.WEBSOCKET,
+          );
+          socket.close(1002, "Session refused");
+        },
+      });
+      attemptSession = session;
+      this.host.session = session;
       opened = true;
       this.host.securityProfileFallback = null;
       this.clearHandshakeTimer();
@@ -104,7 +143,8 @@ export class ConnectionOpener {
       }
     };
     const onmessageHandler = (ev: MessageEvent) => {
-      this.host.controller.receiveDownstream(ev.data.toString());
+      const raw = ev.data.toString();
+      this.host.controller.receiveDownstream(raw);
     };
     // #1034: the first error of this attempt, before it opened. Bun 1.4.4
     // puts the cause there and closes with a blank 1006. Closure-local, so a
@@ -124,6 +164,12 @@ export class ConnectionOpener {
     const socketToken = this.host.currentGeneration;
     const oncloseHandler = (ev: CloseEvent) => {
       this.clearHandshakeTimer();
+      if (attemptSession) {
+        attemptSession.closed(ev.code, ev.wasClean);
+        attemptSession.dispose();
+        if (this.host.session === attemptSession) this.host.session = null;
+        attemptSession = null;
+      }
       const closeCause = this.host.closeCauseOf(socketToken);
       // Logged for every socket, stale ones included: it is the only line
       // carrying the real close code of a socket a reset superseded, and the

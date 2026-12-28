@@ -4,6 +4,8 @@
  * methods they call back. The fields stay on `OCPPWebSocket` (tests read them
  * there); the collaborators hold this object, never the facade itself.
  */
+import type { OcppFrame } from "@open-ocpp-stack/ocpp-ts/wire";
+import type { StationSession } from "./stationSession";
 import type { Logger } from "../../../shared/Logger";
 import type { SimClock, TimerHandle } from "../../../shared/clock";
 import type { WsClientOptions } from "../../../shared/WsClientOptions";
@@ -78,6 +80,8 @@ export interface OcppWebSocketFields {
   clientCerts: ClientCertificateState;
   connectionClientCertificate: string | undefined;
   controller: NetworkSimController;
+  /** The ocpp-ts session of the open socket (lot 5, step 1), or null. */
+  session: StationSession | null;
   generationCounter: number;
   currentGeneration: GenerationTokenImpl;
   socketToken: GenerationTokenImpl | null;
@@ -107,19 +111,44 @@ export interface OcppWebSocketCallbacks {
   closeCauseOf(token: GenerationToken): CloseCause;
   reportClose(token: GenerationTokenImpl, ev: SocketClose): void;
   clearHandshakeTimer(): void;
+  /** A frame the CSMS sent that the session claimed, to the station's own handling. */
+  dispatchClaimed(raw: string): void;
+  /**
+   * The reply to a CALL of the session, observed before the session reads
+   * it: `true` when the interceptor took it.
+   */
+  observeReply(raw: string, frame: OcppFrame): boolean;
 }
 
 export type OcppWebSocketHost = OcppWebSocketFields & OcppWebSocketCallbacks;
 
 /** Every key of {@link OcppWebSocketFields}, space separated. */
 const FIELD_NAMES =
-  "ws url basicAuth chargePointId logger messageHandler incomingInterceptor pingInterval pingIntervalSeconds reconnectAttempts reconnectPolicy reconnectRandom wsOptions handshakeTimer retryBackOff reconnectTimer clock linkBlockedReason resumeOnLinkRestore onOpenCallback onCloseCallback isManualDisconnect selfRequestedClose lastConnectOptions refusal extraHeaders extraSubprotocols ocppVersion securityProfile authorizationKey securityProfileFallback credentialsChangedAtRuntime cpoName tls clientCerts connectionClientCertificate controller generationCounter currentGeneration socketToken reconnectNotBefore urlPool onCloseTransactionCallback observers pendingReconnectNotice pendingGaveUp disposed".split(
+  "ws url basicAuth chargePointId logger messageHandler incomingInterceptor pingInterval pingIntervalSeconds reconnectAttempts reconnectPolicy reconnectRandom wsOptions handshakeTimer retryBackOff reconnectTimer clock linkBlockedReason resumeOnLinkRestore onOpenCallback onCloseCallback isManualDisconnect selfRequestedClose lastConnectOptions refusal extraHeaders extraSubprotocols ocppVersion securityProfile authorizationKey securityProfileFallback credentialsChangedAtRuntime cpoName tls clientCerts connectionClientCertificate controller session generationCounter currentGeneration socketToken reconnectNotBefore urlPool onCloseTransactionCallback observers pendingReconnectNotice pendingGaveUp disposed".split(
     " ",
   ) as ReadonlyArray<keyof OcppWebSocketFields>;
 
-/** `observers` is the one public field; the others are `_name`. */
-function fieldKey(name: string): string {
-  return name === "observers" ? name : `_${name}`;
+const OWNER = Symbol("owner");
+interface Owned {
+  [OWNER]: Record<string, unknown>;
+}
+
+/**
+ * The accessors of the fields, once for all hosts: a host only knows its
+ * owner. `observers` is the one public field; the others are `_name`.
+ */
+const FIELD_ACCESSORS = Object.create(null) as object;
+for (const name of FIELD_NAMES) {
+  const key = name === "observers" ? name : `_${name}`;
+  Object.defineProperty(FIELD_ACCESSORS, name, {
+    enumerable: true,
+    get(this: Owned) {
+      return this[OWNER][key];
+    },
+    set(this: Owned, value: unknown) {
+      this[OWNER][key] = value;
+    },
+  });
 }
 
 /**
@@ -131,16 +160,7 @@ export function createHost(
   owner: object,
   callbacks: OcppWebSocketCallbacks,
 ): OcppWebSocketHost {
-  const fields = owner as Record<string, unknown>;
-  const host = { ...callbacks } as OcppWebSocketHost;
-  for (const name of FIELD_NAMES) {
-    Object.defineProperty(host, name, {
-      enumerable: true,
-      get: () => fields[fieldKey(name)],
-      set: (value: unknown) => {
-        fields[fieldKey(name)] = value;
-      },
-    });
-  }
-  return host;
+  const host = Object.create(FIELD_ACCESSORS) as Owned & OcppWebSocketHost;
+  host[OWNER] = owner as Record<string, unknown>;
+  return Object.assign(host, callbacks);
 }

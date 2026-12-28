@@ -5,6 +5,7 @@ summary: In-process fault injection for WebSocket charge points — seeded laten
 sources:
   - packages/core/src/cp/infrastructure/transport/network-sim/ (rule engine; issue #242)
   - apps/cli/src/server/__tests__/networkSimMcp.bun.test.ts
+  - packages/core/src/cp/infrastructure/transport/network-sim/simulatedLink.ts (the simulation as an ocpp-ts ClientAdapter; issue #1056)
   - packages/core/src/cp/domain/modem/cellularLink.ts (SIM-scoped link resolution; issue #930)
   - packages/core/src/test/goldenWire/cellularLink.bun.test.ts
 related:
@@ -16,7 +17,7 @@ related:
   - operational-timeline.md
   - power-loss.md
   - cellular-modem.md
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 # Network simulation
@@ -314,6 +315,85 @@ sequences (see [Scenario format → connectionTrigger](scenario-format.md#connec
 Since schema 1.16 a scenario can fire such a rule itself with the
 [`networkFault` node](scenario-format.md#station-verb-nodes-schema-116)
 (`action: "trigger"`); the rules are still configured here.
+
+## The simulation as an ocpp-ts link
+
+`simulatedLink(inner, options)` (`network-sim/simulatedLink.ts`, #1056) wraps an
+ocpp-ts `ClientAdapter` in the same `NetworkSimController`, so that an ocpp-ts
+session can run over the simulation. The session owns the RPC correlation; the
+link only delays, throttles, rewrites, drops or duplicates the texts between it
+and the socket. `OCPPWebSocket` does not wrap its adapter with it: on 1.6 its
+station session (below) shares the station's own controller instead, through
+the same `completionOf` mapping.
+
+What the link tells the session about each text it sends:
+
+| What became of the text                                                                                                                                                                                                                                                                                                                      | Completion                                              | The session's verdict on a CALL                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| Written to the inner socket (one with `sendWithCompletion`: once it reports the write)                                                                                                                                                                                                                                                       | `done()`                                                | sent, waits for the reply                                    |
+| Lost on the simulated wire (a frame fault drops it)                                                                                                                                                                                                                                                                                          | `done()`, as a real network gives no proof of loss      | sent, times out                                              |
+| Held, then dropped before the inner socket: the connection closed, the session closed or terminated it, a disconnect rule dropped it or a later connection opened before its close was reported (`socket_closed`), the link was disposed (`disposed`), the queue was over its budget (`queue_overflow`), or its release found no open socket | `NotTransmittedError` (ocpp-ts#471, in `0.0.1-alpha.7`) | `transport`, not handed over: its sender keeps custody of it |
+| Sent on a connection that is closed, replaced by a later one or disposed (from the `close` or `terminate` call on, before the inner socket reports its close), or over `maxBufferedBytes` of an inner socket without `sendWithCompletion`                                                                                                    | `NotTransmittedError`; `send` throws it                 | `transport`, not handed over                                 |
+| Refused by the inner socket with a `NotTransmittedError`, at once or through its own completion: the inner socket proves it sent nothing                                                                                                                                                                                                     | that `NotTransmittedError`                              | `transport`, not handed over                                 |
+| Refused by the inner socket otherwise, at once or through its own completion                                                                                                                                                                                                                                                                 | another error                                           | `outcome-unknown`                                            |
+
+One controller serves every connection the adapter opens, so rules, their seeded
+draws and the bandwidth caps outlive a reconnection, and a text held at a close
+never reaches the next connection. A disconnect rule drops the connection and
+calls `onSimulatedDisconnect(reconnectDelayMs, ruleId, ruleType)`: holding the
+next connection back is the caller's, not the link's. What the link holds
+settles before the rule drops the socket. An open that succeeds after
+`dispose()` is closed at once and reported as a `network` failure.
+
+ocpp-ts checks `maxBufferedBytes` only on a socket without
+`sendWithCompletion`, which the wrapped socket always has, and does not hand
+the limit to `ClientAdapter.open`. So the caller gives the link the value it
+gives `connectWebSocket` (`options.maxBufferedBytes`, 4 MiB by default, the
+SDK's default), and the link checks it before a text reaches an inner socket
+that reports no completion.
+
+### The station session (lots 5 and 6)
+
+`OCPPWebSocket` runs an ocpp-ts session on each open socket
+(`ws/stationSession.ts`, #1054), on OCPP 1.6, 2.0.1 and 2.1. The session sits above the station's
+controller: the controller releases each inbound frame to the session, and
+what the session writes goes through the same controller (the opener's
+`write` hook), so the rules, faults and caps apply to both. The station's own
+frames still go to the controller directly, synchronously, with their
+settlements.
+
+The session correlates the actions in `SESSION_ACTIONS_V16`
+(`v16/sessionCallsV16.ts`): every CALL the SDK's action catalog has a 1.6
+station send, the security extension's included. Their CALLs still leave through
+the station's serial queue, one at a time, but the session correlates the
+reply and times the CALL out after 30 s of the station's clock. The reply is
+logged, observed and offered to the interceptor before the session reads it
+(`ws/sessionCalls.ts`). Every other frame the session claims and hands to the
+station a few microtasks later, for the station's own correlation.
+
+On 2.0.1 and 2.1 the session correlates the actions in `SESSION_ACTIONS_V2`
+(`v201/sessionCallsV201.ts`): every CALL the SDK's catalog has a 2.x station
+send, TransactionEvent included. The station's call pipeline still sends
+them one at a time (OCPP-J Part 4 §4.1.1); the session times each one out
+after `MessageTimeout` of the station's clock, and a late answer still
+reaches the station (lot 6). A TransactionEvent that timed out is a failed
+transmission: the station's delivery resends it under a new message id,
+waiting `MessageAttemptInterval × n` seconds before attempt `n + 1` (60 s,
+then 120 s with the default interval), and discards it once
+`MessageAttempts` transmissions, the first one included, have failed (E13,
+#528, #529).
+
+On 2.0.1 and 2.1 the session applies the identity rule of OCPP 2.x: no `:`
+and at most 48 characters. A station whose id breaks it is refused at its
+first connection, with an error that names the rule, and does not reconnect:
+every attempt would be refused alike. The BootNotification the station writes
+at the open may still reach the CSMS first. 1.6 has no such rule.
+
+The session writes asynchronously: a CALL it took reaches the controller a
+few microtasks later. A Hard reset that waits for the answer of a
+StopTransaction.req on the wire (#1692) waits for one being handed over as
+well, then decides again once it reached the controller: one still held
+there (a latency rule) goes out after the boot, as before.
 
 ## Documented limitations
 

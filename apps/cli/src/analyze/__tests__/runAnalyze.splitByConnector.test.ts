@@ -191,8 +191,12 @@ describe("runAnalyze --split-by connector (integration, real @ocpp-debugkit/tool
     expect(stdout).toContain(`Wrote report: ${conn1Path}`);
     expect(stdout).toContain(`Wrote report: ${conn2Path}`);
 
-    const conn1 = fs.readFileSync(conn1Path, "utf8");
-    const conn2 = fs.readFileSync(conn2Path, "utf8");
+    // A report names its source; the random folder name could contain any of
+    // the ids looked for below.
+    const report = (file: string) =>
+      fs.readFileSync(file, "utf8").replaceAll(dir, "<dir>");
+    const conn1 = report(conn1Path);
+    const conn2 = report(conn2Path);
 
     // Each connector's own session (identified by its transaction id, since
     // the markdown reporter doesn't dump full payloads) is present in its

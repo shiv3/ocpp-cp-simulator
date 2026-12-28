@@ -52,3 +52,10 @@ export function publicFailure(code: RpcErrorCode): RpcFailure {
       return new RpcFailure(code, code.replace(/_/g, " "));
   }
 }
+
+/** A daemon older than the method answers `not_found`; anything else is a
+ *  failure like any other. */
+export function nullIfUnknownMethod(error: unknown): null {
+  if (error instanceof RpcFailure && error.code === "not_found") return null;
+  throw error;
+}

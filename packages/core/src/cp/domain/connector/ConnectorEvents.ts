@@ -104,8 +104,14 @@ export interface ConnectorEvents {
   /** The cable went in or out at the EV side. Silent on a restore, like
    *  `transactionChange`; persistence listens to it. */
   cableChange: { plugged: boolean };
+  /** Every change of the register or the SoC. While one of the two has a
+   *  listener the connector computes each second when it passes, which is
+   *  what costs; {@link energyMoved} is enough to know that they moved. */
   meterValueChange: { meterValue: number };
   socChange: { soc: number | null };
+  /** The register or the SoC moved, by one change or by many. A connector
+   *  that charges by itself tells it only when somebody asks for the values. */
+  energyMoved: Record<string, never>;
   availabilityChange: { availability: OCPPAvailability };
   autoMeterValueChange: { config: AutoMeterValueConfig };
   modeChange: { mode: ScenarioMode };

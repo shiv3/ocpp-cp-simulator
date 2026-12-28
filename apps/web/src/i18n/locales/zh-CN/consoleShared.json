@@ -204,5 +204,10 @@
   "consoleShared.import.quality.MEASURED": "实测",
   "consoleShared.import.quality.DERIVED": "由实测推导",
   "consoleShared.import.quality.ESTIMATED": "估算",
-  "consoleShared.import.quality.UNKNOWN": "来源未知"
+  "consoleShared.import.quality.UNKNOWN": "来源未知",
+  "consoleShared.pager.label": "分页",
+  "consoleShared.pager.position": "第{{page}}页，共{{pages}}页",
+  "consoleShared.pager.previous": "上一页",
+  "consoleShared.pager.next": "下一页",
+  "consoleShared.combobox.more": "还有{{more}}项，请输入以缩小范围"
 }

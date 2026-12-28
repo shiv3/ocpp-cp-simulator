@@ -9,9 +9,11 @@ import { LogType, type Logger } from "../../shared/Logger";
 import {
   connectorShowing,
   noteAuthorizeTariff,
+  normalizeTariffCost,
   showView,
   shownView,
   takeAuthorizeTariff,
+  type TariffCostState,
 } from "../../../station-kernel/tariffCost";
 import type { Connector } from "../connector/Connector";
 import type { StationState } from "../services/StationState";
@@ -81,6 +83,11 @@ export class TariffCostDisplay {
    *  takes them. */
   private get state(): StationState {
     return this.host.stationState();
+  }
+
+  /** Show what the station of a snapshot showed. */
+  restore(state: TariffCostState): void {
+    this.state.put("tariffCost", normalizeTariffCost(state));
   }
 
   private shownOf(connectorId: number): TariffCostView | null {

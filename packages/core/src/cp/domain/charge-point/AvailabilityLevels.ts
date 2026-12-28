@@ -100,11 +100,26 @@ export class AvailabilityLevels {
    * station's Inoperative waits for may have been stored before the request. On
    * 2.x builds up to v0.10.1 let an EVSE that was set Operative serve on an
    * Inoperative station: it is out of service now, or when its session ends.
+   *
+   * The other way round, the levels learn the connector's own change that waits
+   * for its open session: it is stored with the connector alone. A station or
+   * an EVSE that is Inoperative may be all that the connector waits for, so one
+   * that waits behind it as well is not told apart here.
    */
   underLevels(
     connectorId: number,
     stored: ConnectorRuntimeSnapshot,
   ): ConnectorRuntimeSnapshot {
+    const { scheduledAvailability: waiting, transaction } = stored;
+    if (
+      waiting !== null &&
+      transaction &&
+      !transaction.stopTime &&
+      waiting !== this.effective(connectorId)
+    ) {
+      this.change({ level: "scheduled", connectorId, to: waiting });
+      return stored;
+    }
     if (
       stored.availability === "Inoperative" ||
       stored.scheduledAvailability !== null ||

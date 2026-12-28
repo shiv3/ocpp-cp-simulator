@@ -72,7 +72,7 @@ describe("1.6 CALLs through the ocpp-ts session", () => {
       (f) => f[0] === 2 && f[2] === "BootNotification",
     );
     expect(boots).toHaveLength(1);
-    expect(viaSession).toContain(boots[0][1]);
+    expect(viaSession).toContain(boots[0][1] as string);
     const statuses = csms.received.filter(
       (f) => f[0] === 2 && f[2] === "StatusNotification",
     );

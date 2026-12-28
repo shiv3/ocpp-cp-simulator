@@ -45,20 +45,30 @@ export class SessionCalls {
     if (session === null) return false;
     if (gen.gen !== host.currentGeneration.gen || !host.isConnected())
       return false;
+    let settled = false;
     void session
       .call(messageId, action, payload, {
         responseMs: handlers.responseMs,
-        onSettled: handlers.settled,
+        onSettled: (settlement) => {
+          settled = true;
+          handlers.settled(settlement);
+        },
       })
-      .then((outcome) =>
+      .then((outcome) => {
+        // A CALL the session ended before its text reached the network
+        // simulation (a full queue, a refused submission, no session) never
+        // left: the serial queue keeps custody of it, as of a failed write.
+        if (!outcome.ok && !settled) {
+          handlers.settled({ outcome: "write_failed" });
+        }
         deliverSessionOutcome(outcome, {
           messageId,
           action,
           handler: host.messageHandler,
           logger: host.logger,
           timedOut: handlers.timedOut,
-        }),
-      );
+        });
+      });
     return true;
   }
 

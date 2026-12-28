@@ -127,9 +127,27 @@ const FIELD_NAMES =
     " ",
   ) as ReadonlyArray<keyof OcppWebSocketFields>;
 
-/** `observers` is the one public field; the others are `_name`. */
-function fieldKey(name: string): string {
-  return name === "observers" ? name : `_${name}`;
+const OWNER = Symbol("owner");
+interface Owned {
+  [OWNER]: Record<string, unknown>;
+}
+
+/**
+ * The accessors of the fields, once for all hosts: a host only knows its
+ * owner. `observers` is the one public field; the others are `_name`.
+ */
+const FIELD_ACCESSORS = Object.create(null) as object;
+for (const name of FIELD_NAMES) {
+  const key = name === "observers" ? name : `_${name}`;
+  Object.defineProperty(FIELD_ACCESSORS, name, {
+    enumerable: true,
+    get(this: Owned) {
+      return this[OWNER][key];
+    },
+    set(this: Owned, value: unknown) {
+      this[OWNER][key] = value;
+    },
+  });
 }
 
 /**
@@ -141,16 +159,7 @@ export function createHost(
   owner: object,
   callbacks: OcppWebSocketCallbacks,
 ): OcppWebSocketHost {
-  const fields = owner as Record<string, unknown>;
-  const host = { ...callbacks } as OcppWebSocketHost;
-  for (const name of FIELD_NAMES) {
-    Object.defineProperty(host, name, {
-      enumerable: true,
-      get: () => fields[fieldKey(name)],
-      set: (value: unknown) => {
-        fields[fieldKey(name)] = value;
-      },
-    });
-  }
-  return host;
+  const host = Object.create(FIELD_ACCESSORS) as Owned & OcppWebSocketHost;
+  host[OWNER] = owner as Record<string, unknown>;
+  return Object.assign(host, callbacks);
 }

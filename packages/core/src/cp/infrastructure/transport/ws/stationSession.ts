@@ -16,7 +16,7 @@ import {
   type ClientSocket,
   type SocketListener,
 } from "@open-ocpp-stack/ocpp-ts/transports/websocket";
-import { decodeFrame } from "@open-ocpp-stack/ocpp-ts/wire";
+import { decodeFrame, type OcppFrame } from "@open-ocpp-stack/ocpp-ts/wire";
 import { schemas as v16 } from "@open-ocpp-stack/ocpp-ts/validation/v16";
 import { schemas as v201 } from "@open-ocpp-stack/ocpp-ts/validation/v201";
 import { schemas as v21 } from "@open-ocpp-stack/ocpp-ts/validation/v21";
@@ -92,8 +92,9 @@ export interface StationSessionHooks {
    * The reply to a CALL of the session, before the session reads it: the
    * station observes it, and `true` takes it from the session (an
    * interceptor consumed it), whose CALL then waits until its deadline.
+   * `frame`: the text, decoded.
    */
-  readonly onReply: (raw: string) => boolean;
+  readonly onReply: (raw: string, frame: OcppFrame) => boolean;
   /**
    * Writes a text of the session through the network simulation, as the
    * station writes its own: `false`, or a throw, when it took none of it,
@@ -333,7 +334,7 @@ export function openStationSession(params: {
         const reply = replyOf(frame.raw);
         if (reply !== undefined) {
           if (reply[0] === 3) replies.set(reply[1], reply[2]);
-          return hooks.onReply(frame.raw);
+          return hooks.onReply(frame.raw, reply);
         }
         hooks.onText(frame.raw);
         return true;

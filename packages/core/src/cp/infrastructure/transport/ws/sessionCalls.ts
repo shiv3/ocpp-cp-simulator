@@ -1,5 +1,6 @@
 // Lot 5 of the migration to ocpp-ts: what a CALL the ocpp-ts session
 // correlated became, told to the station as the frame it would have read.
+import type { OcppFrame } from "@open-ocpp-stack/ocpp-ts/wire";
 import type { Logger } from "../../../shared/Logger";
 import { withoutUndefinedMembers } from "../../../shared/withoutUndefinedMembers";
 import { LogType } from "../../../shared/Logger";
@@ -12,7 +13,11 @@ import type { GenerationToken, Settlement } from "../network-sim";
 import type { OcppMessagePayload } from "../OCPPWebSocket";
 import type { OcppWebSocketHost } from "./socketHost";
 import type { SessionCallOutcome } from "./stationSession";
-import { interceptIncomingFrame, type MessageHandler } from "./wsNetworkSim";
+import {
+  logReceived,
+  takenByInterceptor,
+  type MessageHandler,
+} from "./wsNetworkSim";
 
 /** What the station's serial queue arms for a CALL it hands the session. */
 export interface SessionCallHandlers {
@@ -81,18 +86,16 @@ export class SessionCalls {
   /**
    * The reply to a CALL the session correlates, before the session reads
    * it: the station observes and logs it as any frame, and its interceptor
-   * may take it (`true`).
+   * may take it (`true`). `frame`: the text, decoded.
    */
-  public observeReply(raw: string): boolean {
+  public observeReply(raw: string, frame: OcppFrame): boolean {
     const { host } = this;
     host.observers.emit("frameReceived", { raw });
-    return (
-      interceptIncomingFrame(raw, {
-        logger: host.logger,
-        ocppVersion: host.ocppVersion,
-        intercept: (frame) => host.incomingInterceptor?.(frame) ?? false,
-      }) === null
-    );
+    logReceived(raw, host.logger);
+    return takenByInterceptor(frame, {
+      logger: host.logger,
+      intercept: (parsed) => host.incomingInterceptor?.(parsed) ?? false,
+    });
   }
 }
 

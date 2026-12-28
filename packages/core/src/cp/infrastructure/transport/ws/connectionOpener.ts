@@ -111,7 +111,7 @@ export class ConnectionOpener {
         clock: this.host.clock ?? realClock,
         hooks: {
           onText: (raw) => this.host.dispatchClaimed(raw),
-          onReply: (raw) => this.host.observeReply(raw),
+          onReply: (raw, frame) => this.host.observeReply(raw, frame),
           write: (raw, onSettled) =>
             this.host.controller.sendUpstream(raw, onSettled),
         },

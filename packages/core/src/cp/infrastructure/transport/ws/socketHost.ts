@@ -4,6 +4,7 @@
  * methods they call back. The fields stay on `OCPPWebSocket` (tests read them
  * there); the collaborators hold this object, never the facade itself.
  */
+import type { OcppFrame } from "@open-ocpp-stack/ocpp-ts/wire";
 import type { StationSession } from "./stationSession";
 import type { Logger } from "../../../shared/Logger";
 import type { SimClock, TimerHandle } from "../../../shared/clock";
@@ -116,7 +117,7 @@ export interface OcppWebSocketCallbacks {
    * The reply to a CALL of the session, observed before the session reads
    * it: `true` when the interceptor took it.
    */
-  observeReply(raw: string): boolean;
+  observeReply(raw: string, frame: OcppFrame): boolean;
 }
 
 export type OcppWebSocketHost = OcppWebSocketFields & OcppWebSocketCallbacks;

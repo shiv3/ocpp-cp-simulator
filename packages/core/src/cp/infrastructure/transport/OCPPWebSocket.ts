@@ -269,7 +269,7 @@ export class OCPPWebSocket implements ChargePointSocket {
       reportClose: (token, ev) => this._closer.reportClose(token, ev),
       clearHandshakeTimer: () => this.clearHandshakeTimer(),
       dispatchClaimed: (raw) => this.dispatchClaimed(raw),
-      observeReply: (raw) => this._sessionCalls.observeReply(raw),
+      observeReply: (raw, frame) => this._sessionCalls.observeReply(raw, frame),
     });
     // Read by the collaborators through `host` (ws/socketHost.ts) only.
     void [

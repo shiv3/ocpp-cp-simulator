@@ -19,10 +19,7 @@ import {
   OCPPErrorCodeV201,
 } from "@ocpp-cp-simulator/ocpp/enums";
 import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
-import {
-  violationKind,
-  type ViolationKind,
-} from "@ocpp-cp-simulator/ocpp-rpc/index";
+import { violationKind, type ViolationKind } from "./violationKind";
 import { responseSchemaVersion } from "../engine/responseValidation";
 import {
   redactSensitiveText,

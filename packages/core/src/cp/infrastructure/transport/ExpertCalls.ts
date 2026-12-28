@@ -7,7 +7,7 @@ import { OcppCallNoAnswerError } from "../../domain/errors/OcppCallErrors";
 import { realClock } from "../../shared/clock";
 import type { SimClock } from "../../shared/clock";
 import { CallWaiters } from "./CallWaiters";
-import { encodeCallFrame } from "./callFrame";
+import { expertCall } from "../../domain/transport/expertFrames";
 
 /** The fields of a CALLERROR, as a CSMS may (not) send them. */
 export interface CallErrorFields {
@@ -58,11 +58,9 @@ export class ExpertCalls {
     messageId: string,
     request: ResolvedOcppCallRequest,
   ): Promise<OcppCallOutcome> {
-    const sentFrame = encodeCallFrame(
-      messageId,
-      request.action,
-      request.payload,
-    );
+    // An id still in flight keeps its call: the second one is refused.
+    if (this._waiters.has(messageId)) return this._waiters.register(messageId);
+    const sentFrame = expertCall(messageId, request.action, request.payload);
     this._calls.set(messageId, {
       sentFrame,
       applyResponse: request.applyResponse ?? false,

@@ -9,9 +9,9 @@ import {
 } from "../security/get15118EVCertificate";
 import type { Outbox } from "../transport/Outbox";
 import {
-  encodeCallResultError,
-  encodeSend,
-} from "@ocpp-cp-simulator/ocpp-rpc/index";
+  expertCallResultError as encodeCallResultError,
+  expertSend as encodeSend,
+} from "../transport/expertFrames";
 import type { OcppCallActions } from "../transport/OcppCallActions";
 import type { RawFrameSink } from "../transport/RawFrameSink";
 import type {

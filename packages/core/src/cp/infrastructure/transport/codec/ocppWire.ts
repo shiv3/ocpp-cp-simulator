@@ -16,7 +16,7 @@ import {
   type Payload,
   type RpcErrorCode,
 } from "@open-ocpp-stack/ocpp-ts/wire";
-import { encodeCallError as encodeRawCallError } from "@ocpp-cp-simulator/ocpp-rpc/index";
+import { expertCallError as encodeRawCallError } from "../../../domain/transport/expertFrames";
 import { OCPP_2_1, isOcpp2Version } from "../../../domain/types/OcppVersion";
 import {
   isPayload,

@@ -611,6 +611,12 @@ export class ReservationManager {
    */
   dispose(): void {
     this.stopCleanupTimer();
+    this.clearAll();
+  }
+
+  /** Forget every reservation, without a status report (a reboot of a
+   *  station that does not keep them). The sweep goes on. */
+  clearAll(): void {
     this.timers.cancelKind(RESERVATION_EXPIRY);
     this.state.put("reservations", undefined);
   }

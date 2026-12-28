@@ -473,6 +473,7 @@ export function configSetNodeDataToForm(
     ...baseToForm(nodeData),
     key: stringValue(data.key),
     value: stringValue(data.value),
+    failIfRefused: optionalBoolean(data.failIfRefused),
   });
 }
 
@@ -483,6 +484,7 @@ export function configSetFormToNodeData(
     ...baseFromForm(formData),
     key: stringValue(formData.key),
     value: stringValue(formData.value),
+    ...(formData.failIfRefused === true ? { failIfRefused: true } : {}),
   };
 }
 

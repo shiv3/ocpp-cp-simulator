@@ -380,5 +380,11 @@
   "templates.tariff-running-cost-201.name": "料金とコスト (2.0.1): 充電中の途中料金",
   "templates.tariff-running-cost-201.description": "取引 (認証が先、その後プラグインと充電) を実行し、停止前に CSMS が途中料金を報告したことを確認します。CostUpdatedRequest か TransactionEventResponse の totalCost のどちらでも構いません (I02.FR.01)。ステーションは CostUpdated に空の CostUpdatedResponse で応答し、料金をコネクターに保持します (tariffCost.runningCost)。コネクターに途中料金がなければ不合格です。TC_I_01_CSMS の流れです。トークンに料金設定のある CSMS が必要です。オプトイン: タグ tariff、既定のスイートには含まれません。",
   "templates.tariff-final-cost-201.name": "料金とコスト (2.0.1): 充電後の最終料金",
-  "templates.tariff-final-cost-201.description": "短い取引を実行し、CSMS が Ended の TransactionEvent に totalCost で応答したことを確認します (I03.FR.02、無料の取引は 0.00、I03.FR.04)。ステーションは停止後もそれをコネクターに保持します (tariffCost.finalCost)。応答に totalCost がなければ不合格です。TC_I_02_CSMS の流れです。トークンに電力量料金のある CSMS が必要です。オプトイン: タグ tariff、既定のスイートには含まれません。"
+  "templates.tariff-final-cost-201.description": "短い取引を実行し、CSMS が Ended の TransactionEvent に totalCost で応答したことを確認します (I03.FR.02、無料の取引は 0.00、I03.FR.04)。ステーションは停止後もそれをコネクターに保持します (tariffCost.finalCost)。応答に totalCost がなければ不合格です。TC_I_02_CSMS の流れです。トークンに電力量料金のある CSMS が必要です。オプトイン: タグ tariff、既定のスイートには含まれません。",
+  "templates.station-option-boot-every-reconnect-201.name": "ステーションオプション (2.0.1): 再接続のたびに起動",
+  "templates.station-option-boot-every-reconnect-201.description": "この実行の間、ステーションオプション boot.onReconnect を always にし、接続が切れて戻る (CSMS 側から切断するか、ネットワークシミュレーションの手動切断ルールで) のを待ち、Available を待ちます。再接続後にステーションが BootNotification を送れば合格です。既定の設定のステーションは BootNotification なしで再開する (OCPP-J Part 4 5.4) ため、送られなければオプションが効いていません。オプトイン: タグ station-option、既定のスイートには含まれません。",
+  "templates.station-option-reservation-lost-on-boot-201.name": "ステーションオプション (2.0.1): 起動で予約が消える",
+  "templates.station-option-reservation-lost-on-boot-201.description": "この実行の間、reservations.lostOn を boot にし、CSMS が EVSE 1 を予約するのを待ち、ステーションを再起動して Available を待ちます。再起動後にコネクターが再び Available になれば (ステーションが起動時に予約を忘れた) 合格です。既定の設定のステーションは予約を保持し (OCPP 2.0.1 B01.FR.13、B11.FR.05) 再び Reserved を報告するため、Available の待機がタイムアウトし、オプションが効いていなければ不合格です。オプトイン: タグ station-option、既定のスイートには含まれません。",
+  "templates.station-option-switch-mid-run-201.name": "ステーションオプション (2.0.1): 実行中に切り替え",
+  "templates.station-option-switch-mid-run-201.description": "ステーションを現状のまま一度接続断・再接続させ、DataTransfer で目印を付け、実行の途中で boot.onReconnect を always に切り替え、もう一度接続断・再接続させます。目印の後に BootNotification が続けば合格です。オプションは次回の開始ではなく、すぐに効いたことになります。オプトイン: タグ station-option、既定のスイートには含まれません。"
 }

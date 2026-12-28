@@ -6,12 +6,14 @@ import type { Database } from "../../domain/persistence/Database";
 import { parseStoredFacts } from "../../domain/connector/storedConnectorFacts";
 import { parseStoredJson } from "./parseStoredJson";
 import { buildUpsert } from "./upsert";
+import { checkpointsOf } from "./checkpoints";
 import { withTransaction } from "./transaction";
 import type {
   OCPPAvailability,
   OCPPStatus,
 } from "../../domain/types/OcppTypes";
 import type {
+  CheckpointSchedule,
   ConnectorRuntimeRepository,
   ConnectorRuntimeSnapshot,
   ScenarioPositionSnapshot,
@@ -43,7 +45,11 @@ interface ConnectorRuntimeRow {
  * driven by OCPP and changes too often to track as relational columns.
  */
 export class SqliteConnectorRuntimeRepository implements ConnectorRuntimeRepository {
-  constructor(private readonly database: Database) {}
+  readonly checkpoints: CheckpointSchedule;
+
+  constructor(private readonly database: Database) {
+    this.checkpoints = checkpointsOf(database);
+  }
 
   load(cpId: string, connectorId: number): ConnectorRuntimeSnapshot | null {
     const row = this.database.get<ConnectorRuntimeRow>(

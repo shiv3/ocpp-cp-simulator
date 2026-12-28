@@ -107,6 +107,7 @@ import type {
 import {
   RpcFailure,
   type EventEnvelope,
+  type EventKind,
   type Labels,
   type Params,
   type Result,
@@ -1246,8 +1247,9 @@ export class RemoteChargePointService implements ChargePointService {
   subscribeRawEvents(
     scope: string,
     handler: (event: EventEnvelope) => void,
+    events?: readonly EventKind[],
   ): Promise<() => void> {
-    return this.transport.subscribeRawEvents(scope, handler);
+    return this.transport.subscribeRawEvents(scope, handler, events);
   }
 
   dispose(): void {

@@ -6,6 +6,7 @@ import {
   type Socket as SocketIoSocket,
 } from "socket.io";
 import { handleJsonCommand } from "../jsonMode";
+import { kindRoom } from "./eventScopes";
 import { parseRpcParams } from "./rpcParams";
 import {
   INFLIGHT_CAP,
@@ -207,7 +208,8 @@ interface SocketRpcState {
   inFlight: number;
   tokens: number;
   lastRefillMs: number;
-  joinedScopes: Set<string>;
+  /** The rooms joined for each scope. */
+  joinedScopes: Map<string, string[]>;
   principal: authz.Principal | null;
 }
 
@@ -286,7 +288,7 @@ export function registerSocketHandlers(
       inFlight: 0,
       tokens: rpcRatePerSec,
       lastRefillMs: Date.now(),
-      joinedScopes: new Set(),
+      joinedScopes: new Map(),
       principal: authz.socketPrincipal(socket, runtimeDeps.principal),
     };
 
@@ -822,7 +824,7 @@ async function subscribeSocket(
   socket: SocketIoSocket,
   state: SocketRpcState,
   deps: RuntimeSocketIoDeps,
-  { scope, snapshot = "full" }: Params<"events.subscribe">,
+  { scope, snapshot = "full", events }: Params<"events.subscribe">,
 ): Promise<SubscribeResult> {
   authz.authorizeSubscription(state.principal, scope); // before probing cpIds
   if (!isValidSubscribeScope(deps.registry, scope)) {
@@ -832,8 +834,14 @@ async function subscribeSocket(
     throw new RpcFailure("invalid_params", "");
   }
 
-  void socket.join(scope);
-  state.joinedScopes.add(scope);
+  const rooms = events
+    ? [...new Set(events)].map((kind) => kindRoom(scope, kind))
+    : [scope];
+  const before = state.joinedScopes.get(scope) ?? [];
+  // Join first: a station somebody goes on following does not stop meanwhile.
+  void socket.join(rooms);
+  for (const room of before) if (!rooms.includes(room)) void socket.leave(room);
+  state.joinedScopes.set(scope, rooms);
   const result = await captureSubscribeSnapshot(deps, scope, snapshot);
   const parsed = subscribeResultSchema.safeParse(result);
   if (!parsed.success) throw new Error("subscribe snapshot failed validation");
@@ -846,7 +854,8 @@ function unsubscribeSocket(
   { scope }: Params<"events.unsubscribe">,
 ): void {
   authz.authorizeMethod(state.principal, "events.unsubscribe");
-  void socket.leave(scope);
+  for (const room of state.joinedScopes.get(scope) ?? [])
+    void socket.leave(room);
   state.joinedScopes.delete(scope);
 }
 

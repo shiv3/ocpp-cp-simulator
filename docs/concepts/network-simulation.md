@@ -352,7 +352,7 @@ frames still go to the controller directly, synchronously, with their
 settlements.
 
 The session correlates the actions in `SESSION_ACTIONS_V16`
-(`v16/sessionCallsV16.ts`), Heartbeat, StatusNotification and Authorize so far. Their CALLs still leave through
+(`v16/sessionCallsV16.ts`), Heartbeat, StatusNotification, Authorize and BootNotification so far. Their CALLs still leave through
 the station's serial queue, one at a time, but the session correlates the
 reply and times the CALL out after 30 s of the station's clock. The reply is
 logged, observed and offered to the interceptor before the session reads it

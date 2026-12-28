@@ -7,7 +7,7 @@ import { answerEverythingElse, stationFor } from "./stationHarness";
 
 /**
  * Lot 5 of the migration to ocpp-ts: on 1.6 the ocpp-ts session correlates
- * the CALLs of `SESSION_ACTIONS_V16` (Heartbeat, StatusNotification, Authorize), and the station's serial queue
+ * the CALLs of `SESSION_ACTIONS_V16` (Heartbeat, StatusNotification, Authorize, BootNotification), and the station's serial queue
  * still decides when each one goes (OCPP-J 1.6 §4.1.1, one CALL at a time).
  * What changes owner is the answer and the timeout; what the CSMS sees must
  * not change.
@@ -66,8 +66,13 @@ async function booted(clock?: VirtualClock): Promise<{
 const settle = () => Bun.sleep(150);
 
 describe("1.6 CALLs through the ocpp-ts session", () => {
-  it("the boot's StatusNotifications go through the session, and are answered", async () => {
+  it("the boot's BootNotification and StatusNotifications go through the session, and are answered", async () => {
     const { csms, cp } = await booted();
+    const boots = csms.received.filter(
+      (f) => f[0] === 2 && f[2] === "BootNotification",
+    );
+    expect(boots).toHaveLength(1);
+    expect(viaSession).toContain(boots[0][1]);
     const statuses = csms.received.filter(
       (f) => f[0] === 2 && f[2] === "StatusNotification",
     );

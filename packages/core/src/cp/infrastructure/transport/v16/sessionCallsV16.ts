@@ -13,6 +13,7 @@ export const SESSION_ACTIONS_V16: ReadonlySet<OCPPAction> = new Set([
   OCPPAction.Heartbeat,
   OCPPAction.StatusNotification,
   OCPPAction.Authorize,
+  OCPPAction.BootNotification,
 ]);
 
 /** What the serial queue writes its CALLs with. `callThroughSession` is

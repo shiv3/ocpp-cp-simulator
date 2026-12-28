@@ -1,12 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import {
-  isValidMeterValuesRequestV201,
-  isValidTransactionEventRequestV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidMeterValuesRequestV21,
-  isValidTransactionEventRequestV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { MockCsms, OcppFrame } from "./mockCsms";
 import { startMockCsms } from "./mockCsms";
@@ -16,6 +8,28 @@ import {
   callOf,
   callsOf,
 } from "./stationHarness";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidMeterValuesRequestV201 = payloadGuard(
+  "2.0.1",
+  "MeterValues",
+  "request",
+);
+const isValidTransactionEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "TransactionEvent",
+  "request",
+);
+const isValidMeterValuesRequestV21 = payloadGuard(
+  "2.1",
+  "MeterValues",
+  "request",
+);
+const isValidTransactionEventRequestV21 = payloadGuard(
+  "2.1",
+  "TransactionEvent",
+  "request",
+);
 
 /**
  * #347: with `txUpdatedMeterValues` on, an OCPP 2.x station sends the

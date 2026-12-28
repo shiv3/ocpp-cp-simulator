@@ -497,16 +497,16 @@ and nothing else moved. It removes no protocol code: the adapter
 which other paths still use. Deleting them is a separate milestone, with these
 targets (line counts at lot 1):
 
-| Local code                                                                                       | Still used by                                                                                                                                                                            | SDK replacement                                                | Deletion target                               |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------- |
-| `ocpp-rpc/src/frames.ts` (291): CALL, CALLERROR, SEND, CALLRESULTERROR encoders and a decoder    | none since lot 9a: the expert frames are `domain/transport/expertFrames.ts`, `callFrame.ts` is deleted                                                                                   | none for frames written as given; `encodeFrame` for valid ones | delete with the package (lot 9d)              |
-| `ocpp-rpc/src/malformedFrames.ts` (57)                                                           | `RpcEndpoint` only: production takes the SDK's verdicts                                                                                                                                  | `decodeFrame`'s diagnostic                                     | delete with `RpcEndpoint`                     |
-| `ocpp-rpc/src/RpcEndpoint.ts` (463), `platformClock.ts` (21); `typed.ts` (191) deleted in lot 9b | the package's own tests: no production consumer                                                                                                                                          | `/rpc` sessions                                                | delete; nothing to migrate                    |
-| `ocpp-rpc/src/CallWaiters.ts` (64)                                                               | none since lot 9a: `transport/CallWaiters.ts` is core's own; the CALL is correlated by the SDK session (lots 5, 6), the waiters only hand its outcome to a DataTransfer or expert caller | the SDK session's pending calls                                | delete with the package (lot 9d)              |
-| `ocpp-rpc/src/dialects.ts` (65), `violationKind.ts` (57), `validation.ts` (76)                   | none since lot 9a: `violationKind` moved to `verification/violationKind.ts`                                                                                                              | `/validation` and `rpcErrorCodes`                              | delete with the package (lot 9d)              |
-| `codec/validateV16.ts`, `validateV201.ts`, `validateV21.ts`, `validateV2x.ts` (259)              | inbound and outbound schema checks                                                                                                                                                       | `/validation`                                                  | the validation lot                            |
-| `packages/ocpp` (`validate.ts` 231, `schemaSources.ts` 2,350, generated types and enums)         | 92 production files import it                                                                                                                                                            | `/model` types, `/validation` schemas                          | the types lot, last: it touches every handler |
-| `OCPPMessageType` re-exported by `domain/types/OcppTypes.ts`                                     | defined there since lot 9a; the message handlers and the expert frames                                                                                                                   | the SDK's frame kinds (`decodeFrame`)                          | stays: the expert frames number their kind    |
+| Local code                                                                                                                                   | Still used by                                                                                                                                                                            | SDK replacement                                                | Deletion target                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------- |
+| `ocpp-rpc/src/frames.ts` (291): CALL, CALLERROR, SEND, CALLRESULTERROR encoders and a decoder                                                | none since lot 9a: the expert frames are `domain/transport/expertFrames.ts`, `callFrame.ts` is deleted                                                                                   | none for frames written as given; `encodeFrame` for valid ones | delete with the package (lot 9d)              |
+| `ocpp-rpc/src/malformedFrames.ts` (57)                                                                                                       | `RpcEndpoint` only: production takes the SDK's verdicts                                                                                                                                  | `decodeFrame`'s diagnostic                                     | delete with `RpcEndpoint`                     |
+| `ocpp-rpc/src/RpcEndpoint.ts` (463), `platformClock.ts` (21); `typed.ts` (191) deleted in lot 9b                                             | the package's own tests: no production consumer                                                                                                                                          | `/rpc` sessions                                                | delete; nothing to migrate                    |
+| `ocpp-rpc/src/CallWaiters.ts` (64)                                                                                                           | none since lot 9a: `transport/CallWaiters.ts` is core's own; the CALL is correlated by the SDK session (lots 5, 6), the waiters only hand its outcome to a DataTransfer or expert caller | the SDK session's pending calls                                | delete with the package (lot 9d)              |
+| `ocpp-rpc/src/dialects.ts` (65), `violationKind.ts` (57), `validation.ts` (76)                                                               | none since lot 9a: `violationKind` moved to `verification/violationKind.ts`                                                                                                              | `/validation` and `rpcErrorCodes`                              | delete with the package (lot 9d)              |
+| `codec/validateV16.ts`, `validateV201.ts`, `validateV21.ts`, `validateV2x.ts` (259)                                                          | inbound and outbound schema checks                                                                                                                                                       | `/validation`                                                  | the validation lot                            |
+| `packages/ocpp` (`validate.ts` 231, moved to core's `shared/ocppPayloads.ts` in lot 9c; `schemaSources.ts` 2,350, generated types and enums) | 92 production files import it                                                                                                                                                            | `/model` types, `/validation` schemas                          | the types lot, last: it touches every handler |
+| `OCPPMessageType` re-exported by `domain/types/OcppTypes.ts`                                                                                 | defined there since lot 9a; the message handlers and the expert frames                                                                                                                   | the SDK's frame kinds (`decodeFrame`)                          | stays: the expert frames number their kind    |
 
 The SOAP lot ([#1748](https://github.com/shiv3/ocpp-cp-simulator/pull/1748))
 is the one that deletes code at once (`soapXmlParser.ts`, the dialects' field
@@ -630,11 +630,20 @@ Lot 4 of the migration (open-ocpp-stack/ocpp-ts#111, #1749): every payload
 check of the station is the SDK's `createValidator`, one per version, over the
 SDK's copy of the OCA schemas. That copy is the same JSON as
 `packages/ocpp/vendor/ocpp-schemas/`: all 387 request and response schemas of
-1.6, 2.0.1 and 2.1 compare equal. `packages/ocpp/src/validate.ts` (generated)
+1.6, 2.0.1 and 2.1 compare equal. `packages/core/src/cp/shared/ocppPayloads.ts`
 holds the three validators and `payloadViolation(version, action, direction,
 payload)`, which returns the SDK's error code and the issues, each with a
-message written from its diagnostic. The `isValid*` guards and
-`actionValidator*` maps call the same validators. Ajv is gone from
+message written from its diagnostic. `payloadGuard(version, action, kind)` is
+the typed guard of one payload and `requestGuards(version)` the guard of every
+action's request, over the same validators. Until lot 9c (#1750) the module was
+generated as `packages/ocpp/src/validate.ts`, with one generated guard per
+schema (`isValidAuthorizeRequestV16`, ...) and one `actionValidator*` map per
+version; a file that used a guard now declares it,
+`const isValidAuthorizeRequestV16 = payloadGuard("1.6", "Authorize", "request")`,
+and the 384 generated guards answered as these do on every schema
+(checked when they were replaced). The generator still writes
+`validate.ts` for `packages/ocpp-rpc`'s test support until both packages go
+(lot 9d). Ajv is gone from
 `packages/ocpp`; the root still uses it for the scenario schema.
 
 Consumers moved onto it:
@@ -667,7 +676,7 @@ verdict agrees, `multipleOf` 0.3 included. The differences:
 | Formats on outgoing warnings and behavior responses        | not checked                                                        | not checked (`formats: "ignore"`, alpha.7, #476)    | restored after #1817: a malformed date there may be a deliberate negative test |
 | Description text                                           | Ajv's (`must be integer`, `must NOT have more than 20 characters`) | the pointer and the rule, no expected type or bound | known limit, open-ocpp-stack/ocpp-ts#475                                       |
 
-**Format policy.** `packages/ocpp/src/validate.ts` holds two validators per
+**Format policy.** `shared/ocppPayloads.ts` holds two validators per
 version, and `payloadViolation(..., formats)` picks one (`"check"` by
 default). Formats are checked where the station enforces or diagnoses: an
 inbound CALL on every version, its admission to the handler and its error

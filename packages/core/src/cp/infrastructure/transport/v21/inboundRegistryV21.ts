@@ -1,21 +1,3 @@
-import {
-  actionValidatorV21,
-  isValidAFRRSignalRequestV21,
-  isValidAdjustPeriodicEventStreamRequestV21,
-  isValidChangeTransactionTariffRequestV21,
-  isValidClearDERControlRequestV21,
-  isValidClearTariffsRequestV21,
-  isValidGetDERControlRequestV21,
-  isValidGetPeriodicEventStreamRequestV21,
-  isValidGetTariffsRequestV21,
-  isValidNotifyAllowedEnergyTransferRequestV21,
-  isValidNotifyWebPaymentStartedRequestV21,
-  isValidRequestBatterySwapRequestV21,
-  isValidSetDERControlRequestV21,
-  isValidSetDefaultTariffRequestV21,
-  isValidUpdateDynamicScheduleRequestV21,
-  isValidUsePriorityChargingRequestV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import type {
   AdjustPeriodicEventStreamResponse as AdjustPeriodicEventStreamResponseV21,
   ClearDERControlRequest as ClearDERControlRequestV21,
@@ -52,6 +34,84 @@ import {
   handleNotifyAllowedEnergyTransferV21,
 } from "./v2xMessagesV21";
 import { derControlsOf, isBidirectionalStation } from "./v2xStationState";
+import { payloadGuard, requestGuards } from "../../../shared/ocppPayloads";
+
+const actionValidatorV21 = requestGuards("2.1");
+const isValidAFRRSignalRequestV21 = payloadGuard(
+  "2.1",
+  "AFRRSignal",
+  "request",
+);
+const isValidAdjustPeriodicEventStreamRequestV21 = payloadGuard(
+  "2.1",
+  "AdjustPeriodicEventStream",
+  "request",
+);
+const isValidChangeTransactionTariffRequestV21 = payloadGuard(
+  "2.1",
+  "ChangeTransactionTariff",
+  "request",
+);
+const isValidClearDERControlRequestV21 = payloadGuard(
+  "2.1",
+  "ClearDERControl",
+  "request",
+);
+const isValidClearTariffsRequestV21 = payloadGuard(
+  "2.1",
+  "ClearTariffs",
+  "request",
+);
+const isValidGetDERControlRequestV21 = payloadGuard(
+  "2.1",
+  "GetDERControl",
+  "request",
+);
+const isValidGetPeriodicEventStreamRequestV21 = payloadGuard(
+  "2.1",
+  "GetPeriodicEventStream",
+  "request",
+);
+const isValidGetTariffsRequestV21 = payloadGuard(
+  "2.1",
+  "GetTariffs",
+  "request",
+);
+const isValidNotifyAllowedEnergyTransferRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyAllowedEnergyTransfer",
+  "request",
+);
+const isValidNotifyWebPaymentStartedRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyWebPaymentStarted",
+  "request",
+);
+const isValidRequestBatterySwapRequestV21 = payloadGuard(
+  "2.1",
+  "RequestBatterySwap",
+  "request",
+);
+const isValidSetDERControlRequestV21 = payloadGuard(
+  "2.1",
+  "SetDERControl",
+  "request",
+);
+const isValidSetDefaultTariffRequestV21 = payloadGuard(
+  "2.1",
+  "SetDefaultTariff",
+  "request",
+);
+const isValidUpdateDynamicScheduleRequestV21 = payloadGuard(
+  "2.1",
+  "UpdateDynamicSchedule",
+  "request",
+);
+const isValidUsePriorityChargingRequestV21 = payloadGuard(
+  "2.1",
+  "UsePriorityCharging",
+  "request",
+);
 
 // Shared actions whose 2.1 payload differs from 2.0.1's.
 const V21_SHARED_HANDLERS: Readonly<

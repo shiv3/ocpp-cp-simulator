@@ -1,18 +1,6 @@
 import "reflect-metadata";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  isValidCertificateSignedResponseV201,
-  isValidCertificateSignedResponseV21,
-  isValidGetCertificateStatusRequestV201,
-  isValidGetCertificateStatusRequestV21,
-  isValidSecurityEventNotificationRequestV201,
-  isValidSecurityEventNotificationRequestV21,
-  isValidSignCertificateRequestV201,
-  isValidSignCertificateRequestV21,
-  isValidTriggerMessageResponseV201,
-  isValidTriggerMessageResponseV21,
-} from "@ocpp-cp-simulator/ocpp/index";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { defaultConfiguration } from "../../../domain/charge-point/Configuration";
 import { ConfigurationStore } from "../../../domain/charge-point/ConfigurationStore";
@@ -31,6 +19,58 @@ import { OCPPMessageHandlerV201 } from "../OCPPMessageHandlerV201";
 import type { OCPPWebSocket } from "../OCPPWebSocket";
 import { buildV201InboundRegistry } from "../v201/inboundRegistryV201";
 import { buildV21InboundRegistry } from "../v21/inboundRegistryV21";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidCertificateSignedResponseV201 = payloadGuard(
+  "2.0.1",
+  "CertificateSigned",
+  "response",
+);
+const isValidCertificateSignedResponseV21 = payloadGuard(
+  "2.1",
+  "CertificateSigned",
+  "response",
+);
+const isValidGetCertificateStatusRequestV201 = payloadGuard(
+  "2.0.1",
+  "GetCertificateStatus",
+  "request",
+);
+const isValidGetCertificateStatusRequestV21 = payloadGuard(
+  "2.1",
+  "GetCertificateStatus",
+  "request",
+);
+const isValidSecurityEventNotificationRequestV201 = payloadGuard(
+  "2.0.1",
+  "SecurityEventNotification",
+  "request",
+);
+const isValidSecurityEventNotificationRequestV21 = payloadGuard(
+  "2.1",
+  "SecurityEventNotification",
+  "request",
+);
+const isValidSignCertificateRequestV201 = payloadGuard(
+  "2.0.1",
+  "SignCertificate",
+  "request",
+);
+const isValidSignCertificateRequestV21 = payloadGuard(
+  "2.1",
+  "SignCertificate",
+  "request",
+);
+const isValidTriggerMessageResponseV201 = payloadGuard(
+  "2.0.1",
+  "TriggerMessage",
+  "response",
+);
+const isValidTriggerMessageResponseV21 = payloadGuard(
+  "2.1",
+  "TriggerMessage",
+  "response",
+);
 
 /**
  * #537: TriggerMessage SignChargingStationCertificate / SignV2GCertificate

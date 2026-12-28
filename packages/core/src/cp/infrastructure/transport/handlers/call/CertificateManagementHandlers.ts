@@ -10,17 +10,29 @@ import type {
   InstallCertificateResponse as InstallCertificateResponseV16,
 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import {
-  isValidDeleteCertificateRequestV16,
-  isValidGetInstalledCertificateIdsRequestV16,
-  isValidInstallCertificateRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
-import {
   isCertificateInBundle,
   type CertificateHashData,
 } from "../../../../domain/security/certificateHash";
 import { LogType } from "../../../../shared/Logger";
 import { rootUseFromV16, rootUseToV16 } from "../../certificateUseMapping";
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidDeleteCertificateRequestV16 = payloadGuard(
+  "1.6",
+  "DeleteCertificate",
+  "request",
+);
+const isValidGetInstalledCertificateIdsRequestV16 = payloadGuard(
+  "1.6",
+  "GetInstalledCertificateIds",
+  "request",
+);
+const isValidInstallCertificateRequestV16 = payloadGuard(
+  "1.6",
+  "InstallCertificate",
+  "request",
+);
 
 x509.cryptoProvider.set(globalThis.crypto as Crypto);
 

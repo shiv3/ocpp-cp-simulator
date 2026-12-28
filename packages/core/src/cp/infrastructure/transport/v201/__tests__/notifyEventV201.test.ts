@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { isValidNotifyEventRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
-import { isValidNotifyEventRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import type { MonitoringEvent } from "../../../../domain/monitoring/MonitorEvaluation";
 import type { VariableMonitor } from "../../../../domain/monitoring/VariableMonitor";
 import { buildNotifyEventRequests } from "../notifyEventV201";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidNotifyEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidNotifyEventRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyEvent",
+  "request",
+);
 
 const DIALECTS = [
   { dialect: "v201", valid: isValidNotifyEventRequestV201 },

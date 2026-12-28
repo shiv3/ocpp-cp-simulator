@@ -150,12 +150,7 @@ async function writeGenerated(path: string, contents: string): Promise<void> {
   await writeFile(path, `${contents.trimEnd()}\n`, "utf8");
 }
 
-/**
- * The payload types are the SDK's (open-ocpp-stack/ocpp-ts#111, lot 3): one
- * import of `@open-ocpp-stack/ocpp-ts/model/<version>` that names each SDK
- * type under the simulator's versioned name. A SEND action of 2.1 has no
- * response, and the SDK names its payload after the action.
- */
+/** The SDK's kinds of payload schema: a 2.1 SEND has no response. */
 type SdkKind = "request" | "response" | "send";
 
 /** The SDK's kind of a vendored schema, from the SDK's action catalog: a
@@ -170,18 +165,6 @@ function sdkKindOf(spec: MessageSpec): SdkKind {
     catalog[spec.action]!.SEND.length > 0
     ? "send"
     : "request";
-}
-
-function sdkName(spec: MessageSpec): string {
-  return sdkKindOf(spec) === "send"
-    ? spec.action
-    : spec.typeName.slice(0, -spec.versionSuffix.length);
-}
-
-function sdkTypeImport(version: Version, specs: MessageSpec[]): string {
-  const names = specs.map((spec) => `${sdkName(spec)} as ${spec.typeName}`);
-
-  return `import type { ${names.join(", ")} } from "@open-ocpp-stack/ocpp-ts/model/${version}";`;
 }
 
 async function writeSchemasFile(
@@ -208,47 +191,12 @@ ${entries.join("\n")}
   );
 }
 
-async function writeValidatorsFile(
-  version: Version,
-  specs: MessageSpec[],
-): Promise<void> {
-  const versionDir = join(outputDir, version);
-  const suffix = versionSuffixes[version];
-  const validators = specs.map((spec) => {
-    const kind = sdkKindOf(spec);
-    return `export const isValid${spec.typeName} = (
-  data: unknown,
-): data is ${spec.typeName} =>
-  ocppValidator${suffix}.validate(${JSON.stringify(spec.action)}, ${JSON.stringify(kind)}, data).ok;`;
-  });
-  const requestSpecs = specs.filter((spec) => spec.kind === "Request");
-  const actionEntries = requestSpecs.map((spec) => {
-    return `  ${JSON.stringify(spec.action)}: isValid${spec.typeName},`;
-  });
-
-  await writeGenerated(
-    join(versionDir, "validators.ts"),
-    `${generatedHeader}import { ocppValidator${suffix} } from "../validate";
-${sdkTypeImport(version, specs)}
-
-${validators.join("\n\n")}
-
-export const actionValidator${suffix}: Record<
-  string,
-  (data: unknown) => boolean
-> = {
-${actionEntries.join("\n")}
-};`,
-  );
-}
-
 async function writeVersionIndex(version: Version): Promise<void> {
   // The payload types are imported from the SDK where they are used (lot 9b,
-  // #1750): the index no longer re-exports them under versioned names.
+  // #1750), and the payload guards are core's `payloadGuard` (lot 9c).
   await writeGenerated(
     join(outputDir, version, "index.ts"),
     `${generatedHeader}export * from "./schemas";
-export * from "./validators";
 export type * from "./actions";`,
   );
 }
@@ -857,23 +805,6 @@ export * from "./v21";`,
   );
 }
 
-async function writeCompatibilityModules(): Promise<void> {
-  await writeGenerated(
-    join(outputDir, "validation", "index.ts"),
-    `${generatedHeader}export { hasPayloadSchema, payloadViolation } from "../validate";
-export * from "./v16";
-export * from "./v201";
-export * from "./v21";`,
-  );
-
-  for (const version of versions) {
-    await writeGenerated(
-      join(outputDir, "validation", version, "index.ts"),
-      `${generatedHeader}export * from "../../${version}/validators";`,
-    );
-  }
-}
-
 function formatOutput(): void {
   const prettierBin = join(
     rootDir,
@@ -927,7 +858,6 @@ async function main(): Promise<void> {
     }
 
     await writeSchemasFile(version, specs);
-    await writeValidatorsFile(version, specs);
     await writeActionsFile(version);
     await writeVersionIndex(version);
   }
@@ -937,7 +867,6 @@ async function main(): Promise<void> {
   await writeValidateModule();
   await writeEnumsModule();
   await writeRootIndex();
-  await writeCompatibilityModules();
   formatOutput();
 
   const counts = versions.map((version) => {

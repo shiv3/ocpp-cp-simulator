@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { actionValidatorV16 } from "@ocpp-cp-simulator/ocpp/v16/validators";
-import * as validators from "@ocpp-cp-simulator/ocpp/v16/validators";
 import { OCPPAction } from "../OcppTypes";
+import { requestGuards } from "../../../shared/ocppPayloads";
+
+const actionValidatorV16 = requestGuards("1.6");
 
 const securityActions = [
   OCPPAction.SecurityEventNotification,
@@ -19,17 +20,10 @@ const securityActions = [
 ] as const;
 
 describe("OCPPAction security extension constants", () => {
-  it("use exact OCPP action names and map to generated v16 validators", () => {
+  it("use exact OCPP action names, each with a 1.6 request schema", () => {
     for (const action of securityActions) {
       expect(action).toBe(OCPPAction[action as keyof typeof OCPPAction]);
-
-      const exportName = `isValid${action}RequestV16`;
-      const exportedValidator = validators[
-        exportName as keyof typeof validators
-      ] as unknown;
-
-      expect(typeof exportedValidator).toBe("function");
-      expect(actionValidatorV16[action]).toBe(exportedValidator);
+      expect(typeof actionValidatorV16[action], action).toBe("function");
     }
   });
 });

@@ -5,21 +5,6 @@ import type {
 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { NotifyMonitoringReportRequest as NotifyMonitoringReportRequestV21 } from "@open-ocpp-stack/ocpp-ts/model/v21";
 import {
-  isValidClearVariableMonitoringResponseV201,
-  isValidGetMonitoringReportResponseV201,
-  isValidNotifyMonitoringReportRequestV201,
-  isValidSetMonitoringLevelResponseV201,
-  isValidSetVariableMonitoringRequestV201,
-  isValidSetVariableMonitoringResponseV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidClearVariableMonitoringResponseV21,
-  isValidNotifyMonitoringReportRequestV21,
-  isValidSetMonitoringLevelResponseV21,
-  isValidSetVariableMonitoringRequestV21,
-  isValidSetVariableMonitoringResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
-import {
   ConfigurationKeys,
   ConfigurationStore,
   type ConfigurationValue,
@@ -32,6 +17,63 @@ import {
   handleSetMonitoringLevelV201,
   handleSetVariableMonitoringV201,
 } from "../variableMonitoringV201";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidClearVariableMonitoringResponseV201 = payloadGuard(
+  "2.0.1",
+  "ClearVariableMonitoring",
+  "response",
+);
+const isValidGetMonitoringReportResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetMonitoringReport",
+  "response",
+);
+const isValidNotifyMonitoringReportRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyMonitoringReport",
+  "request",
+);
+const isValidSetMonitoringLevelResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetMonitoringLevel",
+  "response",
+);
+const isValidSetVariableMonitoringRequestV201 = payloadGuard(
+  "2.0.1",
+  "SetVariableMonitoring",
+  "request",
+);
+const isValidSetVariableMonitoringResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetVariableMonitoring",
+  "response",
+);
+const isValidClearVariableMonitoringResponseV21 = payloadGuard(
+  "2.1",
+  "ClearVariableMonitoring",
+  "response",
+);
+const isValidNotifyMonitoringReportRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyMonitoringReport",
+  "request",
+);
+const isValidSetMonitoringLevelResponseV21 = payloadGuard(
+  "2.1",
+  "SetMonitoringLevel",
+  "response",
+);
+const isValidSetVariableMonitoringRequestV21 = payloadGuard(
+  "2.1",
+  "SetVariableMonitoring",
+  "request",
+);
+const isValidSetVariableMonitoringResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariableMonitoring",
+  "response",
+);
 
 type MonitoringData = SetVariableMonitoringRequestV201["setMonitoringData"][0];
 

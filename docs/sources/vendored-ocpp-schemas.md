@@ -12,7 +12,7 @@ related:
   - ../concepts/ocpp-versions-and-transports.md
   - ../entities/mcp-endpoint.md
   - ../analyses/ocpp-protocol-stack.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Source: `packages/ocpp/vendor/ocpp-schemas/`
@@ -45,7 +45,9 @@ enumeration adds `Celsius` beside the `Celcius` typo.
   override the pin with `OCPP_SCHEMAS_REF=<sha>`), which rewrites `NOTICE` with
   the new commit, then `bun run gen:ocpp`. On a clean tree `gen:ocpp` leaves
   no diff in `packages/ocpp/src/` (the hand-written 2.x error codes and
-  `validate.ts`, over the SDK validators, are generator templates; `--out <dir>` writes the
+  `validate.ts`, over the SDK validators and kept for ocpp-rpc's test support
+  until lot 9d, are generator templates; the payload guards are core's
+  `payloadGuard` since lot 9c; `--out <dir>` writes the
   tree elsewhere, and `scripts/__tests__/generateOcpp.bun.test.ts` compares it
   with the committed one, #1073). `bun run gen:ocpp --check` does the same
   comparison in CI and lists the stale, missing and extra files (#1074).

@@ -1,18 +1,48 @@
 import { describe, expect, it } from "bun:test";
-import {
-  isValidGetVariablesResponseV201,
-  isValidNotifyEventRequestV201,
-  isValidNotifyReportRequestV201,
-  isValidSetVariablesResponseV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidGetVariablesResponseV21,
-  isValidNotifyEventRequestV21,
-  isValidNotifyReportRequestV21,
-  isValidSetVariablesResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import { answerTo, startMockCsms, type MockCsms } from "./mockCsms";
 import { bootedChargePoint, callOf } from "./stationHarness";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidGetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetVariables",
+  "response",
+);
+const isValidNotifyEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidNotifyReportRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyReport",
+  "request",
+);
+const isValidSetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetVariables",
+  "response",
+);
+const isValidGetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "GetVariables",
+  "response",
+);
+const isValidNotifyEventRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidNotifyReportRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyReport",
+  "request",
+);
+const isValidSetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariables",
+  "response",
+);
 
 /**
  * #538: the MonitoringCtrlr variables of the device model —

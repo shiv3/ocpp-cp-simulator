@@ -1,14 +1,4 @@
 import { describe, expect, it } from "vitest";
-import {
-  isValidClearDisplayMessageResponseV201,
-  isValidGetDisplayMessagesResponseV201,
-  isValidNotifyDisplayMessagesRequestV201,
-  isValidSetDisplayMessageResponseV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidNotifyDisplayMessagesRequestV21,
-  isValidSetDisplayMessageRequestV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import { DefaultBootNotification } from "../../../../domain/types/OcppTypes";
 import { Logger } from "../../../../shared/Logger";
@@ -20,6 +10,38 @@ import {
   handleSetDisplayMessageV201,
 } from "../displayMessagesV201";
 import type { V201InboundContext } from "../inboundRegistryV201";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidClearDisplayMessageResponseV201 = payloadGuard(
+  "2.0.1",
+  "ClearDisplayMessage",
+  "response",
+);
+const isValidGetDisplayMessagesResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetDisplayMessages",
+  "response",
+);
+const isValidNotifyDisplayMessagesRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyDisplayMessages",
+  "request",
+);
+const isValidSetDisplayMessageResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetDisplayMessage",
+  "response",
+);
+const isValidNotifyDisplayMessagesRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyDisplayMessages",
+  "request",
+);
+const isValidSetDisplayMessageRequestV21 = payloadGuard(
+  "2.1",
+  "SetDisplayMessage",
+  "request",
+);
 
 type Sent = { action: string; payload: unknown };
 

@@ -1,10 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  isValidGetVariablesResponseV201,
-  isValidGetVariablesResponseV21,
-  isValidSetVariablesResponseV201,
-  isValidSetVariablesResponseV21,
-} from "@ocpp-cp-simulator/ocpp/index";
 import type {
   GetVariablesRequest as GetVariablesRequestV201,
   SetVariablesRequest as SetVariablesRequestV201,
@@ -17,6 +11,28 @@ import { buildBaseReportData } from "../baseReportV201";
 import { handleGetVariablesV201 } from "../getVariablesV201";
 import { handleSetVariablesV201 } from "../setVariablesV201";
 import { handleSetVariableMonitoringV201 } from "../variableMonitoringV201";
+import { payloadGuard } from "../../../../shared/ocppPayloads";
+
+const isValidGetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetVariables",
+  "response",
+);
+const isValidGetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "GetVariables",
+  "response",
+);
+const isValidSetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetVariables",
+  "response",
+);
+const isValidSetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariables",
+  "response",
+);
 
 /**
  * #537: the SecurityCtrlr variables of 2.0.1 / 2.1 Part 2 referenced

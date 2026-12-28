@@ -1,7 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { actionValidatorV16 } from "@ocpp-cp-simulator/ocpp/v16/validators";
-import { actionValidatorV201 } from "@ocpp-cp-simulator/ocpp/v201/validators";
-import { actionValidatorV21 } from "@ocpp-cp-simulator/ocpp/v21/validators";
 import {
   inboundV16Violation,
   outgoingV16Warning,
@@ -11,6 +8,11 @@ import { outgoingV201Warning } from "../../../infrastructure/transport/codec/val
 import type { Frame } from "../../verification/ocpp";
 import { validateCsmsResponses } from "../../verification/csmsResponseValidation";
 import { responseProblems } from "../responseValidation";
+import { requestGuards } from "../../../shared/ocppPayloads";
+
+const actionValidatorV16 = requestGuards("1.6");
+const actionValidatorV201 = requestGuards("2.0.1");
+const actionValidatorV21 = requestGuards("2.1");
 
 /**
  * Review of #1780 (after #1817): which checks read the `date-time` and `uri`

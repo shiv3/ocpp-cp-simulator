@@ -1,10 +1,20 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { isValidTransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
-import { isValidTransactionEventRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { drainMicrotasks, VirtualClock } from "../../../shared/clock";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { Rig } from "../../../../test/goldenWire/rig";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidTransactionEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "TransactionEvent",
+  "request",
+);
+const isValidTransactionEventRequestV21 = payloadGuard(
+  "2.1",
+  "TransactionEvent",
+  "request",
+);
 
 /**
  * 2.0.1 E02.FR.10 / J02.FR.11: while a transaction runs and

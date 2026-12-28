@@ -13,12 +13,12 @@ import { DataTransferHandler } from "../handlers";
 import { OCPPAction } from "../../../domain/types/OcppTypes";
 import { v16Schemas } from "@ocpp-cp-simulator/ocpp/v16/index";
 import type { DataTransferRequest as DataTransferRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
-import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 import { OCPP_1_6_SOAP } from "../../../domain/types/OcppVersion";
 import {
   normalizeHandlerResult,
   type HandlerResult,
 } from "../handlers/HandlerOutcome";
+import { payloadViolation } from "../../../shared/ocppPayloads";
 
 /**
  * Map operation names to their v16 schema and validator.

@@ -1,10 +1,10 @@
-import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 import type { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/enums";
 import {
   outgoingRequestWarning,
   validateRequest,
   type RequestValidationResult,
 } from "./requestValidation";
+import { payloadViolation } from "../../../shared/ocppPayloads";
 
 export type V16ValidationResult = RequestValidationResult;
 

@@ -1,16 +1,38 @@
 import { describe, expect, it } from "bun:test";
-import {
-  isValidGetVariablesResponseV201,
-  isValidNotifyEventRequestV201,
-  isValidSetVariablesResponseV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
-import {
-  isValidGetVariablesResponseV21,
-  isValidNotifyEventRequestV21,
-  isValidSetVariablesResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
 import { answerTo, startMockCsms, type MockCsms } from "./mockCsms";
 import { bootedChargePoint, callOf } from "./stationHarness";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidGetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "GetVariables",
+  "response",
+);
+const isValidNotifyEventRequestV201 = payloadGuard(
+  "2.0.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidSetVariablesResponseV201 = payloadGuard(
+  "2.0.1",
+  "SetVariables",
+  "response",
+);
+const isValidGetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "GetVariables",
+  "response",
+);
+const isValidNotifyEventRequestV21 = payloadGuard(
+  "2.1",
+  "NotifyEvent",
+  "request",
+);
+const isValidSetVariablesResponseV21 = payloadGuard(
+  "2.1",
+  "SetVariables",
+  "response",
+);
 
 /**
  * #538, OCPP 2.0.1 / 2.1 N07.FR.04: while offline, a monitor at or below

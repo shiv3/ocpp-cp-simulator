@@ -1,6 +1,6 @@
-import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 import { OCPPErrorCodeV201 } from "@ocpp-cp-simulator/ocpp/enums";
 import { OCPP_2_0_1, OCPP_2_1 } from "../../../domain/types/OcppVersion";
+import { payloadViolation } from "../../../shared/ocppPayloads";
 
 /** What an inbound 2.0.1 / 2.1 CALL is answered with when its payload is invalid. */
 export interface InboundV2xViolation {

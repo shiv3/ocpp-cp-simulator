@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
-
-import {
-  payloadViolation,
-  type OcppSchemaVersion,
-  type PayloadDirection,
-} from "@ocpp-cp-simulator/ocpp/validate";
+import { payloadViolation } from "../../../../shared/ocppPayloads";
+import type {
+  OcppSchemaVersion,
+  PayloadDirection,
+} from "../../../../shared/ocppPayloads";
 
 /**
  * #1064 — the vendored schemas are the OCA originals, not the patched copies

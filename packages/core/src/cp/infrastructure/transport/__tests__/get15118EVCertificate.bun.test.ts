@@ -5,15 +5,31 @@ import {
   EXI_REQUEST_FIXTURE,
   EXI_RESPONSE_FIXTURES,
 } from "../../../domain/security/__tests__/iso15118Fixtures";
-import {
-  isValidGet15118EVCertificateRequestV201,
-  isValidGet15118EVCertificateRequestV21,
-  isValidGet15118EVCertificateResponseV201,
-  isValidGet15118EVCertificateResponseV21,
-} from "@ocpp-cp-simulator/ocpp/index";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import { canBindBunServe } from "../../../../test/bunServe";
 import { newChargePoint as newBaseChargePoint } from "../../../../test/newChargePoint";
+import { payloadGuard } from "../../../shared/ocppPayloads";
+
+const isValidGet15118EVCertificateRequestV201 = payloadGuard(
+  "2.0.1",
+  "Get15118EVCertificate",
+  "request",
+);
+const isValidGet15118EVCertificateRequestV21 = payloadGuard(
+  "2.1",
+  "Get15118EVCertificate",
+  "request",
+);
+const isValidGet15118EVCertificateResponseV201 = payloadGuard(
+  "2.0.1",
+  "Get15118EVCertificate",
+  "response",
+);
+const isValidGet15118EVCertificateResponseV21 = payloadGuard(
+  "2.1",
+  "Get15118EVCertificate",
+  "response",
+);
 
 /**
  * #537: the control-plane Get15118EVCertificate relay (2.0.1 / 2.1 M01,

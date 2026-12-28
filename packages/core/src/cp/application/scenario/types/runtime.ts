@@ -15,6 +15,7 @@ import type {
   CallResponseSpec,
   ExternalLimitNodeData,
   FrameRuleNodeData,
+  StationOptionNodeData,
   NotifyKind,
   RemoteStartDetails,
   ScenarioNodeType,
@@ -378,7 +379,11 @@ export interface ScenarioExecutorCallbacks {
    *  run ends to clean up any quirks armed during the run. */
   onClearCertificateQuirks?: () => void;
   /** §5.3: apply a Configuration key change locally. */
-  onConfigSet?: (key: string, value: string) => void;
+  onConfigSet?: (
+    key: string,
+    value: string,
+    options?: { readonly failIfRefused?: boolean },
+  ) => void;
   /** #389: send an expert OCPP call; resolves with the CSMS's answer and
    *  rejects when the call is refused or gets no answer. */
   onSendOcppCall?: (
@@ -395,6 +400,9 @@ export interface ScenarioExecutorCallbacks {
   /** Schema 1.18: arm, release or disarm wire rules for this run; returns how
    *  many rules were armed, frames released or rules removed. */
   onFrameRule?: (data: FrameRuleNodeData) => number;
+  /** Schema 1.18: set or take back one station option for this run; throws
+   *  when the station refuses the value. */
+  onStationOption?: (data: StationOptionNodeData) => void;
   /** Schema 1.16 `evReady`: `ev_ready` on the run's connector. Throws when
    *  no EV is plugged in. */
   onSetEvReady?: (ready: boolean) => void;

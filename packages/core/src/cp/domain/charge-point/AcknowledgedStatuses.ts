@@ -30,6 +30,10 @@ export class AcknowledgedStatuses {
     return this.byConnector.get(connectorId) === status;
   }
 
+  all(): [number, OCPPStatus][] {
+    return [...this.byConnector];
+  }
+
   /** A boot: every status is reported anew. */
   clear(): void {
     this.byConnector.clear();

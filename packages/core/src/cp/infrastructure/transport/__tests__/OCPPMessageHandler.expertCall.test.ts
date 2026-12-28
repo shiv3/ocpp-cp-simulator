@@ -93,7 +93,11 @@ describe("1.6 expert calls after the caller's wait (#389)", () => {
     };
 
     const late = handler
-      .sendOcppCall({ action: "BootNotification", payload })
+      .sendOcppCall({
+        action: "BootNotification",
+        payload,
+        applyResponse: false,
+      })
       .catch((err: unknown) => err);
     await vi.advanceTimersByTimeAsync(OCPP_CALL_RESPONSE_TIMEOUT_MS);
     expect(await late).toMatchObject({ reason: "timeout" });
@@ -112,5 +116,22 @@ describe("1.6 expert calls after the caller's wait (#389)", () => {
     socket.answer(socket.written[1].id, accepted);
     expect(chargePoint.onBootNotificationResult).toHaveBeenCalledTimes(1);
     expect(chargePoint.onBootNotificationResult).toHaveBeenCalledWith(accepted);
+  });
+
+  it("applies the answer to a boot by default while the station is not registered", async () => {
+    const { socket, chargePoint, handler } = setup();
+    const payload = { chargePointVendor: "V", chargePointModel: "M" };
+    const accepted = {
+      status: "Accepted",
+      currentTime: "2026-09-30T00:00:00.000Z",
+      interval: 300,
+    };
+    const call = handler
+      .sendOcppCall({ action: "BootNotification", payload })
+      .catch((err: unknown) => err);
+    await vi.advanceTimersByTimeAsync(OCPP_CALL_RESPONSE_TIMEOUT_MS);
+    expect(await call).toMatchObject({ reason: "timeout" });
+    socket.answer(socket.written[0].id, accepted);
+    expect(chargePoint.onBootNotificationResult).toHaveBeenCalledTimes(1);
   });
 });

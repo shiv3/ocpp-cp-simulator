@@ -7,7 +7,10 @@ import { resolveClientLocation } from "./clientLocation";
 import { openSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/openSqliteDatabase";
 import { isMainModule } from "./runtime";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
-import { setGlobalLogFormat } from "@ocpp-cp-simulator/core/cp/shared/Logger";
+import {
+  setGlobalLogFormat,
+  setLogLimits,
+} from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import { setGlobalTraceWriter } from "./trace/globalTraceWriter";
 import { loadTraceFeature } from "./trace/loadTraceFeature";
 import { setProcessSteppedTime, setProcessTimeScale } from "./timeScale";
@@ -323,6 +326,7 @@ async function main(): Promise<void> {
   if (options.rpcRatePerSec !== undefined) {
     setRpcRatePerSec(options.rpcRatePerSec);
   }
+  setLogLimits(options.logLimits);
   // Retention of persisted log rows per charge point; unset keeps 10,000.
   if (options.logDbMaxRowsPerCp !== undefined) {
     setDefaultLogMaxRowsPerCp(options.logDbMaxRowsPerCp);

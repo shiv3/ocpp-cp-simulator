@@ -1,7 +1,7 @@
 ---
 title: Built-in scenario templates
 type: entity
-summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — plus eight opt-in `rpc-*` RPC robustness templates and two opt-in `tariff-*` cost templates, and how template instances behave.
+summary: The scenario JSON files shipped inside the package — six general-purpose flows, six `dataflow-*` showcases of the schema 1.7 data-flow features and the 1.10 loop edge, six `resilience-*` failure / recovery scenarios, 32 OCPP 2.0.1 / 2.1 variants of the core flows, the CP-side certification-style cases and the resilience scenarios, the 47 `cert16-*` OCPP 1.6 certification test-case templates and the OCTT strictness probe — plus eight opt-in `rpc-*` RPC robustness templates two opt-in `tariff-*` cost templates and three opt-in `station-option-*` templates, and how template instances behave.
 sources:
   - packages/core/src/utils/scenarioTemplates.ts
   - packages/core/src/utils/scenarioTemplatesCert201.ts
@@ -27,7 +27,7 @@ related:
   - ../sources/cert16-templates-readme.md
   - ../sources/steve-verify-readme.md
   - cli.md
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 # Built-in scenario templates
@@ -652,6 +652,24 @@ default set: `suite run --tag tariff --ocpp-version OCPP-2.0.1` runs them. They 
 | ------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | `tariff-running-cost-201` | `TC_I_01_CSMS` | after two periodic meter values the connector has no running cost (neither a CostUpdated nor a `totalCost` in an answer to an Updated event) | `I02.FR.01` |
 | `tariff-final-cost-201`   | `TC_I_02_CSMS` | the answer to the Ended event has no `totalCost` (`0` for a free transaction passes)                                                         | `I03.FR.02` |
+
+## Station option templates (`station-option-*`)
+
+Three OCPP 2.0.1 templates that use the `stationOption` node to set a [station option](../concepts/control-plane.md#station-options) for the
+length of the run, tagged `station-option` and left out of the default set: `suite run --tag station-option --ocpp-version
+OCPP-2.0.1` runs them. Each one fails when the option was not in force, so a pass shows the option took effect.
+
+| Template id                                   | Option                      | Fails when                                                                                        |
+| --------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------- |
+| `station-option-boot-every-reconnect-201`     | `boot.onReconnect: always`  | no BootNotification follows the reconnect                                                         |
+| `station-option-switch-mid-run-201`           | `boot.onReconnect: always`  | no BootNotification follows the switch made in the middle of the run                              |
+| `station-option-reservation-lost-on-boot-201` | `reservations.lostOn: boot` | the wait for Available after the reboot times out (the reservation was kept), which fails the run |
+
+They carry no `specRefs`: the requirements they exercise (`B01.FR.01`, `B01.FR.13`, `B11.FR.05`) bind the station, not the
+CSMS, and the spec coverage table counts CSMS-side requirements only.
+
+The first two need the connection to drop and come back (cut it from the CSMS side or with a manual-disconnect rule); the
+third needs the CSMS to send a ReserveNow for EVSE 1.
 
 ## Specification coverage
 

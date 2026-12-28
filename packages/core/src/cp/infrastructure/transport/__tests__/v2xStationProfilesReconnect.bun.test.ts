@@ -15,7 +15,10 @@ import {
 
 // #799: a reconnect without BootNotification (OCPP-J 2.0.1 §5.4, #702) gives
 // the CSMS no cue to push its limits again, so the station-level charging
-// profiles must survive the link loss.
+// profiles must survive the link loss. They do because the station keeps them
+// installed while offline (1.6 3.13.6, K06.FR.01); only
+// `smartCharging.profilesLostOn: connectionLoss` drops them and the resume
+// restores them (see offlineProfiles.bun.test.ts).
 
 function stationMax(validTo?: string): ActiveChargingProfile {
   return {
@@ -74,7 +77,7 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       }
     }, 20_000);
 
-    it("a profile that expired during the outage is not restored", async () => {
+    it("a profile that expired during the outage no longer applies", async () => {
       const csms = startMockCsms();
       const cp = await bootedChargePoint(csms, "CP799-EXP", version);
       const stopAnswering = answerEverythingElse(csms, []);
@@ -93,7 +96,9 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
         while (!cp.isOnline() && Date.now() < deadline) {
           await new Promise((resolve) => setTimeout(resolve, 20));
         }
-        expect(cp.stationProfiles.all()).toEqual([]);
+        // The profile stays installed through the outage (1.6 3.13.6, K06.FR.01),
+        // but its validTo passed: it no longer applies.
+        expect(cp.getActiveChargePointMaxProfile()).toBeNull();
       } finally {
         stopAnswering();
         cp.disconnect();

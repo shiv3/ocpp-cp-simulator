@@ -9,7 +9,12 @@ import {
 } from "../../shared/deepPartialMatch";
 import { redactSensitiveText } from "../../shared/redaction";
 import type { SimClock } from "../../shared/clock";
-import { applyFrameEdit, frameEditProblem } from "./frameEdit";
+import {
+  applyFrameEdit,
+  formatStationTime,
+  frameEditProblem,
+  resolveStationRefs,
+} from "./frameEdit";
 import type { StationTimers } from "../services/StationTimers";
 import type { ChargePointSocket } from "../transport/ChargePointSocket";
 import type { GenerationToken } from "../transport/networkSim";
@@ -249,6 +254,9 @@ function faultProblem(fault: unknown): string | null {
   ) {
     return "forMs applies to silence, delay, hold and dropConnection";
   }
+  if (action === "hold" && typeof f.forMs === "number" && f.forMs < 1) {
+    return "hold forMs must be at least 1 (leave it out to hold until release)";
+  }
   if (action === "silence" && (typeof f.forMs !== "number" || f.forMs < 1)) {
     return "silence needs forMs of at least 1";
   }
@@ -271,6 +279,9 @@ export interface WireFaultsHost {
   /** The connection a frame leaves on now; a delayed frame keeps the one it
    *  was due on and is lost with it. */
   readonly generation: () => GenerationToken;
+  /** A value of the station for a `$from` in a rule (`station.connector.1.idTag`);
+   *  `undefined` when there is none. */
+  readonly stationValue: (path: string) => unknown;
   readonly log: (message: string) => void;
 }
 
@@ -334,6 +345,11 @@ export class WireFaults {
   arm(owner: string, faults: readonly WireFault[]): void {
     const problem = wireFaultsProblem(faults);
     if (problem !== null) throw new WireFaultsError(problem);
+    if (this.armed.length + faults.length > MAX_FAULTS) {
+      throw new WireFaultsError(
+        `${this.armed.length} rules are in force and ${faults.length} more would exceed the limit of ${MAX_FAULTS}; disarm first`,
+      );
+    }
     this.armed.push(...faults.map((fault) => ({ fault, owner, count: 0 })));
     this.install();
   }
@@ -468,12 +484,23 @@ export class WireFaults {
         this.flush(before, after, behind);
         return null;
       } else if (fault.do === "hold" || fault.do === "reorder") {
-        if (this.held.length + this.reordered.length >= MAX_HELD) {
+        if (
+          this.held.length + this.reordered.length + behind.length >=
+          MAX_HELD
+        ) {
           this.host.log(`fault: ${fault.do} skipped, ${MAX_HELD} frames held`);
           continue;
         }
         this.keep(fault, rule, name, out);
-        this.flush(before, after, behind);
+        if (fault.do === "reorder") {
+          // Earlier reordered frames stay behind the next frame that goes
+          // out, in their original order, so a run of reordered frames does
+          // not change the order on the wire.
+          this.reordered = [...behind, ...this.reordered];
+          this.flush(before, after, []);
+        } else {
+          this.flush(before, after, behind);
+        }
         return null;
       } else if (fault.do === "malformedJson") {
         if (out === raw) out = `${raw.slice(0, -1)}}`;
@@ -581,7 +608,12 @@ export class WireFaults {
     if (frame === null) return raw;
     const at = frame[0] === 2 ? 3 : frame[0] === 3 ? 2 : -1;
     if (at === -1) return raw;
-    frame[at] = applyFrameEdit(frame[at], fault.set, fault.remove);
+    const set = resolveStationRefs(fault.set, (path, ref) =>
+      path === "station.now"
+        ? formatStationTime(this.host.clock.now(), ref)
+        : this.host.stationValue(path),
+    ) as Record<string, unknown> | undefined;
+    frame[at] = applyFrameEdit(frame[at], set, fault.remove);
     return JSON.stringify(frame);
   }
 

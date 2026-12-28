@@ -32,6 +32,8 @@ let sharedOrigin: number | null = null;
 
 // `--time-mode stepped` (#1622): one stepped clock for the process.
 let stepped: SteppedTime | null = null;
+// How often each charge point id was built on this stepped clock.
+let lives = new Map<string, number>();
 
 /** Start the process on a stepped clock: time moves only on `clock.advance`. */
 export function setProcessSteppedTime(originMs?: number): void {
@@ -41,6 +43,7 @@ export function setProcessSteppedTime(originMs?: number): void {
     );
   }
   stepped = createSteppedTime({ start: originMs ?? realClock.now() });
+  lives = new Map();
   sharedClock = stepped.clock;
   sharedOrigin = stepped.now();
   processTimeScale = 1;
@@ -83,10 +86,16 @@ export function processSimulationOptions(cpId?: string): {
 } {
   if (stepped) {
     // Seeded, so two runs from one origin draw the same ids and jitter; the
-    // streams are per charge point, so the seed is shared.
+    // streams are per charge point, so the seed is shared. A charge point that
+    // is built again under its id is still that station to the CSMS: it must
+    // not repeat its transaction ids, so each further life has its own seed.
+    const seed = `stepped:${sharedOrigin}`;
+    if (cpId === undefined) return { clock: stepped.clock, seed };
+    const before = lives.get(cpId) ?? 0;
+    lives.set(cpId, before + 1);
     return {
-      clock: cpId === undefined ? stepped.clock : stepped.clockFor(cpId),
-      seed: `stepped:${sharedOrigin}`,
+      clock: stepped.clockFor(cpId),
+      seed: before === 0 ? seed : `${seed}#${before}`,
     };
   }
   return sharedClock === realClock ? {} : { clock: processClock() };

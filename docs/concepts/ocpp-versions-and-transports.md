@@ -42,7 +42,7 @@ related:
   - expert-ocpp-calls.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # OCPP versions and transports
@@ -869,9 +869,19 @@ On 2.0.1 and 2.1 the handler gates by the last BootNotification answer too
   and is replayed after the next `Accepted` boot, with `offline: true` as every
   replay. A critical `SecurityEventNotification` is queued the same way; other
   CALLs are dropped, and an expert call is refused with `boot_gate`.
-- Before the first answer nothing is held back yet, and a reboot keeps the
-  previous answer until the new one arrives (B01.FR.08 asks for more; not
-  implemented).
+- **Before the first answer** (B01.FR.08): from a start, a reset or a power
+  restore until the BootNotification is answered `Accepted` or `Pending`, only
+  `BootNotification` goes out; what the gate holds back is treated as above
+  (TransactionEvents queue, critical security events queue, the rest is
+  dropped). A plain reconnect that sends no boot (`bootOnReconnect` `spec` or
+  `never`) is not a reboot and keeps the gate open; `always` boots without
+  closing it. A BootNotification that gets no usable answer (`MessageTimeout`, a
+  CALLERROR, an answer without status, `currentTime` or `interval`, or a
+  write that failed with the socket still open) is sent again after 60 s;
+  a late answer to the first boot cancels the retry (`reconnect.bootRetryLimit` caps the attempts).
+  `default.lifecycle` `sendBeforeBootAnswer: true` is the station that does not
+  wait; `retryBootAfterPending: true` makes a 1.6 station boot again after a
+  `Pending` interval.
 
 The SignCertificate of a `TriggerMessage(SignChargingStationCertificate)`
 goes out too, although its key pair takes a moment to generate; a resend of
@@ -1022,14 +1032,34 @@ Instead the station resumes what an accepted boot starts (B04, E11):
   expiry passed during the outage ends at the resume through the expiry path:
   the connector is reported `Available` with the status reports, then
   `ReservationStatusUpdate(Expired)` goes out (H04.FR.01, steps 4-6, #839).
-  A `Reset` still
-  drops them, as before: persisting a reservation across a reboot is not
-  modeled. Station-level charging profiles (connectorId 0) are cleared by the
-  teardown (`ConnectionClosed`) but restored by the resume, minus those whose
-  `validTo` passed during the outage (#799): without a boot the CSMS has no cue
-  to push its limits again. A connection loss that ends in a boot (first
-  start, `Reset`, a changed boot data or `bootOnReconnect: "always"`) still leaves them
-  cleared; connector and transaction profiles stay.
+  On OCPP 2.x a
+  restart keeps them too (B01.FR.13: Reserved is persistent across reboots;
+  B11.FR.05: after a reboot of the station the EVSE returns to Reserved): a
+  `Reset`, a power loss or a reboot ends in an Accepted boot that puts the
+  reservations back with their expiry running through the restart and reports
+  the connectors `Reserved`; one that expired meanwhile ends after the status
+  reports, through the expiry path. An expiry that falls between the
+  BootNotification and its Accepted answer is held at the boot gate
+  (B01.FR.08) and goes out once the boot is Accepted; it lives in memory
+  only, so a second loss of power, or a snapshot taken while the boot is still
+  Pending, does not carry it. A reservation ends with `Removed` when its EVSE
+  becomes Faulted or Unavailable (H01.FR.16/17), a boot included; an EVSE of
+  two connectors keeps it while one of them is usable. The station option
+  `reservations.lostOn: ["boot"]` is the station that forgets them at its
+  boot (settable at run time and from a scenario). OCPP 1.6 has no such rule
+  and a hard reset drops them there, as before. Station-level charging profiles (connectorId 0) stay installed and
+  in force while the station is offline (1.6 §3.13.6, K06.FR.01, K07.FR.01):
+  a connection loss, `disconnect()` and the network simulation do not touch
+  them, and `validTo` and the schedule periods go on running, so the draw
+  stays under the limit during the outage. A `Reset` drops them, as a power
+  loss does (nothing is drawn without power; what survives a boot is the
+  boot's business). `chargerCapabilities.smartCharging.profilesLostOn`
+  `connectionLoss` is the station that forgets them as the link goes (the
+  simulator's behaviour before this was a quirk): they are then restored by a
+  resume without a boot, minus those whose `validTo` passed (#799), and stay
+  cleared when the loss ends in a boot (first start, `Reset`, a changed boot
+  data or `bootOnReconnect: "always"`). Connector and transaction profiles
+  stay either way.
 - The heartbeat timer (with the interval in force), the clock-aligned samples
   and the variable-monitoring reports are re-armed.
 - The [E11 queue](#e11-offline-queue-for-transactionevent) is replayed after

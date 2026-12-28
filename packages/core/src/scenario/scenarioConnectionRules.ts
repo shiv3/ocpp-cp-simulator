@@ -180,6 +180,7 @@ export const CONNECTION_RULES: ConnectionRuleTable = {
   // #931: sets or clears an external limit and goes on at once.
   [ScenarioNodeType.EXTERNAL_LIMIT]: step,
   [ScenarioNodeType.FRAME_RULE]: step,
+  [ScenarioNodeType.STATION_OPTION]: step,
   [ScenarioNodeType.DATA_TRANSFER]: step,
   [ScenarioNodeType.RESPONSE_OVERRIDE]: step,
   [ScenarioNodeType.INBOUND_POLICY]: step,

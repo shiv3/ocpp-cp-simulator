@@ -144,6 +144,9 @@ export interface ScenarioTemplate {
 
 // OCPP 2.0.1 block I, tariff and cost: opt-in, `--tag tariff`.
 import tariffRunningCost201Json from "./scenarios/tariff-running-cost-201.json";
+import stationOptionBootEveryReconnect201Json from "./scenarios/station-option-boot-every-reconnect-201.json";
+import stationOptionReservationLostOnBoot201Json from "./scenarios/station-option-reservation-lost-on-boot-201.json";
+import stationOptionSwitchMidRun201Json from "./scenarios/station-option-switch-mid-run-201.json";
 import tariffFinalCost201Json from "./scenarios/tariff-final-cost-201.json";
 
 export interface ScenarioTemplateAssertionInfo {
@@ -481,6 +484,16 @@ export const scenarioTemplates: ScenarioTemplate[] = [
   // Tariff and cost (block I): opt-in, `--tag tariff`.
   templateFromJson(tariffRunningCost201Json as unknown as ScenarioDefinition),
   templateFromJson(tariffFinalCost201Json as unknown as ScenarioDefinition),
+  // Station options (`stationOption` node): opt-in, `--tag station-option`.
+  templateFromJson(
+    stationOptionBootEveryReconnect201Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    stationOptionSwitchMidRun201Json as unknown as ScenarioDefinition,
+  ),
+  templateFromJson(
+    stationOptionReservationLostOnBoot201Json as unknown as ScenarioDefinition,
+  ),
 ];
 
 export function getTemplateById(

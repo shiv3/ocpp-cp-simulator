@@ -1,7 +1,7 @@
 import type {
-  GetTransactionStatusRequestV201,
-  GetTransactionStatusResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  GetTransactionStatusRequest as GetTransactionStatusRequestV201,
+  GetTransactionStatusResponse as GetTransactionStatusResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type {
   V201HandlerResult,
   V201InboundContext,

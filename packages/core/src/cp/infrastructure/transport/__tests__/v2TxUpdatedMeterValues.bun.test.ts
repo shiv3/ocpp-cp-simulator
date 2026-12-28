@@ -7,7 +7,7 @@ import {
   isValidMeterValuesRequestV21,
   isValidTransactionEventRequestV21,
 } from "@ocpp-cp-simulator/ocpp/v21/index";
-import type { TransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { MockCsms, OcppFrame } from "./mockCsms";
 import { startMockCsms } from "./mockCsms";
 import {

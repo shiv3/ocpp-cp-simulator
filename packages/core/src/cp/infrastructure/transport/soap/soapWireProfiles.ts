@@ -3,7 +3,7 @@
  * The SOAP body emits elements in object-key order, so each builder writes
  * its keys in the version's XSD sequence.
  */
-import type { StartTransactionRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
+import type { StartTransactionRequest as StartTransactionRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { SampledValue } from "../../../domain/connector/MeterValueBuilder";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import {

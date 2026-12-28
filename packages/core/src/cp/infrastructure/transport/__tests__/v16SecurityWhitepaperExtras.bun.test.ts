@@ -4,10 +4,10 @@ import { describe, expect, it } from "bun:test";
 import * as x509 from "@peculiar/x509";
 
 import type {
-  DeleteCertificateResponseV16,
-  GetInstalledCertificateIdsResponseV16,
-  InstallCertificateResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  DeleteCertificateResponse as DeleteCertificateResponseV16,
+  GetInstalledCertificateIdsResponse as GetInstalledCertificateIdsResponseV16,
+  InstallCertificateResponse as InstallCertificateResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { computeCertificateHashData } from "../../../domain/security/certificateHash";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";

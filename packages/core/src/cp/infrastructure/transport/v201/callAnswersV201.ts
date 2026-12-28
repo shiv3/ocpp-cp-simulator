@@ -1,20 +1,20 @@
 // CALLRESULT / CALLERROR handling of OCPPMessageHandlerV201 (#877): answers
 // to the station's own CALLs.
 import type {
-  AuthorizeRequestV201,
-  AuthorizeResponseV201,
-  BootNotificationResponseV201,
-  HeartbeatResponseV201,
-  StatusNotificationResponseV201,
-  MeterValuesResponseV201,
-  DataTransferResponseV201,
-  GetCertificateStatusRequestV201,
-  GetCertificateStatusResponseV201,
-  SignCertificateRequestV201,
-  SignCertificateResponseV201,
-  TransactionEventRequestV201,
-  TransactionEventResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  AuthorizeRequest as AuthorizeRequestV201,
+  AuthorizeResponse as AuthorizeResponseV201,
+  BootNotificationResponse as BootNotificationResponseV201,
+  HeartbeatResponse as HeartbeatResponseV201,
+  StatusNotificationResponse as StatusNotificationResponseV201,
+  MeterValuesResponse as MeterValuesResponseV201,
+  DataTransferResponse as DataTransferResponseV201,
+  GetCertificateStatusRequest as GetCertificateStatusRequestV201,
+  GetCertificateStatusResponse as GetCertificateStatusResponseV201,
+  SignCertificateRequest as SignCertificateRequestV201,
+  SignCertificateResponse as SignCertificateResponseV201,
+  TransactionEventRequest as TransactionEventRequestV201,
+  TransactionEventResponse as TransactionEventResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";

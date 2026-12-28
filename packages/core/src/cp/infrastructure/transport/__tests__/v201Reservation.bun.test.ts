@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type {
-  CancelReservationRequestV201,
-  ReserveNowRequestV201,
-  TransactionEventRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CancelReservationRequest as CancelReservationRequestV201,
+  ReserveNowRequest as ReserveNowRequestV201,
+  TransactionEventRequest as TransactionEventRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";

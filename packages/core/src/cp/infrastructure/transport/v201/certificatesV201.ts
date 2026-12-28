@@ -1,17 +1,17 @@
 import { isNonEmpty } from "@open-ocpp-stack/ocpp-ts/model";
 import { stationNow } from "../stationNow";
 import type {
-  CertificateSignedRequestV201,
-  DeleteCertificateRequestV201,
-  GetInstalledCertificateIdsRequestV201,
-  InstallCertificateRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CertificateSignedRequest as CertificateSignedRequestV201,
+  DeleteCertificateRequest as DeleteCertificateRequestV201,
+  GetInstalledCertificateIdsRequest as GetInstalledCertificateIdsRequestV201,
+  InstallCertificateRequest as InstallCertificateRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type {
-  CertificateSignedResponseV21,
-  DeleteCertificateResponseV21,
-  GetInstalledCertificateIdsResponseV21,
-  InstallCertificateResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
+  CertificateSignedResponse as CertificateSignedResponseV21,
+  DeleteCertificateResponse as DeleteCertificateResponseV21,
+  GetInstalledCertificateIdsResponse as GetInstalledCertificateIdsResponseV21,
+  InstallCertificateResponse as InstallCertificateResponseV21,
+} from "@open-ocpp-stack/ocpp-ts/model/v21";
 import type {
   DeleteCertificateOutcome,
   InstalledCertificateIds,

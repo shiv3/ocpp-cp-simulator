@@ -1,8 +1,8 @@
 import type {
-  CustomerInformationRequestV201,
-  CustomerInformationResponseV201,
-  NotifyCustomerInformationRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CustomerInformationRequest as CustomerInformationRequestV201,
+  CustomerInformationResponse as CustomerInformationResponseV201,
+  NotifyCustomerInformationRequest as NotifyCustomerInformationRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type {
   V201HandlerResult,
   V201InboundContext,

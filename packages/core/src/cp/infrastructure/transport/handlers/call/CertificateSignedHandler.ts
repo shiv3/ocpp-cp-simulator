@@ -2,9 +2,9 @@ import "reflect-metadata";
 import * as x509 from "@peculiar/x509";
 
 import type {
-  CertificateSignedRequestV16,
-  CertificateSignedResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CertificateSignedRequest as CertificateSignedRequestV16,
+  CertificateSignedResponse as CertificateSignedResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { isValidCertificateSignedRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
 import { CERTIFICATE_PEM_RE } from "../../../../domain/security/certificateHash";
 import { checkSignedChain } from "../../../../domain/security/signedChain";

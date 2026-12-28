@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import {
-  isValidTransactionEventRequestV201,
-  type TransactionEventRequestV201,
-} from "@ocpp-cp-simulator/ocpp/v201/index";
+import { isValidTransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
+import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { isValidTransactionEventRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import {

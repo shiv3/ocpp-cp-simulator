@@ -1,9 +1,9 @@
 import type {
-  AuthorizeRequestV201,
-  MeterValuesRequestV201,
-  TransactionEventRequestV201,
-  TransactionEventResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  AuthorizeRequest as AuthorizeRequestV201,
+  MeterValuesRequest as MeterValuesRequestV201,
+  TransactionEventRequest as TransactionEventRequestV201,
+  TransactionEventResponse as TransactionEventResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
 import {

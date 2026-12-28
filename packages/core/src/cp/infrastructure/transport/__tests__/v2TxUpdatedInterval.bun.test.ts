@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { isValidTransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
 import { isValidTransactionEventRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
-import type { TransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { drainMicrotasks, VirtualClock } from "../../../shared/clock";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { Rig } from "../../../../test/goldenWire/rig";

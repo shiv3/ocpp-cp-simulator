@@ -5,12 +5,12 @@ import {
 } from "../../domain/types/DataTransfer";
 import { behaviorTapOf } from "./behaviorTap";
 import type {
-  AuthorizeRequestV16,
-  DataTransferRequestV16,
-  HeartbeatRequestV16,
-  SignCertificateRequestV16,
-  StatusNotificationRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  AuthorizeRequest as AuthorizeRequestV16,
+  DataTransferRequest as DataTransferRequestV16,
+  HeartbeatRequest as HeartbeatRequestV16,
+  SignCertificateRequest as SignCertificateRequestV16,
+  StatusNotificationRequest as StatusNotificationRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type {
   OcppMessageErrorPayload,
   OcppMessagePayload,

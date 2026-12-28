@@ -1,9 +1,9 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type { HandlerOutcome } from "../HandlerOutcome";
 import type {
-  GetDiagnosticsRequestV16,
-  GetDiagnosticsResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  GetDiagnosticsRequest as GetDiagnosticsRequestV16,
+  GetDiagnosticsResponse as GetDiagnosticsResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { defaultBehavior16 } from "./defaultBehavior";
 
 /**

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "bun:test";
 import type {
-  MeterValuesRequestV16,
-  StopTransactionRequestV16,
-  TransactionEventRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  MeterValuesRequest as MeterValuesRequestV16,
+  StopTransactionRequest as StopTransactionRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
+import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import {
   answerEverythingElse,

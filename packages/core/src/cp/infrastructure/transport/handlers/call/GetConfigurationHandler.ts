@@ -1,8 +1,8 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  GetConfigurationRequestV16,
-  GetConfigurationResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  GetConfigurationRequest as GetConfigurationRequestV16,
+  GetConfigurationResponse as GetConfigurationResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { ConfigurationStore } from "../../../../domain/charge-point/ConfigurationStore";
 import type {
   ConfigurationValue,

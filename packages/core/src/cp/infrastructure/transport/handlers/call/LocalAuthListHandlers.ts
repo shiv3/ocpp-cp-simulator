@@ -1,10 +1,10 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  GetLocalListVersionRequestV16,
-  GetLocalListVersionResponseV16,
-  SendLocalListRequestV16,
-  SendLocalListResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  GetLocalListVersionRequest as GetLocalListVersionRequestV16,
+  GetLocalListVersionResponse as GetLocalListVersionResponseV16,
+  SendLocalListRequest as SendLocalListRequestV16,
+  SendLocalListResponse as SendLocalListResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { LogType } from "../../../../shared/Logger";
 import type { SendLocalListItem } from "../../../../domain/auth/LocalAuthList";
 

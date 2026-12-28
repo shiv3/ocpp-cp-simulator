@@ -3,9 +3,9 @@ import { describe, expect, it } from "bun:test";
 import * as x509 from "@peculiar/x509";
 
 import type {
-  SecurityEventNotificationRequestV16,
-  SignCertificateRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  SecurityEventNotificationRequest as SecurityEventNotificationRequestV16,
+  SignCertificateRequest as SignCertificateRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import {
   isValidSecurityEventNotificationRequestV16,
   isValidSignCertificateRequestV16,

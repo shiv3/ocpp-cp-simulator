@@ -1,4 +1,4 @@
-import type { MeterValuesRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { MeterValuesRequest as MeterValuesRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import {
   unitOfMeasurandV2x,
   type ReadingContext,

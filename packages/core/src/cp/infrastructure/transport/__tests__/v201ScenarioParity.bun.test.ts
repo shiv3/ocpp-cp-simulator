@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type {
-  TransactionEventRequestV201,
-  UnlockConnectorRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  TransactionEventRequest as TransactionEventRequestV201,
+  UnlockConnectorRequest as UnlockConnectorRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import { newChargePoint as newBaseChargePoint } from "../../../../test/newChargePoint";

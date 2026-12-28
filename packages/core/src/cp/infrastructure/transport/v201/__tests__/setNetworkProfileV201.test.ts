@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { SetNetworkProfileRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { SetNetworkProfileRequest as SetNetworkProfileRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { isValidSetNetworkProfileResponseV201 } from "@ocpp-cp-simulator/ocpp/v201/validators";
 import { isValidSetNetworkProfileResponseV21 } from "@ocpp-cp-simulator/ocpp/v21/validators";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";

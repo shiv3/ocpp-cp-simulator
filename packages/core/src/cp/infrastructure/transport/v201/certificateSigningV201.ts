@@ -1,9 +1,9 @@
 import type {
-  GetCertificateStatusRequestV201,
-  GetCertificateStatusResponseV201,
-  SignCertificateRequestV201,
-  SignCertificateResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  GetCertificateStatusRequest as GetCertificateStatusRequestV201,
+  GetCertificateStatusResponse as GetCertificateStatusResponseV201,
+  SignCertificateRequest as SignCertificateRequestV201,
+  SignCertificateResponse as SignCertificateResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { Logger } from "../../../shared/Logger";
 import { LogType } from "../../../shared/Logger";
 import type { BootGate } from "../../../application/state/machines/BootGate";

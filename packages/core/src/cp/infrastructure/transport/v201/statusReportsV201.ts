@@ -1,9 +1,9 @@
 // OCPP 2.x firmware, log and diagnostics status notifications of
 // OCPPMessageHandlerV201: the station event, turned into its CALL (M10).
 import type {
-  FirmwareStatusNotificationRequestV201,
-  LogStatusNotificationRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  FirmwareStatusNotificationRequest as FirmwareStatusNotificationRequestV201,
+  LogStatusNotificationRequest as LogStatusNotificationRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { StatusReport } from "../../../domain/transport/StationEvent";
 import type {

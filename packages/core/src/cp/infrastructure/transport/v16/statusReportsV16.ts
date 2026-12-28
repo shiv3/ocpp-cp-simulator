@@ -1,10 +1,10 @@
 // OCPP 1.6 firmware, log and diagnostics status notifications of
 // OCPPMessageHandler: the station event, turned into its CALL (M10).
 import type {
-  DiagnosticsStatusNotificationRequestV16,
-  LogStatusNotificationRequestV16,
-  SignedFirmwareStatusNotificationRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  DiagnosticsStatusNotificationRequest as DiagnosticsStatusNotificationRequestV16,
+  LogStatusNotificationRequest as LogStatusNotificationRequestV16,
+  SignedFirmwareStatusNotificationRequest as SignedFirmwareStatusNotificationRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { StatusReport } from "../../../domain/transport/StationEvent";
 import type {
   DiagnosticsStatus,

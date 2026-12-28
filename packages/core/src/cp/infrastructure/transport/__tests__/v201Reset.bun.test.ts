@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type {
-  ResetRequestV201,
-  TransactionEventRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
-import type { ResetRequestV21 } from "@ocpp-cp-simulator/ocpp/v21/index";
+  ResetRequest as ResetRequestV201,
+  TransactionEventRequest as TransactionEventRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
+import type { ResetRequest as ResetRequestV21 } from "@open-ocpp-stack/ocpp-ts/model/v21";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import {

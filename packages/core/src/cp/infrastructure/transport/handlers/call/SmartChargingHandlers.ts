@@ -23,13 +23,13 @@ import { HandlerCallError } from "../HandlerCallError";
 import { stationNow } from "../../stationNow";
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  ClearChargingProfileRequestV16,
-  ClearChargingProfileResponseV16,
-  GetCompositeScheduleRequestV16,
-  GetCompositeScheduleResponseV16,
-  SetChargingProfileRequestV16,
-  SetChargingProfileResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ClearChargingProfileRequest as ClearChargingProfileRequestV16,
+  ClearChargingProfileResponse as ClearChargingProfileResponseV16,
+  GetCompositeScheduleRequest as GetCompositeScheduleRequestV16,
+  GetCompositeScheduleResponse as GetCompositeScheduleResponseV16,
+  SetChargingProfileRequest as SetChargingProfileRequestV16,
+  SetChargingProfileResponse as SetChargingProfileResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type {
   ActiveChargingProfile,
   Connector,

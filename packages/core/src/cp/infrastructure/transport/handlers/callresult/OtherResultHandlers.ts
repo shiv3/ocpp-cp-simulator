@@ -3,17 +3,17 @@ import type {
   HandlerContext,
 } from "../MessageHandlerRegistry";
 import type {
-  DataTransferResponseV16,
-  DiagnosticsStatusNotificationResponseV16,
-  FirmwareStatusNotificationResponseV16,
-  HeartbeatResponseV16,
-  LogStatusNotificationResponseV16,
-  MeterValuesResponseV16,
-  SecurityEventNotificationResponseV16,
-  SignCertificateResponseV16,
-  SignedFirmwareStatusNotificationResponseV16,
-  StatusNotificationResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  DataTransferResponse as DataTransferResponseV16,
+  DiagnosticsStatusNotificationResponse as DiagnosticsStatusNotificationResponseV16,
+  FirmwareStatusNotificationResponse as FirmwareStatusNotificationResponseV16,
+  HeartbeatResponse as HeartbeatResponseV16,
+  LogStatusNotificationResponse as LogStatusNotificationResponseV16,
+  MeterValuesResponse as MeterValuesResponseV16,
+  SecurityEventNotificationResponse as SecurityEventNotificationResponseV16,
+  SignCertificateResponse as SignCertificateResponseV16,
+  SignedFirmwareStatusNotificationResponse as SignedFirmwareStatusNotificationResponseV16,
+  StatusNotificationResponse as StatusNotificationResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { LogType } from "../../../../shared/Logger";
 
 export class HeartbeatResultHandler implements CallResultHandler<HeartbeatResponseV16> {

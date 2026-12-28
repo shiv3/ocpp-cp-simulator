@@ -1,16 +1,16 @@
 // Tier-3 schema-valid responses for the remaining CSMS-initiated 2.0.1 messages; honest non-Accepted statuses reflect features the simulator does not yet implement; deep behavior is a later fidelity phase.
 import type {
-  CostUpdatedRequestV201,
-  CostUpdatedResponseV201,
-  DataTransferResponseV201,
-  GetLocalListVersionResponseV201,
-  PublishFirmwareResponseV201,
-  SendLocalListRequestV201,
-  SendLocalListResponseV201,
-  SetNetworkProfileRequestV201,
-  SetNetworkProfileResponseV201,
-  UnpublishFirmwareResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CostUpdatedRequest as CostUpdatedRequestV201,
+  CostUpdatedResponse as CostUpdatedResponseV201,
+  DataTransferResponse as DataTransferResponseV201,
+  GetLocalListVersionResponse as GetLocalListVersionResponseV201,
+  PublishFirmwareResponse as PublishFirmwareResponseV201,
+  SendLocalListRequest as SendLocalListRequestV201,
+  SendLocalListResponse as SendLocalListResponseV201,
+  SetNetworkProfileRequest as SetNetworkProfileRequestV201,
+  SetNetworkProfileResponse as SetNetworkProfileResponseV201,
+  UnpublishFirmwareResponse as UnpublishFirmwareResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type {
   V201HandlerResult,
   V201InboundContext,

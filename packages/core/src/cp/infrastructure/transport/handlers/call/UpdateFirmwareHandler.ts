@@ -1,9 +1,9 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type { HandlerOutcome } from "../HandlerOutcome";
 import type {
-  UpdateFirmwareRequestV16,
-  UpdateFirmwareResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  UpdateFirmwareRequest as UpdateFirmwareRequestV16,
+  UpdateFirmwareResponse as UpdateFirmwareResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { defaultBehavior16 } from "./defaultBehavior";
 
 /**

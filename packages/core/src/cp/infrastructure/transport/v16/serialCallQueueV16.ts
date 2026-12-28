@@ -2,7 +2,7 @@
 // §4.1.1 serial queue, the #565 hold and start outcomes, salvage to the
 // offline queue, and the §3.7.1 resend of a transaction-related message
 // after a CALLERROR (#527) with its discard limits.
-import type { StartTransactionRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
+import type { StartTransactionRequest as StartTransactionRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { OcppMessageRequestPayload } from "../OCPPWebSocket";
 import { sendSerialCall, type QueuedSlot } from "./sessionCallsV16";
 import type { Settlement } from "../network-sim";

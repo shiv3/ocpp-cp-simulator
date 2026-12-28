@@ -4,9 +4,9 @@
 import type { TransactionMessageFailure } from "../../../domain/charge-point/ChargePointEvents";
 import { isCriticalSecurityEvent16 } from "../../../domain/security/securityEvents16";
 import type {
-  MeterValuesRequestV16,
-  StartTransactionRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  MeterValuesRequest as MeterValuesRequestV16,
+  StartTransactionRequest as StartTransactionRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type {
   OcppMessagePayload,
   OcppMessageRequestPayload,

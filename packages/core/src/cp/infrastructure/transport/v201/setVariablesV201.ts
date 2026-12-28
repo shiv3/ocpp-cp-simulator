@@ -1,7 +1,7 @@
 import type {
-  SetVariablesRequestV201,
-  SetVariablesResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  SetVariablesRequest as SetVariablesRequestV201,
+  SetVariablesResponse as SetVariablesResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ConfigurationStore } from "../../../domain/charge-point/ConfigurationStore";
 import type { DeviceModelContext } from "./getVariablesV201";
 import { resolveDeviceModelVariable } from "./deviceModelMap";

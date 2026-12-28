@@ -1,11 +1,11 @@
 import type {
-  ClearDERControlRequestV21,
-  ClearDERControlResponseV21,
-  GetDERControlRequestV21,
-  GetDERControlResponseV21,
-  ReportDERControlRequestV21,
-  SetDERControlResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
+  ClearDERControlRequest as ClearDERControlRequestV21,
+  ClearDERControlResponse as ClearDERControlResponseV21,
+  GetDERControlRequest as GetDERControlRequestV21,
+  GetDERControlResponse as GetDERControlResponseV21,
+  ReportDERControlRequest as ReportDERControlRequestV21,
+  SetDERControlResponse as SetDERControlResponseV21,
+} from "@open-ocpp-stack/ocpp-ts/model/v21";
 import type {
   DerControlField,
   DerControlStore,

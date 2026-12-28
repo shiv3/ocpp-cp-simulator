@@ -2,10 +2,10 @@
 // StartTransaction.req and StopTransaction.req with their signed and
 // StopTxnSampledData readings (#315, #607), and MeterValues.req.
 import type {
-  MeterValuesRequestV16,
-  StartTransactionRequestV16,
-  StopTransactionRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  MeterValuesRequest as MeterValuesRequestV16,
+  StartTransactionRequest as StartTransactionRequestV16,
+  StopTransactionRequest as StopTransactionRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import {

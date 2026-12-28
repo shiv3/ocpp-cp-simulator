@@ -577,6 +577,42 @@ describe("simulatedLink (#1056)", () => {
     expect(state.sent).toEqual([heartbeat]);
   });
 
+  it("refuses the held duplicates of a text whose completion proves it unsent", () => {
+    const inner = fakeAdapter({ completes: true });
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    link.controller.applyConfig({
+      enabled: true,
+      seed: 1,
+      rules: {
+        ...latency(100).rules,
+        twice: {
+          type: "duplicate",
+          direction: "upstream",
+          match: { actions: ["Heartbeat"] },
+          probability: 1,
+        },
+      },
+    });
+    const socket = open(link.adapter);
+    const state = inner.sockets[0]!;
+    const sent = completion();
+    const proven = new NotTransmittedError("not sent");
+
+    socket.sendWithCompletion?.(heartbeat, sent.done);
+    vi.advanceTimersByTime(100);
+    // The original reached the inner socket, which then proves it unsent
+    // while the duplicate is still held.
+    expect(state.sent).toEqual([heartbeat]);
+    state.writes[0]?.(proven);
+    vi.advanceTimersByTime(200);
+
+    expect(sent.outcomes).toEqual([proven]);
+    expect(state.sent).toEqual([heartbeat]);
+  });
+
   it("refuses the held duplicate of a refused text when the caller sends it again", () => {
     const inner = fakeAdapter();
     const link = simulatedLink(inner.adapter, {

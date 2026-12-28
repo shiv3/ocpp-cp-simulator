@@ -244,19 +244,26 @@ export function simulatedLink(
   };
 
   /** Tell `done` what became of a text, once the inner socket has said so
-   *  for a text it took with its own completion. */
+   *  for a text it took with its own completion. A completion that proves
+   *  the text unsent refuses the duplicates of `transmission` still held. */
   const settle = (
     settlement: Settlement,
     done: (error?: unknown) => void,
+    transmission: Transmission,
   ): void => {
     const write = lastWrite;
     lastWrite = undefined;
+    const report = (error: unknown) => {
+      const outcome = innerError(error);
+      if (outcome instanceof NotTransmittedError) transmission.refused = true;
+      done(outcome);
+    };
     if (settlement.outcome !== "written" || write === undefined) {
       done(completionOf(settlement, refusedBeforeWire ?? false));
     } else if (write.done) {
-      done(innerError(write.error));
+      report(write.error);
     } else {
-      write.then = (error) => done(innerError(error));
+      write.then = report;
     }
   };
 
@@ -329,11 +336,12 @@ export function simulatedLink(
         if (closed !== undefined) return done(closed);
         let accepted: boolean;
         lastWrite = undefined;
+        const transmission: Transmission = { refused: false };
         try {
           accepted = controller.sendUpstream(
             text,
-            (settlement) => settle(settlement, done),
-            { refused: false } satisfies Transmission,
+            (settlement) => settle(settlement, done, transmission),
+            transmission,
           );
         } catch {
           lastWrite = undefined;

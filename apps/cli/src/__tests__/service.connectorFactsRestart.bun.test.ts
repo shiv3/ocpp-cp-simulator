@@ -1,10 +1,11 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BunSqliteDatabase } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/BunSqliteDatabase";
 import { migration0036ConnectorFacts } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/migrations/0036-connector-facts";
 import { SCHEMA_VERSION } from "@ocpp-cp-simulator/core/cp/infrastructure/persistence/schema";
+import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
 import type { Connector } from "@ocpp-cp-simulator/core/cp/domain/connector/Connector";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import { CLIChargePointService } from "../service";
@@ -25,6 +26,25 @@ const TRANSACTION = JSON.stringify({
   meterSent: false,
 });
 
+/** Every station built here: one with an open session goes on sampling until it
+ *  is taken down, into the tests that run after these. */
+const built: CLIChargePointService[] = [];
+function build(db: BunSqliteDatabase): CLIChargePointService {
+  const service = new CLIChargePointService(INIT, db);
+  built.push(service);
+  return service;
+}
+function takeDown(): void {
+  for (const service of built.splice(0)) service.cleanup(true);
+}
+afterEach(takeDown);
+
+/** A moved register is stored at the next checkpoint. */
+function storeOf(service: CLIChargePointService) {
+  return (service as unknown as { _chargePoint: ChargePoint })._chargePoint
+    .stationStore;
+}
+
 function connectorOf(service: CLIChargePointService): Connector {
   return (
     service as unknown as {
@@ -34,7 +54,7 @@ function connectorOf(service: CLIChargePointService): Connector {
 }
 
 function restart(db: BunSqliteDatabase): CLIChargePointService {
-  const service = new CLIChargePointService(INIT, db);
+  const service = build(db);
   service.restoreConnectorRuntimeFromDatabase();
   return service;
 }
@@ -52,7 +72,7 @@ function olderDatabase(row: {
   transaction: string | null;
 }): BunSqliteDatabase {
   const db = BunSqliteDatabase.open(":memory:");
-  new CLIChargePointService(INIT, db);
+  build(db);
   db.run("DELETE FROM connector_runtime", []);
   db.exec("ALTER TABLE connector_runtime DROP COLUMN facts_json");
   db.run(
@@ -81,6 +101,7 @@ describe("the connector's facts across a daemon restart", () => {
           expect(connector.transaction?.id).toBe(transaction ? 41 : undefined);
 
           connector.meterValue = 1600;
+          storeOf(service).checkpoint();
           expect(storedRow(db).facts_json).not.toBeNull();
           expect(storedRow(db).status).toBe(status);
           // Now the facts decide, not the status beside them.
@@ -105,7 +126,9 @@ describe("the connector's facts across a daemon restart", () => {
         availability: "Operative",
         transaction: TRANSACTION,
       });
-      connectorOf(restart(db)).meterValue = 1600;
+      const service = restart(db);
+      connectorOf(service).meterValue = 1600;
+      storeOf(service).checkpoint();
       expect(JSON.parse(storedRow(db).facts_json!).inSession).toBe(true);
       db.run("UPDATE connector_runtime SET transaction_json = ?", [stored]);
 
@@ -152,6 +175,7 @@ describe("the connector's facts across a daemon restart", () => {
         db.get("SELECT value FROM schema_meta WHERE key = 'version'"),
       ).toEqual({ value: String(SCHEMA_VERSION) });
       expect(String(connectorOf(restart(db)).status)).toBe("SuspendedEV");
+      takeDown();
       db.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

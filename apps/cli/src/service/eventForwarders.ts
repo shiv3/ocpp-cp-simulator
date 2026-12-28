@@ -145,7 +145,12 @@ export function attachEventForwarders(host: ForwarderHost): void {
       ({ connectorId, transactionId, tagId }) => {
         host.emit({
           event: "transaction_started",
-          data: { connectorId, transactionId, tagId },
+          data: {
+            connectorId,
+            transactionId,
+            ...stationsTransactionId(host.chargePoint, connectorId),
+            tagId,
+          },
         });
       },
     ),
@@ -157,7 +162,11 @@ export function attachEventForwarders(host: ForwarderHost): void {
       ({ connectorId, transactionId }) => {
         host.emit({
           event: "transaction_stopped",
-          data: { connectorId, transactionId },
+          data: {
+            connectorId,
+            transactionId,
+            ...stationsTransactionId(host.chargePoint, connectorId),
+          },
         });
       },
     ),
@@ -246,4 +255,15 @@ export function attachEventForwarders(host: ForwarderHost): void {
       host.notifySessionSettled({ connectorId, scenarioId: null });
     }),
   );
+}
+
+/** The id a 2.x station gave its transaction. 1.6 has none: there the CSMS
+ *  assigns `transactionId`. */
+function stationsTransactionId(
+  chargePoint: ForwarderHost["chargePoint"],
+  connectorId: number,
+): { cpTransactionId?: string } {
+  const id =
+    chargePoint.connectors.get(connectorId)?.transaction?.cpTransactionId;
+  return id === undefined ? {} : { cpTransactionId: id };
 }

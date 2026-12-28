@@ -39,6 +39,8 @@ export interface BundlePartInfo {
   readonly entries?: number;
   /** Entries left out for the size bound (the oldest). */
   readonly truncated?: number;
+  /** Log lines the station no longer held when the bundle was made. */
+  readonly dropped?: number;
   /** Why an absent or reduced part is so. */
   readonly omitted?: string;
 }
@@ -270,6 +272,7 @@ export function buildDiagnosticBundle(
       present: true,
       entries: logs.entries,
       ...(logs.truncated > 0 ? { truncated: logs.truncated } : {}),
+      ...(logs.dropped > 0 ? { dropped: logs.dropped } : {}),
     },
   };
   if (cp.isSoapChargePoint()) {

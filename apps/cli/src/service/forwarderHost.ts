@@ -1,7 +1,9 @@
 import type { ChargePoint } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
+import type { ScenarioPositionSnapshot } from "@ocpp-cp-simulator/core/cp/domain/persistence/ConnectorRuntimeRepository";
 import type { AutoTrafficRunner } from "@ocpp-cp-simulator/core/cp/application/services/AutoTrafficRunner";
 import type { ChargePointInitOptions } from "../types";
 import type { CLIEvent, SessionSettledInfo } from "./cliEvents";
+import type { RegisterFollowers } from "./registerFollowers";
 import type { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 
 /**
@@ -15,12 +17,15 @@ export interface ForwarderHost {
   readonly connectorUnsubscribes: Array<() => void>;
   init: ChargePointInitOptions;
   readonly autoTraffic: Map<number, AutoTrafficRunner>;
+  /** The events of the register and the SoC, for whoever follows them. */
+  readonly registers: RegisterFollowers;
   emit(evt: CLIEvent): void;
   notifySessionSettled(info: SessionSettledInfo): void;
   persistConnectorRuntime(
     connector: ReturnType<ChargePoint["connectors"]["get"]>,
     connectorId: number,
   ): void;
+  readonly scenarioPositionByConnector: Map<number, ScenarioPositionSnapshot>;
   handleConnectAutoStart(): void;
   handleStatusAutoStart(connectorId: number, status: OCPPStatus): void;
   handleStatusChangeAutoTrigger(

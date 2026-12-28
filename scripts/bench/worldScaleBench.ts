@@ -23,7 +23,8 @@
 // flag for the limit of control calls creates a world faster with it),
 // --state-db <path> gives it a database, --no-physics computes nothing between
 // two samples (what the frames alone cost), --listen <scope> adds a client that
-// hears the events, --profile <file> writes a CPU profile of the daemon.
+// hears the events, --listen-events <a,b> narrows them to those kinds,
+// --profile <file> writes a CPU profile of the daemon.
 //
 // `digest` is a hash over every frame of every station, in order. Two builds
 // that print the same digest for the same arguments wrote the same wire: use it
@@ -377,6 +378,7 @@ async function daemonWorld(csmsUrl: string): Promise<World> {
   let events = 0;
   let eventBytes = 0;
   const scope = arg("listen", "");
+  const kinds = arg("listen-events", "");
   const listener = scope
     ? io(`http://127.0.0.1:${port}`, { transports: ["websocket"] })
     : null;
@@ -389,6 +391,7 @@ async function daemonWorld(csmsUrl: string): Promise<World> {
     });
     const ack = (await listener.emitWithAck("events.subscribe", {
       scope,
+      ...(kinds ? { events: kinds.split(",") } : {}),
     })) as Record<string, unknown>;
     console.error(
       `subscribe ${scope}: ${Math.round(performance.now() - began)} ms, ${JSON.stringify(ack).length} bytes`,

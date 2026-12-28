@@ -204,5 +204,10 @@
   "consoleShared.import.quality.MEASURED": "実測",
   "consoleShared.import.quality.DERIVED": "実測から導出",
   "consoleShared.import.quality.ESTIMATED": "推定",
-  "consoleShared.import.quality.UNKNOWN": "出所不明"
+  "consoleShared.import.quality.UNKNOWN": "出所不明",
+  "consoleShared.pager.label": "ページ",
+  "consoleShared.pager.position": "{{page}}/{{pages}}ページ",
+  "consoleShared.pager.previous": "前へ",
+  "consoleShared.pager.next": "次へ",
+  "consoleShared.combobox.more": "ほか{{more}}件。入力して絞り込んでください"
 }

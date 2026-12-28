@@ -24,12 +24,31 @@ import { completionOf, type Settlement } from "../network-sim";
 import type { OcppSocket } from "../wsUrlWithBasic";
 import { WS_READY_STATE } from "./readyState";
 
-/** The versions an OCPP-J station speaks, with the SDK's schema set of each. */
+/** `make`, called at the first use only. */
+function once<T>(make: () => T): () => T {
+  let made: { readonly value: T } | undefined;
+  return () => (made ??= { value: make() }).value;
+}
+
+/**
+ * The versions an OCPP-J station speaks, with the SDK's schema set of each:
+ * one offer per version for every station of the process, since a station with
+ * an offer of its own compiles each schema again. Sharing it is safe: an offer
+ * is a frozen `{ version, binding }`, and what the SDK keeps behind it is a
+ * validator whose only state is the schemas it has compiled. No session writes
+ * to it, and none of these offers has `extensions`, `compatibility` or a
+ * `capture`, which could carry something of one station to another.
+ */
 const OFFERS = {
-  "1.6": () => defineOffer({ version: "1.6", binding: "json", schemas: v16 }),
-  "2.0.1": () =>
+  "1.6": once(() =>
+    defineOffer({ version: "1.6", binding: "json", schemas: v16 }),
+  ),
+  "2.0.1": once(() =>
     defineOffer({ version: "2.0.1", binding: "json", schemas: v201 }),
-  "2.1": () => defineOffer({ version: "2.1", binding: "json", schemas: v21 }),
+  ),
+  "2.1": once(() =>
+    defineOffer({ version: "2.1", binding: "json", schemas: v21 }),
+  ),
 } as const;
 
 export type SessionVersion = keyof typeof OFFERS;

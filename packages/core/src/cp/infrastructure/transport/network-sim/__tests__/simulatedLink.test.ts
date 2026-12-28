@@ -462,4 +462,62 @@ describe("simulatedLink (#1056)", () => {
     expect(outcomes[0]).toBeInstanceOf(NotTransmittedError);
     expect(inner.sockets[0]?.sent).toEqual([]);
   });
+
+  it("completes a text the simulation drops without a duplicate's write", () => {
+    const inner = fakeAdapter({ completes: true });
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    link.controller.applyConfig({
+      enabled: true,
+      seed: 1,
+      rules: {
+        twice: {
+          type: "duplicate",
+          direction: "upstream",
+          match: { actions: ["Heartbeat"] },
+          probability: 1,
+        },
+        lost: {
+          type: "drop",
+          direction: "upstream",
+          match: { actions: ["StatusNotification"] },
+          probability: 1,
+        },
+      },
+    });
+    const socket = open(link.adapter);
+    const first = completion();
+    const dropped = completion();
+
+    socket.sendWithCompletion?.(heartbeat, first.done);
+    socket.sendWithCompletion?.(
+      JSON.stringify([2, "2", "StatusNotification", {}]),
+      dropped.done,
+    );
+
+    expect(inner.sockets[0]?.sent).toEqual([heartbeat, heartbeat]);
+    expect(dropped.outcomes).toEqual([undefined]);
+    inner.sockets[0]?.writes[1]?.(new Error("EPIPE"));
+    expect(dropped.outcomes).toEqual([undefined]);
+  });
+
+  it("gives a later connection no text its replaced one still reads", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    const first = open(link.adapter);
+    first.listen(listener());
+    inner.sockets[0]?.listener?.close(1006, false);
+    const second = open(link.adapter);
+    const after = listener();
+    second.listen(after);
+
+    inner.sockets[0]?.listener?.text(heartbeat);
+
+    expect(after.texts).toEqual([]);
+  });
 });

@@ -91,7 +91,9 @@ export function simulatedLink(
   // returns, so the flag read there is that frame's.
   let refusedBeforeWire = false;
   // The inner completion of the text the sink just wrote, read (and cleared)
-  // by that text's settlement in the same way.
+  // by that text's settlement in the same way. Cleared before each text goes
+  // in too: a duplicate the sink writes has no settlement to clear it, and a
+  // text the simulation drops settles `written` with no write of its own.
   let lastWrite: InnerWrite | undefined;
   let disposed = false;
 
@@ -224,6 +226,7 @@ export function simulatedLink(
         // A refusal the pipeline settles before returning is the caller's.
         let sync = true;
         let refused: Error | undefined;
+        lastWrite = undefined;
         const accepted = controller.sendUpstream(text, (settlement) => {
           lastWrite = undefined;
           if (sync) refused = completionOf(settlement);
@@ -238,6 +241,7 @@ export function simulatedLink(
         const closed = closedFor(connection);
         if (closed !== undefined) return done(closed);
         let accepted: boolean;
+        lastWrite = undefined;
         try {
           accepted = controller.sendUpstream(text, (settlement) =>
             settle(settlement, done),
@@ -271,7 +275,10 @@ export function simulatedLink(
         connection.listener = listener;
         socket.listen({
           ...listener,
-          text: (data) => controller.receiveDownstream(data),
+          // A connection a later one replaced reads into no session.
+          text: (data) => {
+            if (current === connection) controller.receiveDownstream(data);
+          },
           close(code, clean) {
             if (current === connection) {
               // Before the session hears of it: what the link still holds

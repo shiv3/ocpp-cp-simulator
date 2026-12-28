@@ -27,6 +27,32 @@ import type { TariffCostDisplay } from "./TariffCostDisplay";
 /** Version of the `connection` part of a station snapshot. */
 export const CONNECTION_PART_VERSION = 1;
 
+/** A reservation as the connection part carries it. */
+export type SavedReservation = Omit<Reservation, "expiryDate" | "createdAt"> & {
+  readonly expiresAt: number;
+  readonly createdAt: number;
+};
+
+export const savedReservation = ({
+  expiryDate,
+  createdAt,
+  ...rest
+}: Reservation): SavedReservation => ({
+  ...rest,
+  expiresAt: expiryDate.getTime(),
+  createdAt: createdAt.getTime(),
+});
+
+export const reservationOf = ({
+  expiresAt,
+  createdAt,
+  ...rest
+}: SavedReservation): Reservation => ({
+  ...rest,
+  expiryDate: new Date(expiresAt),
+  createdAt: new Date(createdAt),
+});
+
 /** What the station recorded when the current outage began. Dates are epoch
  *  milliseconds. */
 export interface SavedOutage {
@@ -34,10 +60,7 @@ export interface SavedOutage {
   readonly status: ChargePointStatus;
   /** The connectors the outage made Unavailable, with the status they had. */
   readonly withdrawn: readonly (readonly [number, OCPPStatus])[];
-  readonly reservations: readonly (Omit<
-    Reservation,
-    "expiryDate" | "createdAt"
-  > & { readonly expiresAt: number; readonly createdAt: number })[];
+  readonly reservations: readonly SavedReservation[];
   readonly profiles: readonly ActiveChargingProfile[];
 }
 
@@ -59,6 +82,9 @@ export interface SavedConnection {
   /** The statuses the CSMS has confirmed. */
   readonly acknowledged: readonly (readonly [number, OCPPStatus])[];
   readonly outage?: SavedOutage;
+  /** OCPP 2.x: the reservations a restart holds back until its boot is
+   *  Accepted (B01.FR.13). Absent when there are none. */
+  readonly reservationsForBoot?: readonly SavedReservation[];
 }
 
 const STATUSES: readonly unknown[] = Object.values(OCPPStatus);
@@ -78,7 +104,7 @@ const isStationStatus = (value: unknown): boolean =>
 export function isSavedConnection(value: unknown): value is SavedConnection {
   if (typeof value !== "object" || value === null) return false;
   const c = value as Partial<SavedConnection>;
-  const { reconnect, outage } = c;
+  const { reconnect, outage, reservationsForBoot } = c;
   return (
     (c.link === "open" || c.link === "waiting" || c.link === "off") &&
     typeof c.bootOnNextOpen === "boolean" &&
@@ -90,6 +116,7 @@ export function isSavedConnection(value: unknown): value is SavedConnection {
     (c.link !== "waiting" ||
       (Number.isInteger(reconnect?.attempts) &&
         Number.isFinite(reconnect?.dueAt))) &&
+    (reservationsForBoot === undefined || Array.isArray(reservationsForBoot)) &&
     (outage === undefined ||
       (Number.isFinite(outage?.since) &&
         isStationStatus(outage.status) &&
@@ -138,6 +165,7 @@ export class StationContinuation {
     if (!socket) return undefined;
     const { attempts, dueAt, link } = socket.reconnects.linkState();
     const outage = host.outage().recorded();
+    const reservationsForBoot = host.outage().reservationsForBoot();
     const data: SavedConnection = {
       link,
       ...(link === "waiting" && { reconnect: { attempts, dueAt } }),
@@ -148,6 +176,7 @@ export class StationContinuation {
       status: host.statusControl().stationStatus,
       acknowledged: host.statusControl().acknowledged.all(),
       ...(outage && { outage }),
+      ...(reservationsForBoot.length > 0 && { reservationsForBoot }),
     };
     return {
       v: CONNECTION_PART_VERSION,
@@ -165,7 +194,8 @@ export class StationContinuation {
    * (Rejected, or Pending on 2.x) goes out when it was due, not before.
    *
    * The reservations and the profiles an outage took off the station come back
-   * with the connection only if asked for.
+   * with the connection only if asked for, and so do the reservations a restart
+   * holds back until its boot is Accepted.
    */
   resumeConnection(
     saved: SavedConnection,
@@ -187,6 +217,9 @@ export class StationContinuation {
     boot.bootRetries = saved.bootRetries;
     boot.startupEventPending = saved.startupEventPending;
     outage.bootOnNextOpen = saved.bootOnNextOpen;
+    if (keep.reservations && saved.reservationsForBoot) {
+      outage.restoreForBoot(saved.reservationsForBoot);
+    }
     if (saved.link === "off") return;
 
     if (saved.heartbeatSeconds > 0) {

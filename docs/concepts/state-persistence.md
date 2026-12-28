@@ -397,7 +397,10 @@ With the option it goes on with the connection of the file:
 
 An outage takes the reservations off the station, and the station-wide profiles
 where the station loses them (`profilesLostOn`); they come back with the
-connection, given `keepReservations` and `keepChargingProfiles`. The heartbeat
+connection, given `keepReservations` and `keepChargingProfiles`. A 2.x station
+that has restarted and waits for its Accepted boot holds its reservations back
+until then (B01.FR.13); they are in the file, and come back with that boot,
+given `keepReservations`. The heartbeat
 keeps its interval and starts counting at the reconnect.
 
 Three things differ from a station that was not stopped. The address is not in

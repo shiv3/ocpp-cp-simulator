@@ -24,7 +24,12 @@ import { OCPPStatus, type BootReason } from "../types/OcppTypes";
 import { isOcpp2Version } from "../types/OcppVersion";
 import { effectiveBootOnReconnect } from "./bootOnReconnect";
 import type { BootState, BootLifecycle } from "./BootLifecycle";
-import type { SavedOutage } from "./StationContinuation";
+import {
+  reservationOf,
+  savedReservation,
+  type SavedOutage,
+  type SavedReservation,
+} from "./StationContinuation";
 import type { CallOverrides } from "./CallOverrides";
 import type { CellularLinkController } from "./CellularLinkController";
 import type { ChargePoint } from "./ChargePoint";
@@ -290,13 +295,7 @@ export class OutageLifecycle {
       status: (this._statusAtDrop.get(0) ??
         OCPPStatus.Unavailable) as SavedOutage["status"],
       withdrawn: [...this._cascadedAtDrop],
-      reservations: this._reservationsAtDrop.map(
-        ({ expiryDate, createdAt, ...rest }) => ({
-          ...rest,
-          expiresAt: expiryDate.getTime(),
-          createdAt: createdAt.getTime(),
-        }),
-      ),
+      reservations: this._reservationsAtDrop.map(savedReservation),
       profiles: this._stationProfilesAtDrop,
     };
   }
@@ -305,14 +304,21 @@ export class OutageLifecycle {
     this._offlineSince = saved.since;
     this._statusAtDrop = new Map([[0, saved.status]]);
     this._cascadedAtDrop = new Map(saved.withdrawn);
-    this._reservationsAtDrop = saved.reservations.map(
-      ({ expiresAt, createdAt, ...rest }) => ({
-        ...rest,
-        expiryDate: new Date(expiresAt),
-        createdAt: new Date(createdAt),
-      }),
-    );
+    this._reservationsAtDrop = saved.reservations.map(reservationOf);
     this._stationProfilesAtDrop = [...saved.profiles];
+  }
+
+  /** The reservations that come back with the next Accepted boot, for a
+   *  snapshot: none where a boot forgets them ({@link keepReservations}). */
+  reservationsForBoot(): SavedReservation[] {
+    return isOcpp2Version(this.host.ocppVersion()) &&
+      !this.reservationsLostOnBoot()
+      ? this._reservationsAcrossBoot.map(savedReservation)
+      : [];
+  }
+
+  restoreForBoot(saved: readonly SavedReservation[]): void {
+    this._reservationsAcrossBoot = saved.map(reservationOf);
   }
 
   private waitsForBootRetry(): boolean {

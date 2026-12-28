@@ -279,6 +279,130 @@ for (const version of ["1.6", "2.0.1", "2.1"] as const) {
   });
 }
 
+// B01.FR.13: a reboot keeps the reservations. Between the restart and its
+// Accepted boot the station holds them back.
+for (const version of ["2.0.1", "2.1"] as const) {
+  describe(`a snapshot between a restart and its Accepted boot (${version})`, () => {
+    const pending = {
+      BootNotification: () => ({
+        result: {
+          status: "Pending",
+          currentTime: new Date().toISOString(),
+          interval: 1,
+        },
+      }),
+    };
+
+    /** A reserved station that lost its power and waits for its boot. */
+    async function rebooting(lostOnBoot = false): Promise<Rig> {
+      let answer = {};
+      const rig = await create({
+        version,
+        responders: {
+          BootNotification: () => ({
+            result: {
+              status: "Accepted",
+              currentTime: new Date().toISOString(),
+              interval: 300,
+              ...answer,
+            },
+          }),
+        },
+      });
+      if (lostOnBoot) {
+        rig.cp.stationOptions.set("runtime", {
+          reservations: { lostOn: ["boot"] },
+        });
+      }
+      await reserve(rig);
+      await rig.csms.settle();
+      expect(rig.cp.getConnector(1)!.status).toBe(OCPPStatus.Reserved);
+      answer = { status: "Pending", interval: 1 };
+      const from = rig.csms.mark();
+      rig.cp.powerLoss({ restoreAfterMs: 50 });
+      await rig.csms.waitForFrame(
+        (f) => f.dir === "CP>" && f.action === "BootNotification",
+        { from },
+      );
+      await rig.csms.settle();
+      expect(rig.cp.bootAccepted).toBe(false);
+      expect(rig.cp.reservationManager.getAllReservations()).toEqual([]);
+      return rig;
+    }
+    const held = (rig: Rig) =>
+      rig.cp.reservationManager
+        .getAllReservations()
+        .map((r) => r.reservationId);
+    const accepted = async (rig: Rig) => {
+      await rig.until(() => rig.cp.bootAccepted, "the Accepted boot");
+      await rig.csms.settle();
+    };
+
+    for (const drops of [false, true]) {
+      test(`the reservation is there again after the boot${drops ? ", also when the connection was lost meanwhile" : ""}`, async () => {
+        const first = await rebooting();
+        if (drops) {
+          first.csms.dropConnection();
+          await first.until(() => !first.cp.isOnline(), "the drop");
+        }
+        const snapshot = snapshotOf(first);
+        expect(connectionOf(snapshot).link).toBe(drops ? "waiting" : "open");
+        const { rig, report } = await restore(snapshot, { version });
+        expect(report.notRestored).not.toContain("reservations");
+        expect(held(rig)).toEqual([]);
+        await accepted(rig);
+        expect(held(rig)).toEqual([31]);
+        expect(rig.cp.getConnector(1)!.status).toBe(OCPPStatus.Reserved);
+        expect(
+          rig.csms.frames.filter(
+            (f) =>
+              f.action === "StatusNotification" &&
+              JSON.stringify(f.payload).includes("Reserved"),
+          ),
+        ).toHaveLength(1);
+      }, 60_000);
+    }
+
+    test("a second snapshot before the boot has it too", async () => {
+      const snapshot = snapshotOf(await rebooting());
+      const { rig: second } = await restore(snapshot, {
+        version,
+        responders: pending,
+      });
+      await second.csms.waitForFrame(
+        (f) => f.dir === "CP>" && f.action === "BootNotification",
+        { from: 0 },
+      );
+      await second.csms.settle();
+      const { rig } = await restore(snapshotOf(second), { version });
+      await accepted(rig);
+      expect(held(rig)).toEqual([31]);
+    }, 60_000);
+
+    test("it is named when it does not come back", async () => {
+      const snapshot = snapshotOf(await rebooting());
+      for (const keep of [
+        {},
+        { keepReservations: true },
+        { keepConnection: true },
+      ]) {
+        const { rig, report } = await restore(snapshot, { version }, keep);
+        expect(report.notRestored).toContain("reservations");
+        if (!("keepConnection" in keep)) continue;
+        await accepted(rig);
+        expect(held(rig)).toEqual([]);
+        expect(rig.cp.getConnector(1)!.status).toBe(OCPPStatus.Available);
+      }
+    }, 60_000);
+
+    test("a station that loses its reservations at a boot has none to carry", async () => {
+      const snapshot = snapshotOf(await rebooting(true));
+      const { report } = await restore(snapshot, { version }, {});
+      expect(report.notRestored).not.toContain("reservations");
+    }, 60_000);
+  });
+}
+
 describe("what a restore leaves out of the connection", () => {
   const version: WireVersion = "2.0.1";
 

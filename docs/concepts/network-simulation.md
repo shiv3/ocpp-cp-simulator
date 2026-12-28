@@ -358,9 +358,15 @@ the station's serial queue, one at a time, but the session correlates the
 reply and times the CALL out after 30 s of the station's clock. The reply is
 logged, observed and offered to the interceptor before the session reads it
 (`ws/sessionCalls.ts`). Every other frame the session claims and hands to the
-station a few microtasks later, for the station's own correlation. On 2.0.1
-and 2.1 the session claims every frame so far: the station still correlates
-all of them (lot 6).
+station a few microtasks later, for the station's own correlation.
+
+On 2.0.1 and 2.1 the session correlates the actions in `SESSION_ACTIONS_V2`
+(`v201/sessionCallsV201.ts`): every CALL the SDK's catalog has a 2.x station
+send, but TransactionEvent, whose delivery keeps its own `MessageTimeout`
+timer and retries (#528). The station's call pipeline still sends them one
+at a time (OCPP-J Part 4 §4.1.1); the session times each one out after
+`MessageTimeout` of the station's clock, and a late answer still reaches the
+station (lot 6).
 
 On 2.0.1 and 2.1 the session applies the identity rule of OCPP 2.x: no `:`
 and at most 48 characters. A station whose id breaks it is refused at its

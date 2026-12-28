@@ -4,10 +4,10 @@ import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { MAX_TIMER_MS } from "../../../shared/timers";
 import { clockOf, unrefTimerHandle } from "../../../shared/clock";
 import type { SimClock, TimerHandle } from "../../../shared/clock";
-import type { OCPPWebSocket } from "../OCPPWebSocket";
 import type { ProtocolCodec } from "../profile/ProtocolProfile";
 import { behaviorTapOf } from "../behaviorTap";
 import { callTimeoutLineV201 } from "./callTimeoutLineV201";
+import { sendCallV2 } from "./sessionCallsV201";
 import type { V201Action, V201RequestPayload } from "./inboundRegistryV201";
 import type { BootGateV201 } from "./bootGateV201";
 import type {
@@ -40,6 +40,10 @@ interface CallJob {
   readonly onWritten?: () => void;
 }
 
+/** A timer for `seconds`: at least 1 s, at most what a timer holds. */
+const timerMs = (seconds: number) =>
+  Math.min(Math.max(1, seconds) * 1000, MAX_TIMER_MS);
+
 /** The CALL holding the slot: handed to the socket, or written. */
 type CallSlot =
   | { phase: "queued"; id: string }
@@ -54,10 +58,7 @@ export interface CallPipelineContext {
     "clock" | "configuration" | "notifyOutgoingCall"
   >;
   readonly logger: Logger;
-  readonly webSocket: Pick<
-    OCPPWebSocket,
-    "currentGeneration" | "isConnected" | "sendAction"
-  >;
+  readonly webSocket: Parameters<typeof sendCallV2>[0];
   readonly codec?: ProtocolCodec;
   /** The handler's written CALLs awaiting their answer, by message id. */
   readonly pendingRequests: Map<string, PendingRequest>;
@@ -243,11 +244,19 @@ export class CallPipelineV201 {
     }
     this._callSlot = { phase: "queued", id: messageId };
     const gen = this._webSocket.currentGeneration();
-    const accepted = this._webSocket.sendAction(
-      messageId,
-      action,
+    // Lot 6: the ocpp-ts session times the CALLs it takes.
+    let viaSession = false;
+    const seconds = this.messageTimeoutSeconds();
+    const accepted = sendCallV2(
+      this._webSocket,
+      { id: messageId, action },
       payload,
       gen,
+      {
+        responseMs: timerMs(seconds),
+        timedOut: () => this.callTimedOut(messageId, seconds),
+        took: () => (viaSession = true),
+      },
       (settlement) => {
         if (settlement.outcome === "written") {
           this.ctx.markOutageOver();
@@ -271,7 +280,10 @@ export class CallPipelineV201 {
                 }
               : {}),
           });
-          this.armCallTimeout(messageId, transactionEvent !== undefined);
+          this.armCallTimeout(
+            messageId,
+            transactionEvent !== undefined || viaSession,
+          );
           this._chargePoint.notifyOutgoingCall(action === "Heartbeat");
           job.onWritten?.();
         } else {
@@ -312,27 +324,35 @@ export class CallPipelineV201 {
       this._callSlot = { phase: "written", id: messageId };
       return;
     }
-    const configuration = this._chargePoint.configuration;
-    const seconds =
-      typeof configuration.messageTimeout === "function"
-        ? configuration.messageTimeout()
-        : 30;
+    const seconds = this.messageTimeoutSeconds();
     const timer = this.clock.setTimeout(
-      () => {
-        const slot = this._callSlot;
-        if (!slot || slot.id !== messageId) return;
-        const action = this._pendingRequests.get(messageId)?.action;
-        this._logger.warn(
-          callTimeoutLineV201(messageId, action ?? "unknown", seconds),
-          LogType.OCPP,
-        );
-        this._callSlot = null;
-        this.pumpCalls();
-      },
-      Math.min(Math.max(1, seconds) * 1000, MAX_TIMER_MS),
+      () => this.callTimedOut(messageId, seconds),
+      timerMs(seconds),
     );
     unrefTimerHandle(timer);
     this._callSlot = { phase: "written", id: messageId, timer };
+  }
+
+  /** `MessageTimeout`, in seconds (30 when the configuration has none). */
+  private messageTimeoutSeconds(): number {
+    const configuration = this._chargePoint.configuration;
+    return typeof configuration.messageTimeout === "function"
+      ? configuration.messageTimeout()
+      : 30;
+  }
+
+  /** No answer within `MessageTimeout`: the next CALL may go. The pending
+   *  entry stays, so a late answer is still recognised. */
+  private callTimedOut(messageId: string, seconds: number): void {
+    const slot = this._callSlot;
+    if (!slot || slot.id !== messageId) return;
+    const action = this._pendingRequests.get(messageId)?.action;
+    this._logger.warn(
+      callTimeoutLineV201(messageId, action ?? "unknown", seconds),
+      LogType.OCPP,
+    );
+    this._callSlot = null;
+    this.pumpCalls();
   }
 
   /** Free the slot `messageId` holds (answer, drop or timeout) and, unless

@@ -2,6 +2,10 @@ import {
   evaluateVehicleBehavior,
   startVehicleSession,
 } from "@ocpp-cp-simulator/vehicle/evaluate";
+import {
+  demandOutlook,
+  type DemandOutlook,
+} from "@ocpp-cp-simulator/vehicle/outlook";
 import type {
   VehicleBehaviorSpec,
   VehicleSnapshot,
@@ -10,6 +14,20 @@ import { resolveVehicleBehaviorConfig } from "@ocpp-cp-simulator/vehicle/config"
 import type { Transaction } from "./Transaction";
 import type { EVSettings } from "./EVSettings";
 import type { SessionIntent } from "./SessionIntent";
+
+/** What the driver of the vehicle behavior is told. */
+export interface VehicleDriverHooks {
+  /** Something the power or the vehicle depends on changed. */
+  wake(): void;
+  /** The register is about to compute the second that ends at `at`. */
+  beforeSecond(at: number): void;
+  /** The end of the second that runs now, and whether the vehicle's seconds
+   *  come before those of the register at one instant; `undefined` without a
+   *  behavior. */
+  seconds(): { readonly at: number; readonly first: boolean } | undefined;
+  /** Go on with the seconds of another instance of the station. */
+  resume(at: number, first: boolean, lookNow: boolean): void;
+}
 
 /** What the vehicle-behavior view needs from the connector that owns it. */
 export interface ConnectorVehicleHost {
@@ -23,6 +41,10 @@ export interface ConnectorVehicleHost {
   hasRunningTransaction(): boolean;
   meterValueWh(): number;
   effectiveSocPercent(): number | null;
+  /** The register value that gives `soc`, `Infinity` for none. */
+  registerWhAtSoc(soc: number): number;
+  /** The earliest instant the register can read that value by itself. */
+  earliestRegisterAt(registerWh: number): number;
 }
 
 /**
@@ -73,16 +95,54 @@ export class ConnectorVehicle {
   }
 
   private vehicleSnapshotAt(now: number): VehicleSnapshot | null {
+    const inputs = this.behaviorInputs(now);
+    return inputs && evaluateVehicleBehavior(...inputs);
+  }
+
+  /** How long the demand of {@link vehicleSnapshot} stays as it is at `now`,
+   *  `undefined` where that is `null`. */
+  demandOutlook(now: number): DemandOutlook | undefined {
+    const inputs = this.behaviorInputs(now);
+    return inputs ? demandOutlook(...inputs) : undefined;
+  }
+
+  /**
+   * The first instant (epoch ms, never too late) at which the clock or a
+   * register that runs by itself may change what the vehicle wants.
+   */
+  steadyUntil(): number {
+    const outlook = this.demandOutlook(this.host.now());
+    if (!outlook) return Infinity;
+    const { until, endsAtWh, endsAtSoc } = outlook;
+    const meterStart = this.host.transaction()?.meterStart ?? 0;
+    return Math.min(
+      until,
+      endsAtWh === undefined
+        ? Infinity
+        : this.host.earliestRegisterAt(meterStart + endsAtWh),
+      endsAtSoc === undefined
+        ? Infinity
+        : this.host.earliestRegisterAt(this.host.registerWhAtSoc(endsAtSoc)),
+    );
+  }
+
+  /** The energy the running session delivered when the register reads
+   *  `meterValueWh`; 0 outside a session. */
+  deliveredWh(meterValueWh: number): number {
+    const transaction = this.host.transaction();
+    return transaction && this.host.hasRunningTransaction()
+      ? Math.max(0, meterValueWh - (transaction.meterStart ?? 0))
+      : 0;
+  }
+
+  private behaviorInputs(
+    now: number,
+  ): Parameters<typeof evaluateVehicleBehavior> | null {
     const spec = this.vehicleBehavior;
     if (!spec || !this.host.evCableConnected()) return null;
     const intent = this.host.sessionIntent();
     const settings = this.host.evSettings();
-    const transaction = this.host.transaction();
-    const delivered =
-      transaction && this.host.hasRunningTransaction()
-        ? Math.max(0, this.host.meterValueWh() - (transaction.meterStart ?? 0))
-        : 0;
-    return evaluateVehicleBehavior(
+    return [
       {
         ...spec,
         intent: {
@@ -111,9 +171,12 @@ export class ConnectorVehicle {
           }),
       },
       startVehicleSession(this.host.vehicleConnectedAt() ?? now),
-      { soc: this.host.effectiveSocPercent(), deliveredWh: delivered },
+      {
+        soc: this.host.effectiveSocPercent(),
+        deliveredWh: this.deliveredWh(this.host.meterValueWh()),
+      },
       now,
-    );
+    ];
   }
 
   /** The demand term of the resolution: absent without a behavior (the

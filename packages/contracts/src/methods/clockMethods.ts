@@ -94,7 +94,7 @@ export const steppedResultSchema = z
             direction: z
               .enum(["outbound", "inbound", "connect"])
               .describe(
-                "outbound: a CALL the station sent; inbound: a CALL it received and has not answered; connect: a handshake",
+                "outbound: a CALL the station sent; inbound: a CALL it received and has not decided how to answer; connect: a handshake",
               ),
             messageId: z.string(),
             action: z.string(),

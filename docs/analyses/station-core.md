@@ -506,7 +506,8 @@ newer version, and one of another OCPP version (D7: a station is not converted).
 A station started over that store then comes back as it does after a restart,
 no more and no less, so what a restart loses on purpose (D3) is lost here too,
 and the report names it (`notRestored`): the slices no table holds (`timers`,
-`registration`, `power`, `reservations`, `chargingProfiles`) and the error fields of
+`registration`, `power`, `reservations`, `chargingProfiles`, `tariffCost`,
+`externalLimits`, `faults`, `derControls`, `allowedEnergyTransfer`) and the error fields of
 the connectors. A restore leaves out, unless asked to keep them, a connector's open transaction
 (the connector comes back idle: Preparing with the cable in, else Available)
 and the messages waiting for delivery: both belong to a transaction that the
@@ -514,7 +515,10 @@ CSMS of the restored station never saw, and replaying them would put another
 station's traffic on its wire (`keepOpenSession`, `keepWaitingMessages`; the
 report counts what was left out). With the session kept, `continueConnectors` then
 puts what no row holds into the running station: the vehicle, the phase of the
-periodic samples and the progress of the metering. The secrets a snapshot was taken without are not written and are
+periodic samples and the progress of the metering. Two of the slices no table holds can be kept (`keepReservations`, `keepChargingProfiles`):
+`continueConnectors` then puts them into the running station through the managers a link loss uses (`ReservationManager.restore`, `applyChargingProfile`), so
+their deadlines run on the station's clock and what has lapsed is gone.
+`keepConnection` goes on with the `connection` part and the `registration` slice (`StationContinuation`): a loss of the network at the restore for a station that was connected, the attempt that was due for one that waited. The secrets a snapshot was taken without are not written and are
 named in `missingSecrets`; the station keeps what it has for them.
 The equivalence test (`snapshotEquivalence.bun.test.ts`) runs a station to a
 point, snapshots it, restores it into a new station over a new database and goes
@@ -665,6 +669,9 @@ restart behaves as before.
 | vehicle     | `vehicleTick:<c>`, `vehicleSync:<c>`                                                                          |
 | retries     | `bootRetry:<n>`                                                                                               |
 | other       | `authorizeWait:<n>`, `heldStatus:<connector>`, `powerRestore`                                                 |
+
+`importTick` and `vehicleTick` are due only at a second at which something happens that nobody asks for, not at
+each one ([When the register is computed](../concepts/meter-realism.md#when-the-register-is-computed)).
 
 Still in the transport, not moved: the 1.6 resend of a transaction message
 after a CALLERROR and the 2.x TransactionEvent delivery timers (each holds the

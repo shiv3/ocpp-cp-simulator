@@ -52,6 +52,8 @@ export type CLIEvent =
       readonly data: {
         readonly connectorId: number;
         readonly transactionId: number;
+        /** The id the station gave the transaction; OCPP 2.x only. */
+        readonly cpTransactionId?: string;
         readonly tagId: string;
       };
     }
@@ -66,6 +68,8 @@ export type CLIEvent =
       readonly data: {
         readonly connectorId: number;
         readonly transactionId: number;
+        /** The id the station gave the transaction; OCPP 2.x only. */
+        readonly cpTransactionId?: string;
       };
     }
   | {

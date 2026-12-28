@@ -2,10 +2,14 @@ import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import { redactSensitiveText } from "../../shared/redaction";
 
 export interface LogLines {
-  /** JSON-lines text, oldest first; starts with `{"truncated":N}` when cut. */
+  /** JSON-lines text, oldest first. A first line `{"truncated":N}` tells how
+   *  many entries of the window were cut, with `dropped` and `cleared` for
+   *  what the station's log no longer held. */
   readonly text: string;
   readonly entries: number;
   readonly truncated: number;
+  /** Lines the log limit had removed before. */
+  readonly dropped: number;
 }
 
 /**
@@ -52,10 +56,20 @@ export function collectLogLines(
     keepFrom--;
   }
   const kept = lines.slice(keepFrom);
-  if (keepFrom > 0) kept.unshift(JSON.stringify({ truncated: keepFrom }));
+  const { dropped, cleared } = cp.logger.storeInfo();
+  if (keepFrom > 0 || dropped > 0 || cleared) {
+    kept.unshift(
+      JSON.stringify({
+        truncated: keepFrom,
+        ...(dropped > 0 ? { dropped } : {}),
+        ...(cleared ? { cleared } : {}),
+      }),
+    );
+  }
   return {
     text: kept.length ? kept.join("\n") + "\n" : "",
     entries: lines.length - keepFrom,
     truncated: keepFrom,
+    dropped,
   };
 }

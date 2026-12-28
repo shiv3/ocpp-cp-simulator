@@ -186,3 +186,49 @@ describe("parseCreateBody txUpdatedMeterValues (#347)", () => {
     expect("txUpdatedMeterValues" in parseCreateBody(base)).toBe(false);
   });
 });
+
+describe("parseCreateBody bootNotification", () => {
+  const base = { cpId: "CP-1", wsUrl: "ws://127.0.0.1:9000/ocpp" };
+
+  it("reads the flat keys", () => {
+    const parsed = parseCreateBody({
+      ...base,
+      bootNotification: { firmwareVersion: "2.0.0", iccid: "89" },
+    });
+    expect(parsed.bootNotification).toEqual({
+      firmwareVersion: "2.0.0",
+      iccid: "89",
+    });
+  });
+
+  it("reads the 2.x shape: chargingStation with its modem", () => {
+    const parsed = parseCreateBody({
+      ...base,
+      ocppVersion: "OCPP-2.0.1",
+      bootNotification: {
+        chargingStation: {
+          firmwareVersion: "3.1.4",
+          serialNumber: "SN-9",
+          modem: { iccid: "890", imsi: "440" },
+        },
+      },
+    });
+    expect(parsed.bootNotification).toEqual({
+      firmwareVersion: "3.1.4",
+      chargePointSerialNumber: "SN-9",
+      iccid: "890",
+      imsi: "440",
+    });
+  });
+
+  it("a flat key wins over the same field of the 2.x shape", () => {
+    const parsed = parseCreateBody({
+      ...base,
+      bootNotification: {
+        firmwareVersion: "flat",
+        chargingStation: { firmwareVersion: "nested" },
+      },
+    });
+    expect(parsed.bootNotification).toEqual({ firmwareVersion: "flat" });
+  });
+});

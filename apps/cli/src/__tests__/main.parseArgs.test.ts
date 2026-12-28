@@ -88,6 +88,7 @@ function runParseArgs(args: string[]) {
     "  reservationAuthorizeIdTag: options.reservationAuthorizeIdTag ?? null,",
     "  bootstrapReservationAuthorizeIdTag:",
     "    buildBootstrap(options)?.reservationAuthorizeIdTag ?? null,",
+    "  logLimits: options.logLimits,",
     "  ops: {",
     "    allowedHosts: options.allowedHosts, trustedProxies: options.trustedProxies,",
     "    requireTls: options.requireTls, rateLimitPerIp: options.rateLimitPerIp,",
@@ -1644,11 +1645,25 @@ describe("daemon operations flags (#620, #621, #622)", () => {
   });
 
   it.each([
+    [[], 10_000, 1_000_000],
+    [["--log-max-lines", "0"], 10_000, 0],
+    [["--log-max-lines-per-cp", "500", "--log-max-lines", "9000"], 500, 9_000],
+  ])(
+    "limits the log lines kept in memory (#1740): %j",
+    (args, perStation, total) => {
+      const { stdout } = runParseArgs(["--daemon", ...args]);
+      expect(JSON.parse(stdout).logLimits).toEqual({ perStation, total });
+    },
+  );
+
+  it.each([
     [["--trusted-proxy", "not-an-ip"], "--trusted-proxy"],
     [["--log-level", "loud"], "--log-level"],
     [["--log-max-size", "big"], "--log-max-size"],
     [["--log-db-max-rows-per-cp", "-1"], "--log-db-max-rows-per-cp"],
     [["--log-db-max-rows-per-cp", "1.5"], "--log-db-max-rows-per-cp"],
+    [["--log-max-lines", "-1"], "--log-max-lines"],
+    [["--log-max-lines-per-cp", "many"], "--log-max-lines-per-cp"],
     [["--rpc-rate-limit", "0"], "--rpc-rate-limit"],
     [["--rpc-rate-limit", "fast"], "--rpc-rate-limit"],
     [["--rate-limit-max-ips", "0"], "--rate-limit-max-ips"],

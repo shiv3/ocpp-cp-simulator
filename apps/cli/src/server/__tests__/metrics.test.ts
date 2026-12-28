@@ -383,6 +383,28 @@ describe("attach() reads the real log stream (#298)", () => {
     }
   });
 
+  it("times a call on the wall clock when the lines carry simulated time (#1739)", () => {
+    const recorder = new MetricsRecorder();
+    const logger = new Logger();
+    let simulated = Date.parse("2031-02-03T04:00:00Z");
+    logger.setClock({ now: () => simulated });
+    const unsubscribe = recorder.attach({
+      cpId: "CP001",
+      ocppVersion: "OCPP-1.6J",
+      logger,
+    });
+    try {
+      logger.info('Sent: [2,"m1","Heartbeat",{}]', LogType.OCPP);
+      simulated += 3_600_000;
+      logger.info('Received: [3,"m1",{"currentTime":"x"}]', LogType.OCPP);
+
+      expect(recorder.callDurations.get("Heartbeat")?.count).toBe(1);
+      expect(recorder.callDurations.get("Heartbeat")?.sum).toBeLessThan(60);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("stops counting once detached", () => {
     const recorder = new MetricsRecorder();
     const logger = new Logger();

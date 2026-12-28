@@ -150,6 +150,16 @@ export function uniformChargerCapabilities(
   };
 }
 
+/** `value` (already checked by {@link chargerCapabilitiesProblem}) with the
+ *  `connectors` a block that only seeds configuration leaves out. */
+export function withDefaultConnectors(value: object): ChargerCapabilities {
+  const { connectors, ...rest } = value as { connectors?: unknown };
+  return {
+    ...rest,
+    connectors: connectors === undefined ? [] : connectors,
+  } as ChargerCapabilities;
+}
+
 /**
  * Why `value` is not usable chargerCapabilities, or `null`. Used where JSON
  * enters the system (the HTTP body, a stored row) that the zod schema of the
@@ -159,7 +169,9 @@ export function chargerCapabilitiesProblem(value: unknown): string | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return "chargerCapabilities must be an object";
   }
-  const connectors = (value as { connectors?: unknown }).connectors;
+  // Left out (undefined) means none; null or any other non-array stays refused.
+  const given = (value as { connectors?: unknown }).connectors;
+  const connectors = given === undefined ? [] : given;
   if (!Array.isArray(connectors)) {
     return "chargerCapabilities.connectors must be an array";
   }

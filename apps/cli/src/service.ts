@@ -47,6 +47,7 @@ import type {
   PowerRestoreOptions,
   PowerRestoreResult,
 } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePointTypes";
+import type { ChargePointRepositories } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargePointRepositories";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import type {
   BootNotification,
@@ -212,6 +213,7 @@ import {
 } from "./service/scenarioCatalog";
 import { scenarioIntrospection } from "./service/scenarioIntrospection";
 import { LastRunStatuses } from "./service/lastRunStatuses";
+import { RegisterFollowers } from "./service/registerFollowers";
 import type { ScenarioTemplateSummary } from "@ocpp-cp-simulator/core/utils/scenarioTemplates";
 import {
   scenarioPositionIsOwnedBy,
@@ -244,6 +246,7 @@ export class CLIChargePointService {
   private readonly _chargePoint: ChargePoint;
   private readonly _soapServer: OCPPSoapServer | null;
   private readonly _handlers: Set<EventHandler> = new Set();
+  readonly registers = new RegisterFollowers((e) => this.emit(e));
   /**
    * #314: notified once something that can block a reload has *actually*
    * cleared — a scenario run wound up, or a connector's transaction was
@@ -399,6 +402,7 @@ export class CLIChargePointService {
     /** #495: the daemon-wide scenario definitions; defaults to a store of
      *  this service's own on `database`. */
     scenarios?: ScenarioRepository,
+    private readonly repositories?: ChargePointRepositories,
   ) {
     this._init = { ...init, labels: normalizeLabels(init.labels) };
     noteStationSecrets(this, () => this._init);
@@ -487,6 +491,7 @@ export class CLIChargePointService {
       },
       {
         database: this.database,
+        repositories,
         simulation: processSimulationOptions(init.cpId),
       },
     );
@@ -629,11 +634,8 @@ export class CLIChargePointService {
     return waitQuiet(this._chargePoint, request);
   }
 
-  onEvent(handler: EventHandler): () => void {
-    this._handlers.add(handler);
-    return () => {
-      this._handlers.delete(handler);
-    };
+  onEvent(handler: EventHandler, registers = true): () => void {
+    return this.registers.listen(this._handlers, handler, registers);
   }
 
   /**
@@ -1660,6 +1662,7 @@ export class CLIChargePointService {
   private runtimePersistenceHost(): RuntimePersistenceHost {
     const self = (): CLIChargePointService => this;
     return {
+      imported: this.repositories !== undefined,
       get runtime() {
         return self()._runtime;
       },
@@ -1719,10 +1722,12 @@ export class CLIChargePointService {
       get autoTraffic() {
         return self()._autoTraffic;
       },
+      registers: self().registers,
       emit: (evt) => self().emit(evt),
       notifySessionSettled: (info) => self().notifySessionSettled(info),
       persistConnectorRuntime: (connector, connectorId) =>
         self().persistConnectorRuntime(connector, connectorId),
+      scenarioPositionByConnector: this._scenarioPositionByConnector,
       handleConnectAutoStart: () => self().handleConnectAutoStart(),
       handleStatusAutoStart: (connectorId, status) =>
         self().handleStatusAutoStart(connectorId, status),
@@ -1752,7 +1757,7 @@ export class CLIChargePointService {
     connectorId: number,
   ): void {
     // Nothing to write to: the snapshot itself is most of the cost.
-    if (!this.database) return;
+    if (!this.database) return this._chargePoint.stationStore.noteRun();
     return persistConnectorRuntime(this._lifecycleHost, connector, connectorId);
   }
 
@@ -1797,10 +1802,7 @@ export class CLIChargePointService {
   /**
    * Keep the engine's own state (notification statuses, the `ctx.state` of
    * behaviors) in the `engine_state` row. Read back here, in the constructor,
-   * so a behavior loaded afterwards adopts its stored `ctx.state` whatever the
-   * order of restore and load; the row of a charge point that never existed is
-   * absent and reads as the initial state. A stored value this build cannot
-   * read is ignored.
+   * so a behavior loaded afterwards adopts its stored `ctx.state`.
    */
   private persistEngineState(): void {
     persistEngineState(this.runtimePersistenceHost());

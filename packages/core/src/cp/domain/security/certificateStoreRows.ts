@@ -118,3 +118,24 @@ export function isHashData(value: unknown): value is CertificateHashData {
     typeof v.serialNumber === "string"
   );
 }
+
+/** `entry` as it is stored; read back by {@link rowToEntry}. */
+export function entryToRow(entry: Entry): StoredCertificate {
+  const [body, installedAt] =
+    entry.kind === "root"
+      ? [
+          { pem: entry.value.pem, hashData: entry.value.hashData },
+          entry.value.installedAt,
+        ]
+      : [
+          { pems: entry.value.pems, hashData: entry.value.hashData },
+          entry.value.storedAt,
+        ];
+  return {
+    seq: entry.seq,
+    kind: entry.kind,
+    use: entry.value.use,
+    body: JSON.stringify(body),
+    installedAt,
+  };
+}

@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { Connector } from "../../connector/Connector";
 import { Logger, LogLevel } from "../../../shared/Logger";
-import { VirtualClock } from "../../../shared/clock";
+import { VirtualClock, type SimClock } from "../../../shared/clock";
 import { OCPPStatus } from "../../types/OcppTypes";
 import { StationTimers } from "../../services/StationTimers";
 import { VehicleBehaviorDriver } from "../VehicleBehaviorDriver";
+import { LateClock } from "../../../../test/LateClock";
 
 /**
  * #835 on a virtual clock: the vehicle's pauses, resumes and demand changes
  * are a function of the clock, so a session replays exactly.
  */
 
-function rig() {
-  const clock = new VirtualClock({ start: Date.UTC(2026, 0, 1, 18, 0, 0) });
+function rig(stationClock: (base: VirtualClock) => SimClock = (base) => base) {
+  const base = new VirtualClock({ start: Date.UTC(2026, 0, 1, 18, 0, 0) });
+  const clock = stationClock(base);
   const connector = new Connector(
     1,
     new Logger(LogLevel.ERROR),
@@ -27,12 +29,21 @@ function rig() {
     phases: 3,
     voltageV: 230,
   };
+  const startedAt = clock.now();
   const calls: Array<[string, boolean | undefined]> = [];
+  /** When the vehicle turned ready or not ready, in ms since the start. */
+  const turns: Array<[number, boolean]> = [];
   const driver = new VehicleBehaviorDriver(
     connector,
     new StationTimers(clock),
+    clock,
     {
-      setReady: (_id, ready) => calls.push(["ready", ready]),
+      setReady: (_id, ready) => {
+        calls.push(["ready", ready]);
+        if (turns.at(-1)?.[1] !== ready) {
+          turns.push([clock.now() - startedAt, ready]);
+        }
+      },
       requestStop: () => calls.push(["stop", undefined]),
     },
     1,
@@ -51,7 +62,7 @@ function rig() {
       meterSent: false,
     });
   };
-  return { clock, connector, driver, calls, begin };
+  return { clock: base, connector, driver, calls, turns, begin };
 }
 
 describe("VehicleBehaviorDriver (#835)", () => {
@@ -133,6 +144,37 @@ describe("VehicleBehaviorDriver (#835)", () => {
     });
     await done.clock.advanceBy(2_000);
     expect(done.calls.some(([k]) => k === "stop")).toBe(true);
+  });
+
+  it("keeps its seconds when the timers fire late, as on a real clock", async () => {
+    const maxLateMs = 12;
+    const { clock, connector, turns, begin } = rig(
+      (base) => new LateClock(base, maxLateMs),
+    );
+    begin();
+    // Each pause begins and ends half a second before a second of the grid.
+    const pauses = Array.from({ length: 60 }, (_, i) => ({
+      afterMs: i * 60_000 + 29_500,
+      durationMs: 30_000,
+    }));
+    connector.applyEvSettingsOverride({
+      vehicleBehavior: { policy: { type: "manual-suspend", pauses } },
+    });
+    await clock.advanceBy(3_600_000);
+    // An hour of timers late by 6 ms on average would have moved it by 20 s.
+    const due = pauses.flatMap(({ afterMs }) => [
+      [afterMs + 500, false] as const,
+      [afterMs + 30_500, true] as const,
+    ]);
+    const seen = turns.slice(1);
+    expect(seen.map(([, ready]) => ready)).toEqual(
+      due.slice(0, seen.length).map(([, ready]) => ready),
+    );
+    expect(seen.length).toBeGreaterThanOrEqual(due.length - 1);
+    for (const [i, [at]] of seen.entries()) {
+      expect(at - due[i][0]).toBeGreaterThanOrEqual(0);
+      expect(at - due[i][0]).toBeLessThanOrEqual(2 * maxLateMs);
+    }
   });
 
   it("stops its timer when the behavior is removed", async () => {

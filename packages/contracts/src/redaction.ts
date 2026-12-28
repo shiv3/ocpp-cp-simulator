@@ -6,6 +6,7 @@ import {
   normalizeKeyName,
 } from "./sensitiveKeyNames";
 import { redactCutText } from "./cutTextRedaction";
+import { mayHoldNamedSecret } from "./redactionPrecheck";
 import { redactXmlText } from "./xmlRedaction";
 
 export {
@@ -427,10 +428,24 @@ const URL_SECRET_QUERY =
   /([?&](?:ocpp_ws_secret|password|passwd|secret|token|access_token|api[-_]?key|auth(?:orization)?[-_]?key)=)([^&#\s"'<>]+)/gi;
 
 export function redactSensitiveText(text: string): string {
-  return redactAssignments(
-    redactXmlText(redactCutText(text, redactOcppKeyValueText)),
-  )
-    .replace(URL_USERINFO, `$1:${REDACTED_VALUE}@`)
+  const redact = mayHoldNamedSecret(text) ? redactWithEveryPass : redactUnnamed;
+  return redact(text);
+}
+
+/** `redactSensitiveText` without its precheck, which must not show. */
+export function redactWithEveryPass(text: string): string {
+  return redactUnnamed(
+    redactAssignments(
+      redactXmlText(redactCutText(text, redactOcppKeyValueText)),
+    ),
+  );
+}
+
+function redactUnnamed(text: string): string {
+  const bare = text.includes("@")
+    ? text.replace(URL_USERINFO, `$1:${REDACTED_VALUE}@`)
+    : text;
+  return bare
     .replace(URL_SECRET_QUERY, `$1${REDACTED_VALUE}`)
     .replace(BEARER_TOKEN, `$1${REDACTED_VALUE}`);
 }

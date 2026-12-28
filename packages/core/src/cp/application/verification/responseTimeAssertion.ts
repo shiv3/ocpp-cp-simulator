@@ -13,8 +13,8 @@ import {
 import type { AssertionResult, AssertionSpec } from "../scenario/ScenarioTypes";
 import { frameIndices, makeResult, numericOccurrence } from "./assertionResult";
 
-/** Capture time of a frame in ms: the station-clock stamp of a virtual-clock
- *  run, else the wire log timestamp. NaN when that does not parse. */
+/** Capture time of a frame in ms: its `at` when the station runs on a clock of
+ *  its own, else the wire log timestamp. NaN when that does not parse. */
 export function frameTimeMs(frame: Frame): number {
   return frame.at ?? Date.parse(frame.timestamp);
 }

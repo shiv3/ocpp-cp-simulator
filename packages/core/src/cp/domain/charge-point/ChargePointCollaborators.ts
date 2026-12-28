@@ -57,6 +57,7 @@ import { ScenarioCallOwnership } from "./ScenarioCallOwnership";
 import { StationMessaging } from "./StationMessaging";
 import { StationNotifications } from "./StationNotifications";
 import type { VehicleBehaviorDriver } from "./VehicleBehaviorDriver";
+import { StationContinuation } from "./StationContinuation";
 import { TariffCostDisplay } from "./TariffCostDisplay";
 import type { ChargePointEvents } from "./ChargePointEvents";
 
@@ -119,6 +120,7 @@ export interface ChargePointCollaborators {
   readonly configWiring: ConfigurationWiring;
   readonly connectionTimeouts: ConnectionTimeouts;
   readonly connectorWiring: ConnectorWiring;
+  readonly continuation: StationContinuation;
   readonly deviceModel: DeviceModelPublisher;
   readonly displayMessages: DisplayMessagesPart;
   readonly faults: FaultController;
@@ -212,6 +214,17 @@ export function createCollaborators(
     messaging: new StationMessaging(inheritCtx(ctx, { chargePoint: cp })),
     wireRules: cp.wireRules,
     notifications: new StationNotifications(ctx),
+    continuation: new StationContinuation(
+      inheritCtx(ctx, {
+        acceptsHeartbeat: (seconds: number) => cp.startHeartbeat(seconds),
+        boot: () => c.boot,
+        outage: () => c.outage,
+        power: () => c.power,
+        state: bootState,
+        statusControl: () => c.statusControl,
+        tariffCost: () => c.tariffCost,
+      }),
+    ),
     outage: new OutageLifecycle(
       inheritCtx(ctx, {
         chargePoint: cp,
@@ -239,7 +252,7 @@ export function createCollaborators(
         markStartupEventPending: () => {
           c.boot.startupEventPending = true;
         },
-        teardownAfterClose: () => c.outage.teardownAfterClose(),
+        teardownAfterClose: () => c.outage.teardownAfterClose("station"),
       }),
     ),
     profileControl: new ChargingProfileControl(

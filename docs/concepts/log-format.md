@@ -7,6 +7,7 @@ sources:
   - packages/trace/src/logEntryToTrace.ts
   - packages/core/src/cp/shared/Logger.ts
   - packages/contracts/src/redaction.ts
+  - packages/contracts/src/redactionPrecheck.ts
 related:
   - error-reporting.md
   - ../entities/daemon.md
@@ -15,7 +16,7 @@ related:
   - trace-format.md
   - ../entities/analyze.md
   - ../entities/cli.md
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 # Log format
@@ -50,6 +51,27 @@ for an example). The same lines are what the [trace adapter](trace-format.md#pro
 turns into trace records, which is how [`analyze --from-daemon`](../entities/analyze.md#reading-from-a-running-daemon---from-daemon)
 works without a trace file.
 
+## Lines on a simulated clock
+
+A station's line carries the station's time, the clock its frames use. The daemon's
+own lines keep the wall clock. On a [simulated clock](simulated-time.md) the console
+and `--log-file` therefore mark the station's lines:
+
+```
+[2031-02-03T04:20:00.000Z sim] [INFO] [WebSocket] Sent: [2,"…","Heartbeat",{}]
+{"timestamp":"2031-02-03T04:20:00.000Z","level":"INFO","type":"WebSocket","message":"Sent: [2,…]","cpId":"CP001","clock":"simulated"}
+```
+
+Without a simulated clock the lines are as shown above. The `logs` table, `logs.get`
+and the uploaded files hold station lines only and carry no mark.
+
+Simulated time can stand still or go back, for example when a daemon starts again on
+the same `--state-db` with an earlier `--time-origin`. The order of the lines and the
+retention go by the order in which they were written, never by their time.
+
+> **Changed in 0.12.0.** These lines used to carry the wall clock's time, so a
+> `GetDiagnostics` or `GetLog` window in station time selected none of them (#1739).
+
 ## Level and file output
 
 `--log-level debug|info|warn|error` (default `debug`, nothing is dropped) filters what the daemon writes to the console, and `--log-file <path>` copies the same lines into a file (#621). Both wrap `console.debug/info/warn/error`, which is how the Logger prints its four levels, so the wire lines (`[WebSocket] Sent:` / `Received:`) are in the file exactly as on stdout, in `plain` or `json`. The `[server] …` setup chatter goes to stderr only. The `logs` table and `logs.get` are the post-mortem record and keep every entry whatever the level. Without either flag the console is not wrapped at all.
@@ -79,6 +101,15 @@ it replaces with `[redacted]`:
   (#401). `vpn.password` was already caught as a `password` field;
   `connectionData.identity` stays readable. A `key` field outside a `vpn`
   object stays readable too: it names a 1.6 configuration entry.
+
+A line that cannot hold a named secret skips the passes that look for one
+([`redactionPrecheck.ts`](../../packages/contracts/src/redactionPrecheck.ts)):
+it has none of the key names in any case or with `-` / `_` between letters, no
+`vpn`, no backslash, no character outside ASCII and no run of separators. The
+text that comes out is the same with and without this check;
+`redactionPrecheck.test.ts` compares the two over a generated corpus. A new
+pass that goes by anything else needs its own condition there. Credentials in
+URLs and bearer tokens are looked for in every line.
 
 This is the rule the structured redactor applies to the `csms_call_received`
 payload and to scenario reports ([CLI → CSMS call events](../entities/cli.md#csms-call-events)),
@@ -264,7 +295,8 @@ at WARN ([Security profiles](security-profiles.md#ocpp-201-and-21-behaviour)).
 | Method        | Params                                                                               | Returns / purpose                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | `logs.get`    | `{ "cpId": string, "limit"?: number, "offset"?: number, "order"?: "asc" \| "desc" }` | Log rows for the CP. Falls back to the in-memory Logger buffer when `--state-db` is not set. See [Log windowing](#log-windowing). |
-| `logs.clear`  | `{ "cpId": string }`                                                                 | Delete the persisted log rows for the CP.                                                                                         |
+| `logs.info`   | `{ "cpId": string }`                                                                 | `{ kept, dropped, cleared, oldestTimestamp }`: what is missing before the first row of `logs.get` ([Retention](#retention)).      |
+| `logs.clear`  | `{ "cpId": string }`                                                                 | Delete the CP's log rows, stored and in memory.                                                                                   |
 | `state.reset` | `{}`                                                                                 | Truncate every simulator-owned table (logs included), then disconnect/forget every in-memory CP. Schema is preserved.             |
 
 ### Log windowing
@@ -288,10 +320,31 @@ up for days.
 
 ## Retention
 
-- Without `--state-db`: a bounded in-memory Logger buffer, lost on restart.
+- In memory (what `logs.get` returns without `--state-db`, and what GetLog,
+  GetDiagnostics and the diagnostic bundle upload): the newest 10,000 lines of a
+  charge point (`--log-max-lines-per-cp <n>`) and 1,000,000 of all charge points
+  together (`--log-max-lines <n>`); 0 is no limit. Over the common limit the
+  charge point that holds most loses its oldest line, so a busy one does not
+  push out the few lines of a quiet one. Lost on restart.
 - With `--state-db`: the `logs` table, batched writes (50 entries / 500 ms),
   trimmed to 10 k rows per CP by default (`--log-db-max-rows-per-cp <n>` or
   `OCPP_CP_LOG_DB_MAX_ROWS_PER_CP`; 0 or less than 100 means 100, because
   persistence is never switched off), cleared by `logs.clear` or `state.reset`.
+- "Oldest" is the line written first. The time of a line does not count: on a
+  simulated clock it can stand still or go back.
+- Nothing is cut silently. `logs.info` says what `logs.get`, a plain list,
+  cannot: `kept` lines, `dropped` by a limit since the start or the last clear,
+  `cleared` when somebody cleared the log since the daemon started, and
+  `oldestTimestamp`, the time of the first line kept. With `--state-db`,
+  `dropped` and `cleared` are stored (table `log_gaps`) and survive a restart;
+  removing the charge point or `state.reset` forgets them. A database from a
+  version that did not count holds no number for a charge point with 100 rows or
+  more: `dropped` is `null` until the retention removes rows again, and from then
+  on the number is a lower bound. Ask it after `logs.get`, so that the count is
+  never too low. The first line of an uploaded log is
+  `{"truncated":N,"dropped":M}` (GetLog, bundle) or a sentence
+  (GetDiagnostics); a console download starts with `{"cpId":…,"dropped":M}` and
+  says so in its message; `analyze --from-daemon` and the Session Analysis tab
+  [mark what they cannot be sure of](../entities/analyze.md#when-older-lines-are-missing).
 - A `--trace-output` file ([Trace format](trace-format.md)) is the only source
   guaranteed to hold every wire frame since the process last (re)started.

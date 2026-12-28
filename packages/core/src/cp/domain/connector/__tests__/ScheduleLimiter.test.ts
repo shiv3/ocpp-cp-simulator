@@ -60,7 +60,9 @@ function setup(
       opts.inTransaction === false
         ? null
         : ({ startTime: START } as unknown as Transaction),
-    status: () => state.status,
+    canPause: () =>
+      state.status === OCPPStatus.Charging ||
+      state.status === OCPPStatus.SuspendedEVSE,
     emitScheduleLimitChange: (e) => void emitted.push(e),
   });
   return { limiter, state, emitted };

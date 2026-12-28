@@ -350,6 +350,54 @@ export function resolveEffectivePhaseLimit(
   return limits.length === 0 ? null : Math.min(...limits);
 }
 
+/**
+ * The first instant after `now` (epoch ms) at which the clock alone can change
+ * what `profiles` allow: a validity limit, a start, a period, an end or a new
+ * cycle of any of them, whether or not it is the profile in force. An instant
+ * too early costs a look at an unchanged limit, one too late would miss a
+ * change, so every candidate counts.
+ */
+export function schedulesSteadyUntil(
+  profiles: readonly ActiveChargingProfile[],
+  transactionStart: Date | null,
+  now: number,
+): number {
+  let until = Infinity;
+  const at = (ms: number): void => {
+    // Both sides of a boundary that is not a whole millisecond.
+    for (const due of [Math.floor(ms), Math.ceil(ms) + 1]) {
+      if (due > now && due < until) until = due;
+    }
+  };
+  for (const profile of profiles) {
+    for (const iso of [
+      profile.validFrom,
+      profile.validTo,
+      profile.startSchedule,
+    ]) {
+      if (iso) at(new Date(iso).getTime());
+    }
+    const recurring =
+      profile.chargingProfileKind === ChargingProfileKindType.Recurring;
+    const cycleMs = recurring ? cycleSeconds(profile) * 1000 : 0;
+    const offsets = profile.chargingSchedulePeriods.map((p) => p.startPeriod);
+    if (profile.duration !== undefined) offsets.push(profile.duration);
+    for (const start of [
+      scheduleAnchorMs(profile),
+      transactionStart?.getTime() ?? null,
+    ]) {
+      if (start === null) continue;
+      const cycle = recurring
+        ? start + Math.floor((now - start) / cycleMs) * cycleMs
+        : start;
+      at(cycle);
+      if (recurring) at(cycle + cycleMs);
+      for (const s of offsets) at(cycle + s * 1000);
+    }
+  }
+  return until;
+}
+
 // ─── Composite schedule (GetCompositeSchedule.req) ───────────────────────
 
 /**

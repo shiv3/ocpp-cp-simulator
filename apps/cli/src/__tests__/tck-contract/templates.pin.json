@@ -2165,5 +2165,31 @@
       "2.0.1",
       "2.1"
     ]
+  },
+  "station-option-boot-every-reconnect-201": {
+    "assertions": [
+      "boot-after-reconnect",
+      "boot-accepted"
+    ],
+    "ocppVersions": [
+      "2.0.1"
+    ]
+  },
+  "station-option-reservation-lost-on-boot-201": {
+    "assertions": [
+      "reserve-accepted",
+      "status-reserved"
+    ],
+    "ocppVersions": [
+      "2.0.1"
+    ]
+  },
+  "station-option-switch-mid-run-201": {
+    "assertions": [
+      "boot-after-switch"
+    ],
+    "ocppVersions": [
+      "2.0.1"
+    ]
   }
 }

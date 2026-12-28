@@ -358,6 +358,8 @@ describe("MCP curated tool schema parity (general, #299)", () => {
     { tool: "list_charging_sessions", method: "sessions.list" },
     { tool: "get_config_keys", method: "cp.config_keys.get" },
     { tool: "set_config_key", method: "cp.config_keys.set" },
+    { tool: "get_station_options", method: "cp.options.get" },
+    { tool: "set_station_options", method: "cp.options.set" },
     {
       tool: "network_sim_trigger_disconnect",
       method: "network_sim.disconnect.trigger",

@@ -272,6 +272,48 @@ describe("SessionAnalysisPanel", () => {
     expect(container.textContent).toContain(ANALYZE_DISCLAIMER);
   });
 
+  it.each([
+    [{ dropped: 42, cleared: false }, "42 older log lines"],
+    [{ dropped: 0, cleared: true }, "was cleared"],
+    [null, null],
+  ])("older lines missing (%j)", async (missing, notice) => {
+    const service = makeService({
+      snapshots: [snapshot("CP-1")],
+      listStoredLogs: vi.fn(async () => [
+        logRow(
+          "2026-01-01T00:00:00.000Z",
+          'Sent: [2,"1","MeterValues",{"connectorId":1,"transactionId":9}]',
+        ),
+        logRow(
+          "2026-01-01T00:00:05.000Z",
+          'Sent: [2,"2","StopTransaction",{"transactionId":9,"meterStop":5}]',
+        ),
+      ]),
+      getStoredLogsInfo: vi.fn(async () =>
+        missing ? { kept: 2, oldestTimestamp: null, ...missing } : null,
+      ),
+    });
+    const { container, root } = await renderConsole("/cp/CP-1", { service });
+    cleanup = () => unmount(root);
+    await flush();
+    await openAnalysisTab(container);
+    await act(async () => {
+      findButton(container, "Analyze")!.click();
+    });
+    await vi.waitFor(async () => {
+      await flush(1);
+      expect(container.textContent).toContain("lasted only 5000ms");
+    });
+    if (notice) {
+      const note = container.querySelector('[role="note"]')?.textContent;
+      expect(note).toContain(notice);
+      expect(note).toContain("Transaction 9 began before the first line kept");
+      expect(container.textContent).toContain("Uncertain, older log lines");
+    } else {
+      expect(container.textContent).not.toMatch(/ncertain/);
+    }
+  });
+
   it("calls listStoredLogs as a method of the service (real implementations read `this`)", async () => {
     // Every real ChargePointService implementation reads `this` inside
     // listStoredLogs; a detached call would pass with the arrow-fn fakes

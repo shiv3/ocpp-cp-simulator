@@ -1,6 +1,7 @@
 import type { Database } from "../../domain/persistence/Database";
 import type { LogEntry, LogType } from "../../shared/Logger";
 import { LogLevel } from "../../shared/Logger";
+import { trimLogRows } from "./logGaps";
 
 /**
  * Persists `LogEntry` records to the `logs` table.
@@ -184,9 +185,7 @@ export class LogRepository {
     this.flush();
   }
 
-  // Per-CP retention: keep the latest `maxPerCp` rows, drop the rest.
-  // Uses a subquery rather than NOT IN to avoid quadratic plans on
-  // larger tables.
+  // Per-CP retention: keep the latest `maxPerCp` rows, drop and count the rest.
   private trimRetention(): void {
     if (!this.db) return;
     for (const cpId of this.touchedCps) {
@@ -198,12 +197,7 @@ export class LogRepository {
       if (count <= this.maxPerCp * LogRepository.TRIM_TRIGGER_RATIO) {
         continue;
       }
-      this.db.run(
-        "DELETE FROM logs WHERE cp_id = ? AND id NOT IN (" +
-          "  SELECT id FROM logs WHERE cp_id = ? ORDER BY id DESC LIMIT ?" +
-          ")",
-        [cpId, cpId, this.maxPerCp],
-      );
+      trimLogRows(this.db, cpId, count, this.maxPerCp);
     }
     this.touchedCps.clear();
   }

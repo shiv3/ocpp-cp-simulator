@@ -346,15 +346,15 @@ export interface ChargePointTransportOptions {
    */
   readonly reservationAuthorizeIdTag?: boolean;
   /**
-   * #1133: the decimal separator of every OCPP 1.6 `SampledValue.value` the
-   * station sends (JSON and SOAP). Default `"."`; `","` is refused on any
-   * other version (the constructor throws).
-   */
-  /**
    * When a reconnect sends a BootNotification (OCPP-J 1.6 §5.4, 2.0.1 Part 4
    * §5.4; see {@link BootOnReconnectMode}). Unset: `"spec"`.
    */
   readonly bootOnReconnect?: BootOnReconnectMode;
+  /**
+   * #1133: the decimal separator of every OCPP 1.6 `SampledValue.value` the
+   * station sends (JSON and SOAP). Default `"."`; `","` is refused on any
+   * other version (the constructor throws).
+   */
   readonly meterValueDecimalSeparator?: MeterValueDecimalSeparator;
   /**
    * #1134: the periodic and clock-aligned samples of a running transaction go

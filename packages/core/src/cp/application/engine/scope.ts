@@ -1,4 +1,7 @@
-import type { CallBehavior } from "@ocpp-cp-simulator/contracts/behavior";
+import type {
+  CallBehavior,
+  CallResultEvent,
+} from "@ocpp-cp-simulator/contracts/behavior";
 import type { TimerHandle } from "../../shared/clock";
 
 /** Thrown into a behavior's waits when it is unloaded or its connection ends. */
@@ -50,6 +53,12 @@ export class Scope {
     public connectionBound: boolean,
   ) {}
 
+  /**
+   * With `connectionBound`: the work goes on when only the link drops, and
+   * ends when the station itself goes down (a reboot, a power loss).
+   */
+  survivesLinkLoss = false;
+
   track(handle: TimerHandle, cancel: (abandon: boolean) => void): void {
     this.cancels.set(handle, cancel);
   }
@@ -85,11 +94,11 @@ export class Scope {
 }
 
 /**
- * Default behaviors whose follow-up stops when the connection closes: the
- * firmware status trains, whose timers `ChargePoint` cleared on a close before
- * the engine. The log and diagnostics uploads were not tied to the socket and
- * go on across a reconnect. Rule 4 of docs/concepts/charger-engine.md: this is
- * the behavior of ca01d302, kept as it was.
+ * Default behaviors whose follow-up stops when the station goes down (a reboot
+ * or a power loss): the firmware status trains. A lost link ends one only when
+ * its `onConnectionLoss` param says `stop`; by default the update goes on (no
+ * rule of OCPP 1.6 §4.5, §5.19 or 2.x L01 ends an update with the connection).
+ * The log and diagnostics uploads are not tied to the socket and go on.
  */
 export const CONNECTION_BOUND_DEFAULTS: ReadonlySet<string> = new Set([
   "default.firmware",
@@ -119,6 +128,18 @@ export function jsonCopy(value: unknown): unknown {
   } catch {
     return value;
   }
+}
+
+/** The `callResult` hook event of an observed answer: copies, so a hook
+ *  cannot change what the engine holds. */
+export function callResultEvent(event: CallResultEvent): CallResultEvent {
+  return {
+    action: event.action,
+    messageId: event.messageId,
+    outcome: event.outcome,
+    payload: jsonCopy(event.payload),
+    request: jsonCopy(event.request),
+  };
 }
 
 export function describe(error: unknown): string {

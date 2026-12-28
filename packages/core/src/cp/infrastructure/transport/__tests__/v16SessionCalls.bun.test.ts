@@ -7,10 +7,9 @@ import { answerEverythingElse, stationFor } from "./stationHarness";
 
 /**
  * Lot 5 of the migration to ocpp-ts: on 1.6 the ocpp-ts session correlates
- * the CALLs of `SESSION_ACTIONS_V16` (Heartbeat, StatusNotification,
- * Authorize, BootNotification and the transaction messages), and the
- * station's serial queue still decides when each one goes (OCPP-J 1.6
- * §4.1.1, one CALL at a time).
+ * every CALL of the station (`SESSION_ACTIONS_V16`), and the station's serial
+ * queue still decides when each one goes (OCPP-J 1.6 §4.1.1, one CALL at a
+ * time).
  * What changes owner is the answer and the timeout; what the CSMS sees must
  * not change.
  */
@@ -58,6 +57,7 @@ async function booted(clock?: VirtualClock): Promise<{
       "Heartbeat",
       "Authorize",
       "StartTransaction",
+      "DataTransfer",
     ]),
   );
   cp.connect();
@@ -138,6 +138,19 @@ describe("1.6 CALLs through the ocpp-ts session", () => {
       expect(ids.length).toBeGreaterThan(0);
       expect(viaSession).toEqual(expect.arrayContaining(ids));
     }
+  }, 20_000);
+
+  it("DataTransfer and the security extension go through the session", async () => {
+    const { csms, cp } = await booted();
+    const answer = cp.sendDataTransfer("vendor", "probe", "x");
+    const transfer = await csms.waitForCall("DataTransfer");
+    csms.replyCallResult(transfer.messageId, { status: "Rejected" });
+    expect((await answer).status).toBe("Rejected");
+    void cp.sendSecurityEventNotification("FirmwareUpdated");
+    const event = await csms.waitForCall("SecurityEventNotification");
+    expect(viaSession).toEqual(
+      expect.arrayContaining([transfer.messageId, event.messageId]),
+    );
   }, 20_000);
 
   it("one Heartbeat in flight: the next goes once the CSMS answered", async () => {

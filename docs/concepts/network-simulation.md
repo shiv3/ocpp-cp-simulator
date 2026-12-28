@@ -352,9 +352,8 @@ frames still go to the controller directly, synchronously, with their
 settlements.
 
 The session correlates the actions in `SESSION_ACTIONS_V16`
-(`v16/sessionCallsV16.ts`), Heartbeat, StatusNotification, Authorize,
-BootNotification and the transaction messages (StartTransaction,
-StopTransaction, MeterValues) so far. Their CALLs still leave through
+(`v16/sessionCallsV16.ts`): every CALL the SDK's action catalog has a 1.6
+station send, the security extension's included. Their CALLs still leave through
 the station's serial queue, one at a time, but the session correlates the
 reply and times the CALL out after 30 s of the station's clock. The reply is
 logged, observed and offered to the interceptor before the session reads it

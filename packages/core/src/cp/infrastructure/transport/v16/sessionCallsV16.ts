@@ -2,22 +2,20 @@
 // correlates, and how the serial queue hands one over.
 import type { OCPPWebSocket } from "../OCPPWebSocket";
 import type { GenerationToken, Settlement } from "../network-sim";
-import { OCPPAction } from "../../../domain/types/OcppTypes";
+import { actionCatalog } from "@open-ocpp-stack/ocpp-ts/model";
+import type { OCPPAction } from "../../../domain/types/OcppTypes";
 
 /**
- * The 1.6 actions whose CALLs the ocpp-ts session correlates, one family per
- * step of lot 5. The station correlates every other one, and every one when
- * no session runs (2.x, a socket without sessions).
+ * The 1.6 actions whose CALLs the ocpp-ts session correlates: every CALL the
+ * SDK's catalog has a station send, the security extension's included. The
+ * station correlates them itself when no session runs (2.x, a socket
+ * without sessions).
  */
-export const SESSION_ACTIONS_V16: ReadonlySet<OCPPAction> = new Set([
-  OCPPAction.Heartbeat,
-  OCPPAction.StatusNotification,
-  OCPPAction.Authorize,
-  OCPPAction.BootNotification,
-  OCPPAction.StartTransaction,
-  OCPPAction.StopTransaction,
-  OCPPAction.MeterValues,
-]);
+export const SESSION_ACTIONS_V16: ReadonlySet<string> = new Set(
+  Object.entries(actionCatalog["1.6"])
+    .filter(([, rules]) => rules.CALL.some((c) => c.sender === "station"))
+    .map(([action]) => action),
+);
 
 /** What the serial queue writes its CALLs with. `callThroughSession` is
  *  absent from a socket that runs no session. */

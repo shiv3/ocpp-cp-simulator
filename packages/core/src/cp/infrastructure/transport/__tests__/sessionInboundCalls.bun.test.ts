@@ -160,10 +160,50 @@ describe("the CSMS's CALLs on an ocpp-ts session", () => {
     expect(repliesTo(csms, "throws").map((f) => f[0])).toEqual([4, 3]);
   }, 10_000);
 
-  it("answers an id the dropped connection still held, on the next one", async () => {
-    const { csms, cp } = await booted();
-    // The station never answers the first DataTransfer: its id stays held.
-    let handled = 0;
+  /** A CALL every version answers with a CALLRESULT, and a reconnect. */
+  const RECONNECTS = [
+    ["OCPP-1.6J", ["GetConfiguration", { key: ["HeartbeatInterval"] }]],
+    [
+      "OCPP-2.0.1",
+      [
+        "GetVariables",
+        {
+          getVariableData: [
+            {
+              component: { name: "OCPPCommCtrlr" },
+              variable: { name: "HeartbeatInterval" },
+            },
+          ],
+        },
+      ],
+    ],
+  ] as const;
+
+  /**
+   * Drops the connection and waits for the next one. A 1.6 station boots
+   * again, which this accepts; a 2.x one with unchanged boot data does not
+   * (#702).
+   */
+  const reconnect = async (csms: MockCsms) => {
+    csms.closeCurrentConnection(1011);
+    await until(() => csms.connections().length === 2, 8_000);
+    const boots = () =>
+      csms.received.filter((f) => f[0] === 2 && f[2] === "BootNotification");
+    await until(() => boots().length === 2, 1_000);
+    const boot = boots()[1];
+    if (boot !== undefined) {
+      csms.replyCallResult(boot[1] as string, {
+        status: "Accepted",
+        currentTime: "2026-09-17T00:00:00.000Z",
+        interval: 300,
+      });
+    }
+    await pause(200);
+  };
+
+  /** A DataTransfer behavior that never answers the first `held` CALLs. */
+  const holding = (cp: ChargePoint, held: number) => {
+    const seen = { handled: 0 };
     cp.loadBehavior({
       api: 1,
       id: "hold-forever",
@@ -171,50 +211,76 @@ describe("the CSMS's CALLs on an ocpp-ts session", () => {
         DataTransfer: {
           mode: "replace",
           handle: async () => {
-            if (handled++ === 0) await new Promise(() => {});
+            if (seen.handled++ < held) await new Promise(() => {});
             return { response: { status: "Accepted" } };
           },
         },
       },
     });
-    csms.send([2, "kept", "DataTransfer", { vendorId: "hold" }]);
-    await until(() => handled === 1);
-    csms.closeCurrentConnection(1011);
-    const boots = () =>
-      csms.received.filter((f) => f[0] === 2 && f[2] === "BootNotification");
-    await until(() => boots().length === 2, 8_000);
-    csms.replyCallResult(boots()[1]![1] as string, {
-      status: "Accepted",
-      currentTime: "2026-09-17T00:00:00.000Z",
-      interval: 300,
-    });
-    await pause(200);
-    // The new connection holds nothing of the old one's.
-    csms.send([2, "kept", "DataTransfer", { vendorId: "again" }]);
-    await until(() => repliesTo(csms, "kept").length === 1);
-    expect(handled).toBe(2);
-    expect(repliesTo(csms, "kept").map((f) => [f[0], f[2]])).toEqual([
-      [3, { status: "Accepted" }],
-    ]);
-  }, 15_000);
+    return seen;
+  };
 
-  it("answers the CALLs of the connection that replaced a dropped one", async () => {
-    const { csms } = await booted();
-    csms.closeCurrentConnection(1011);
-    const boots = () =>
-      csms.received.filter((f) => f[0] === 2 && f[2] === "BootNotification");
-    await until(() => boots().length === 2, 8_000);
-    const boot = boots()[1]!;
-    csms.replyCallResult(boot[1] as string, {
-      status: "Accepted",
-      currentTime: "2026-09-17T00:00:00.000Z",
-      interval: 300,
-    });
-    await pause(200);
-    csms.send([2, "after", "GetConfiguration", { key: ["HeartbeatInterval"] }]);
-    await until(() => repliesTo(csms, "after").length === 1);
-    expect(repliesTo(csms, "after")).toHaveLength(1);
-  }, 15_000);
+  for (const [version, call] of RECONNECTS) {
+    it(`answers an id the dropped connection still held, on the next one (${version})`, async () => {
+      const { csms, cp } = await booted(version);
+      // The station never answers the first DataTransfer: its id stays held.
+      const seen = holding(cp, 1);
+      csms.send([2, "kept", "DataTransfer", { vendorId: "hold" }]);
+      await until(() => seen.handled === 1);
+      await reconnect(csms);
+      // The new connection holds nothing of the old one's.
+      csms.send([2, "kept", "DataTransfer", { vendorId: "again" }]);
+      await until(() => repliesTo(csms, "kept").length === 1);
+      expect(seen.handled).toBe(2);
+      expect(repliesTo(csms, "kept").map((f) => [f[0], f[2]])).toEqual([
+        [3, { status: "Accepted" }],
+      ]);
+    }, 15_000);
+
+    it(`answers the CALLs of the connection that replaced a dropped one (${version})`, async () => {
+      const { csms } = await booted(version);
+      await reconnect(csms);
+      csms.send([2, "after", ...call]);
+      await until(() => repliesTo(csms, "after").length === 1);
+      expect(repliesTo(csms, "after").map((f) => f[0])).toEqual([3]);
+    }, 15_000);
+
+    // A dropped connection's CALLs end with it: the SDK's handler of a CALL
+    // the station never answered settles, rather than staying a handler that
+    // outlived its connection (the SDK refuses every later CALL of the
+    // station once 64 of those are left, `maxOrphanedPerIdentity`). Two paths
+    // end it, each enough alone: the close abandons the open exchanges
+    // (`abandonAll`), and the opener ends the session's CALLs (`endCalls`).
+    it(`ends the CALL a dropped connection held (${version})`, async () => {
+      const { csms, cp } = await booted(version);
+      const inbound = (
+        cp as unknown as {
+          _webSocket: {
+            sessionInbound: {
+              handle: (...args: unknown[]) => Promise<void>;
+            };
+          };
+        }
+      )._webSocket.sessionInbound;
+      const handle = inbound.handle.bind(inbound);
+      const state = { held: "open" as "open" | "settled" };
+      inbound.handle = (...args) => {
+        const outcome = handle(...args);
+        if (args[1] === "held")
+          void outcome.finally(() => (state.held = "settled"));
+        return outcome;
+      };
+      const seen = holding(cp, 1);
+      csms.send([2, "held", "DataTransfer", { vendorId: "hold" }]);
+      await until(() => seen.handled === 1);
+      await pause(100);
+      expect(state.held).toBe("open");
+      csms.closeCurrentConnection(1011);
+      await until(() => state.held === "settled", 1_000);
+      expect(state.held).toBe("settled");
+      expect(repliesTo(csms, "held")).toEqual([]);
+    }, 15_000);
+  }
 
   for (const [version, call] of [
     ["OCPP-1.6J", ["GetConfiguration", { key: ["HeartbeatInterval"] }]],

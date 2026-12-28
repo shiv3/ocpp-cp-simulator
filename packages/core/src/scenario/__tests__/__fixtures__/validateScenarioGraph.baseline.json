@@ -381,6 +381,12 @@
   "template:tariff-running-cost-201:c1": [],
   "template:tariff-final-cost-201": [],
   "template:tariff-final-cost-201:c1": [],
+  "template:station-option-boot-every-reconnect-201": [],
+  "template:station-option-boot-every-reconnect-201:c1": [],
+  "template:station-option-switch-mid-run-201": [],
+  "template:station-option-switch-mid-run-201:c1": [],
+  "template:station-option-reservation-lost-on-boot-201": [],
+  "template:station-option-reservation-lost-on-boot-201:c1": [],
   "example:all-cases.json": [],
   "example:demo-charging.json": [],
   "fuzz:0": [

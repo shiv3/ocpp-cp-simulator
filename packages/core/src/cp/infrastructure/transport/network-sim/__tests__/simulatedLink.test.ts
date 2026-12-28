@@ -378,7 +378,7 @@ describe("simulatedLink (#1056)", () => {
 
     link.controller.applyConfig(latency(100));
     socket.sendWithCompletion?.(heartbeat, second.done);
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(200);
     expect(second.outcomes).toEqual([]);
     inner.sockets[0]?.writes[1]?.(new Error("EPIPE"));
 
@@ -551,6 +551,71 @@ describe("simulatedLink (#1056)", () => {
     socket.sendWithCompletion?.(heartbeat, () => {});
     vi.advanceTimersByTime(100);
     expect(original.length).toBeGreaterThan(0);
+  });
+
+  it("sends a second, identical text queued behind one the inner socket proved it refused", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    link.controller.applyConfig(latency(100));
+    const socket = open(link.adapter);
+    const state = inner.sockets[0]!;
+    const proven = new NotTransmittedError("not sent");
+    state.refuseOnce = proven;
+    const first = completion();
+    const second = completion();
+
+    // Two sends of the same text: two transmissions, held together.
+    socket.sendWithCompletion?.(heartbeat, first.done);
+    socket.sendWithCompletion?.(heartbeat, second.done);
+    vi.advanceTimersByTime(200);
+
+    expect(first.outcomes).toEqual([proven]);
+    expect(second.outcomes).toEqual([undefined]);
+    expect(state.sent).toEqual([heartbeat]);
+  });
+
+  it("refuses the held duplicate of a refused text when the caller sends it again", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    link.controller.applyConfig({
+      enabled: true,
+      seed: 1,
+      rules: {
+        ...latency(100).rules,
+        twice: {
+          type: "duplicate",
+          direction: "upstream",
+          match: { actions: ["Heartbeat"] },
+          probability: 1,
+        },
+      },
+    });
+    const socket = open(link.adapter);
+    const state = inner.sockets[0]!;
+    const proven = new NotTransmittedError("not sent");
+    state.refuseOnce = proven;
+    const first = completion();
+    const retry = completion();
+
+    // The caller, told the text never left, sends it again at once: the
+    // retry queues behind the original's duplicate, which is still held.
+    socket.sendWithCompletion?.(heartbeat, (error) => {
+      first.done(error);
+      socket.sendWithCompletion?.(heartbeat, retry.done);
+    });
+    vi.advanceTimersByTime(300);
+
+    expect(first.outcomes).toEqual([proven]);
+    expect(retry.outcomes).toEqual([undefined]);
+    // The retry and its own duplicate reach the CSMS; the refused
+    // original's duplicate never does.
+    expect(state.sent).toEqual([heartbeat, heartbeat]);
   });
 
   it("ends the connection before telling the caller of a disconnect, even when its callback throws", () => {

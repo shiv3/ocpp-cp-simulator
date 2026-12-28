@@ -88,6 +88,13 @@ type InnerWrite = {
   then?: (error: unknown) => void;
 };
 
+/** One send through the link: the token the controller hands back with its
+ *  text and with every duplicate of it. */
+type Transmission = {
+  /** Set once the link proved a text of it did not reach the wire. */
+  refused: boolean;
+};
+
 const utf8 = new TextEncoder();
 
 /**
@@ -128,20 +135,26 @@ export function simulatedLink(
   // in too: a duplicate the sink writes has no settlement to clear it, and a
   // text the simulation drops settles `written` with no write of its own.
   let lastWrite: InnerWrite | undefined;
-  // The texts the link proved it did not send, until they are sent again: a
-  // duplicate the simulation writes after the original's refusal is refused
+  // Every send hands the controller a transmission of its own, which comes
+  // back with the text and with each duplicate the simulation writes of it.
+  // A transmission the link proved it did not send refuses its duplicates
   // too, or the caller, told the text never left, would see it reach the
-  // CSMS (and may send it again).
-  const refusedTexts = new Set<string>();
+  // CSMS (and may send it again). Keyed by the send and not by the text: two
+  // sends of the same text are two transmissions, and a send never vouches
+  // for another's duplicates.
   let disposed = false;
 
   const controller = new NetworkSimController(
     {
-      writeUpstream(raw) {
+      writeUpstream(raw, token) {
         refusedBeforeWire = undefined;
         lastWrite = undefined;
-        if (refusedTexts.has(raw)) {
-          throw refuse("the simulated link proved the original not sent", raw);
+        const transmission = token as Transmission | undefined;
+        if (transmission?.refused === true) {
+          throw refuse(
+            "the simulated link proved the original not sent",
+            transmission,
+          );
         }
         const connection = current;
         if (
@@ -149,14 +162,17 @@ export function simulatedLink(
           connection.ended === true ||
           connection.socket.readyState !== WS_READY_STATE.OPEN
         ) {
-          throw refuse("the simulated link has no open socket", raw);
+          throw refuse("the simulated link has no open socket", transmission);
         }
         const { socket } = connection;
         if (
           socket.sendWithCompletion === undefined &&
           overflows(connection, raw)
         ) {
-          throw refuse("the WebSocket holds too many bytes unsent", raw);
+          throw refuse(
+            "the WebSocket holds too many bytes unsent",
+            transmission,
+          );
         }
         try {
           if (socket.sendWithCompletion === undefined) {
@@ -175,7 +191,7 @@ export function simulatedLink(
           // the outcome unknown.
           if (error instanceof NotTransmittedError) {
             refusedBeforeWire = error;
-            refusedTexts.add(raw);
+            if (transmission !== undefined) transmission.refused = true;
           }
           throw error;
         }
@@ -201,10 +217,14 @@ export function simulatedLink(
     options.chargePointId,
   );
 
-  /** The sink's own refusal of `raw`, kept for the settlement of its frame. */
-  function refuse(message: string, raw: string): NotTransmittedError {
+  /** The sink's own refusal of a text of `transmission`, kept for the
+   *  settlement of its frame and for the duplicates that follow it. */
+  function refuse(
+    message: string,
+    transmission: Transmission | undefined,
+  ): NotTransmittedError {
     refusedBeforeWire = new NotTransmittedError(message);
-    refusedTexts.add(raw);
+    if (transmission !== undefined) transmission.refused = true;
     return refusedBeforeWire;
   }
 
@@ -281,14 +301,17 @@ export function simulatedLink(
         let sync = true;
         let refused: Error | undefined;
         lastWrite = undefined;
-        refusedTexts.delete(text);
         let accepted: boolean;
         try {
-          accepted = controller.sendUpstream(text, (settlement) => {
-            lastWrite = undefined;
-            if (sync)
-              refused = completionOf(settlement, refusedBeforeWire ?? false);
-          });
+          accepted = controller.sendUpstream(
+            text,
+            (settlement) => {
+              lastWrite = undefined;
+              if (sync)
+                refused = completionOf(settlement, refusedBeforeWire ?? false);
+            },
+            { refused: false } satisfies Transmission,
+          );
         } catch (error) {
           // The pass-through path writes at once, outside the pipeline.
           lastWrite = undefined;
@@ -306,10 +329,11 @@ export function simulatedLink(
         if (closed !== undefined) return done(closed);
         let accepted: boolean;
         lastWrite = undefined;
-        refusedTexts.delete(text);
         try {
-          accepted = controller.sendUpstream(text, (settlement) =>
-            settle(settlement, done),
+          accepted = controller.sendUpstream(
+            text,
+            (settlement) => settle(settlement, done),
+            { refused: false } satisfies Transmission,
           );
         } catch {
           lastWrite = undefined;
@@ -373,7 +397,6 @@ export function simulatedLink(
             outcome.socket.close(1001, "simulated link disposed");
             return done({ kind: "network" });
           }
-          refusedTexts.clear();
           const connection: Connection = {
             socket: outcome.socket,
             maxBufferedBytes: options.maxBufferedBytes ?? 4 * 1024 * 1024,

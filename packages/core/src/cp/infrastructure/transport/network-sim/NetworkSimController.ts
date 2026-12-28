@@ -17,7 +17,9 @@ import {
 import type { GenerationToken } from "../../../domain/transport/networkSim";
 
 export interface ControllerHost {
-  writeUpstream(raw: string): void;
+  /** `transmission` is the token the frame's `sendUpstream` was given, the
+   *  same for the frame and every duplicate the simulation writes of it. */
+  writeUpstream(raw: string, transmission?: object): void;
   dispatchDownstream(raw: string): void;
   requestSimulatedDisconnect(
     reconnectDelayMs: number,
@@ -150,6 +152,7 @@ export class NetworkSimController {
   public sendUpstream(
     frame: string,
     onSettled?: (settlement: Settlement) => void,
+    transmission?: object,
   ): boolean {
     const raw = this.upstreamFault ? this.upstreamFault(frame) : frame;
     if (raw === null) {
@@ -163,6 +166,7 @@ export class NetworkSimController {
           raw,
           throttle.delayMs,
           onSettled,
+          transmission,
         );
         if (accepted) throttle.commit();
         return accepted;
@@ -171,11 +175,12 @@ export class NetworkSimController {
       // If frames are still draining from a prior enabled state, enqueue with 0 delay
       // to preserve FIFO ordering.
       if (this.upstreamPipeline.size === 0) {
-        this.host.writeUpstream(raw);
+        if (transmission === undefined) this.host.writeUpstream(raw);
+        else this.host.writeUpstream(raw, transmission);
         onSettled?.({ outcome: "written" });
         return true;
       }
-      return this.upstreamPipeline.enqueue(raw, 0, onSettled);
+      return this.upstreamPipeline.enqueue(raw, 0, onSettled, transmission);
     }
 
     const frameContext = parseFrameContext(raw, "upstream");
@@ -209,12 +214,19 @@ export class NetworkSimController {
       raw,
       delayMs + throttle.delayMs,
       onSettled,
+      transmission,
     );
     if (!accepted) return false;
     throttle.commit();
     for (let copy = 0; copy < faults.copies; copy += 1) {
       const extra = this.bandwidthDelayMs("up", raw);
-      if (!this.upstreamPipeline.enqueue(raw, delayMs + extra.delayMs)) break;
+      const copied = this.upstreamPipeline.enqueue(
+        raw,
+        delayMs + extra.delayMs,
+        undefined,
+        transmission,
+      );
+      if (!copied) break;
       extra.commit();
     }
     return true;
@@ -376,7 +388,10 @@ export class NetworkSimController {
 
   private createPipelines(): [NetworkSimPipeline, NetworkSimPipeline] {
     return [
-      new NetworkSimPipeline((raw) => this.host.writeUpstream(raw)),
+      new NetworkSimPipeline((raw, transmission) => {
+        if (transmission === undefined) this.host.writeUpstream(raw);
+        else this.host.writeUpstream(raw, transmission);
+      }),
       new NetworkSimPipeline((raw) => this.host.dispatchDownstream(raw), {
         onDiscard: (_raw, settlement) => {
           this.host.log(

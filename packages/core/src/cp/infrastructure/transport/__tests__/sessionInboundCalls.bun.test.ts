@@ -215,4 +215,47 @@ describe("the CSMS's CALLs on an ocpp-ts session", () => {
     await until(() => repliesTo(csms, "after").length === 1);
     expect(repliesTo(csms, "after")).toHaveLength(1);
   }, 15_000);
+
+  for (const [version, call] of [
+    ["OCPP-1.6J", ["GetConfiguration", { key: ["HeartbeatInterval"] }]],
+    [
+      "OCPP-2.0.1",
+      [
+        "GetVariables",
+        {
+          getVariableData: [
+            {
+              component: { name: "OCPPCommCtrlr" },
+              variable: { name: "HeartbeatInterval" },
+            },
+          ],
+        },
+      ],
+    ],
+  ] as const) {
+    it(`answers once, InternalError, a ${version} CALL whose gate throws after its exchange opened`, async () => {
+      const { csms, cp } = await booted(version);
+      // The gate announces the CALL to the station (`notifyIncomingCall`)
+      // after the exchange opened and before any handler runs: a throw there
+      // used to be logged by the frame dispatch and leave the CALL held, with
+      // no answer from the station nor from the SDK.
+      const notify = cp.notifyIncomingCall.bind(cp);
+      cp.notifyIncomingCall = (action, payload, messageId) => {
+        if (messageId === "gate") throw new Error("the gate failed");
+        notify(action, payload, messageId);
+      };
+      csms.send([2, "gate", ...call]);
+      await until(() => repliesTo(csms, "gate").length === 1);
+      await pause(200);
+      // The station's exchange answered it; the SDK did not answer again.
+      expect(repliesTo(csms, "gate")).toEqual([
+        [4, "gate", "InternalError", "the gate failed", {}],
+      ]);
+      // Its id is free again.
+      cp.notifyIncomingCall = notify;
+      csms.send([2, "gate", ...call]);
+      await until(() => repliesTo(csms, "gate").length === 2);
+      expect(repliesTo(csms, "gate")[1]![0]).toBe(3);
+    }, 10_000);
+  }
 });

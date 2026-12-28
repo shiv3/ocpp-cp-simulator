@@ -85,16 +85,16 @@ export function patchOfFields(
   return out as TransactionPatch;
 }
 
-export function reduceTransactionPatch(
-  record: TransactionRecord,
+export function reduceTransactionPatch<R extends Partial<TransactionRecord>>(
+  record: R,
   patch: TransactionPatch,
-): TransactionRecord {
+): R {
   const next: Record<string, unknown> = { ...record };
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) delete next[key];
     else next[key] = value;
   }
-  return next as unknown as TransactionRecord;
+  return next as unknown as R;
 }
 
 /** Bring a live `Transaction` object up to date with a patch, in place. */

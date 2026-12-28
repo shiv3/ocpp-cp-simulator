@@ -15,6 +15,7 @@ import {
   type DelayNodeData,
   type ExternalLimitNodeData,
   type FrameRuleNodeData,
+  type StationOptionNodeData,
   type InboundPolicyNodeData,
   type JoinNodeData,
   type MeterValueNodeData,
@@ -161,6 +162,7 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
       ...base,
       key: "HeartbeatInterval",
       value: "30",
+      failIfRefused: true,
     } satisfies Required<ConfigSetNodeData>,
     [ScenarioNodeType.DATA_TRANSFER]: {
       ...base,
@@ -255,6 +257,12 @@ const FULL: Record<ScenarioNodeType | ScenarioFlowNodeType, ScenarioNodeData> =
         { when: { on: "sent:Heartbeat", nth: 2 }, do: "delay", forMs: 500 },
       ],
     } satisfies Required<FrameRuleNodeData>,
+    [ScenarioNodeType.STATION_OPTION]: {
+      ...base,
+      action: "set",
+      option: "meter.decimalSeparator",
+      value: ",",
+    } satisfies Required<StationOptionNodeData>,
     [ScenarioNodeType.CALL_RESPONSE]: {
       ...base,
       kind: "result",

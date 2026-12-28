@@ -309,16 +309,19 @@ export class ExternalLimitStore {
     if (stored.length === 0) return undefined;
     const now = this.clock.now();
     const limits: ExternalLimitValue[] = [];
+    let until = Infinity;
     for (const entry of stored) {
       const lease = currentOf(entry, now);
       if (!lease) continue;
+      if (lease.validUntil !== null) until = Math.min(until, lease.validUntil);
       limits.push({
         maxPowerW: lease.maxPowerW,
         maxCurrentA: lease.maxCurrentA,
         side: lease.side,
       });
     }
-    return limits.length > 0 ? { limits } : undefined;
+    if (limits.length === 0) return undefined;
+    return until === Infinity ? { limits } : { limits, until };
   }
 
   /** Called after every change of a connector's limits, including a lease

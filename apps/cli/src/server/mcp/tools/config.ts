@@ -64,4 +64,53 @@ export function registerConfigTools(
       }
     },
   });
+
+  const optionsSet = METHODS["cp.options.set"].params.shape;
+  mcp.tool("get_station_options", {
+    description:
+      "The station options of a charge point (what it does where the " +
+      "standard leaves it free: boot on reconnect, meter quirks, status " +
+      "cadence, when it forgets charging profiles): the value in force of " +
+      "each and the layer it comes from (default, create, runtime, scenario).",
+    inputSchema: z.object({
+      cpId: METHODS["cp.options.get"].params.shape.cpId.describe(
+        "Charge point identifier",
+      ),
+    }),
+    handler: async (args) => {
+      try {
+        return successResult(
+          await runRpc(deps, { method: "cp.options.get", params: args }),
+        );
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
+
+  mcp.tool("set_station_options", {
+    description:
+      "Write station options on a running charge point (runtime layer, in " +
+      "force at once) or remove runtime values so the layer below shows " +
+      "again. invalid_params for a value the station's OCPP version refuses " +
+      "(a decimal comma on 2.x); nothing is changed then.",
+    inputSchema: z.object({
+      cpId: optionsSet.cpId.describe("Charge point identifier"),
+      set: optionsSet.set.describe(
+        "Options to write, grouped (boot, meter, status, smartCharging)",
+      ),
+      remove: optionsSet.remove.describe(
+        "Dotted option paths whose runtime value is removed",
+      ),
+    }),
+    handler: async (args) => {
+      try {
+        return successResult(
+          await runRpc(deps, { method: "cp.options.set", params: args }),
+        );
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  });
 }

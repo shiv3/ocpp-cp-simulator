@@ -76,6 +76,16 @@ export interface ConnectorStatusHost {
   readonly writeConnector: (connectorId: number, write: ConnectorWrite) => void;
 }
 
+/** The error a StatusNotification of the connector carries. A warning goes with
+ *  any status (1.6 §7.6), so the CSMS can see e.g. EVCommunicationError. */
+function errorOf(connector: Connector) {
+  return {
+    errorCode: connector.currentErrorCode,
+    info: connector.errorInfo ?? undefined,
+    vendorErrorCode: connector.vendorErrorCode ?? undefined,
+  };
+}
+
 /**
  * Connector and station status: the writes that report a status, the
  * StatusNotifications the CSMS asks for, and the reservations a status ends or
@@ -242,6 +252,15 @@ export class ConnectorStatusControl {
     );
   }
 
+  /** The StatusNotification of the station itself, as it is now. */
+  private sendStation(): void {
+    this.host.outbox().publish({
+      kind: "connectorStatus",
+      connectorId: 0,
+      ...this.host.chargePoint.faults.stationReport(this._stationStatus),
+    });
+  }
+
   /** The StatusNotification of a connector and, on 2.x, what its energy does:
    *  1.6 folds both into the status. */
   private sendStatus(
@@ -296,6 +315,30 @@ export class ConnectorStatusControl {
       source: "boundary-setter",
       timestamp: this.host.nowDate(),
     });
+  }
+
+  /**
+   * Writes the statuses of a boot, then ends the reservations the result
+   * leaves without a usable connector (H01.FR.16/17). Judged one connector at
+   * a time, an EVSE of two connectors whose first is Inoperative would lose
+   * its reservation while the second still waits for its own status.
+   */
+  writeBootStatuses(write: () => void): void {
+    const held = this.resetting;
+    this.resetting = true;
+    try {
+      write();
+    } finally {
+      this.resetting = held;
+    }
+    for (const connector of this.host.connectors().values()) {
+      if (
+        connector.status === OCPPStatus.Faulted ||
+        connector.status === OCPPStatus.Unavailable
+      ) {
+        this.terminateReservationsOf(connector.id);
+      }
+    }
   }
 
   /**
@@ -374,13 +417,9 @@ export class ConnectorStatusControl {
       // CP-level Faulted: send via the same path, no specific connector
       // errorCode available, so we'd pass NoError by default. Callers that
       // want to set a CP-level fault should use sendCpFaultedNotification.
-      this.reported.report(0, status, () =>
-        this.host.outbox().publish({
-          kind: "connectorStatus",
-          connectorId: 0,
-          status,
-        }),
-      );
+      // An active station fault is what the CSMS sees, whatever is below it.
+      const shown = this.host.chargePoint.faults.stationReport(status);
+      this.reported.report(0, shown.status, () => this.sendStation());
       // The station is out of service: no reservation survives (after the
       // status, which the CSMS sees first: H01.FR.16/17).
       if (status !== OCPPStatus.Available) this.terminateReservationsOf(0);
@@ -476,21 +515,8 @@ export class ConnectorStatusControl {
       this.host.connectionTimeouts().clear(connectorId);
     }
 
-    // Faulted state propagates the connector's currentErrorCode; warning-grade
-    // notifications during Preparing/Suspended* also do, so the CSMS can
-    // see e.g. EVCommunicationError context. NoError is sent for the
-    // happy-path transitions.
-    const useErrorCode =
-      connector.currentErrorCode !== "NoError" || status === OCPPStatus.Faulted;
     if (sendNotification) {
-      const errorCode: ChargePointErrorCode = useErrorCode
-        ? connector.currentErrorCode
-        : "NoError";
-      const opts = {
-        errorCode,
-        info: connector.errorInfo ?? undefined,
-        vendorErrorCode: connector.vendorErrorCode ?? undefined,
-      };
+      const opts = errorOf(connector);
       this.reported.report(connectorId, status, () =>
         this.repeatsOcpp2Status(previous, status)
           ? this.host
@@ -518,22 +544,14 @@ export class ConnectorStatusControl {
    */
   sendCurrentStatusNotification(connectorId?: number): void {
     if (connectorId === undefined) {
-      this.host.outbox().publish({
-        kind: "connectorStatus",
-        connectorId: 0,
-        status: this._stationStatus,
-      });
+      this.sendStation();
       this.host.connectors().forEach((connector) => {
-        this.sendStatus(connector.id, connector.status);
+        this.sendStatus(connector.id, connector.status, errorOf(connector));
       });
       return;
     }
     if (connectorId === 0) {
-      this.host.outbox().publish({
-        kind: "connectorStatus",
-        connectorId: 0,
-        status: this._stationStatus,
-      });
+      this.sendStation();
       return;
     }
     const connector = this.host.chargePoint.getConnector(connectorId);
@@ -546,6 +564,6 @@ export class ConnectorStatusControl {
         );
       return;
     }
-    this.sendStatus(connectorId, connector.status);
+    this.sendStatus(connectorId, connector.status, errorOf(connector));
   }
 }

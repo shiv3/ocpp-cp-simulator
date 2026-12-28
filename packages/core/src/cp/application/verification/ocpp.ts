@@ -31,9 +31,10 @@ export interface CallFrame {
   payload: unknown;
   timestamp: string;
   /**
-   * Station-clock epoch ms of the capture, set only when the charge point runs
-   * on a virtual clock: the log timestamp is then wall time, which says
-   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   * Epoch ms of the capture for assertions on timing, set when the charge
+   * point runs on a clock of its own: station time on a virtual clock, wall
+   * time on a scaled one, where the CSMS answers in wall time while the log
+   * timestamp is station time. Absent otherwise (schema 1.14).
    */
   at?: number;
   raw: string;
@@ -46,9 +47,10 @@ export interface CallResultFrame {
   payload: unknown;
   timestamp: string;
   /**
-   * Station-clock epoch ms of the capture, set only when the charge point runs
-   * on a virtual clock: the log timestamp is then wall time, which says
-   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   * Epoch ms of the capture for assertions on timing, set when the charge
+   * point runs on a clock of its own: station time on a virtual clock, wall
+   * time on a scaled one, where the CSMS answers in wall time while the log
+   * timestamp is station time. Absent otherwise (schema 1.14).
    */
   at?: number;
   raw: string;
@@ -63,9 +65,10 @@ export interface CallErrorFrame {
   errorDetails: unknown;
   timestamp: string;
   /**
-   * Station-clock epoch ms of the capture, set only when the charge point runs
-   * on a virtual clock: the log timestamp is then wall time, which says
-   * nothing about the simulated run. Absent otherwise (schema 1.14).
+   * Epoch ms of the capture for assertions on timing, set when the charge
+   * point runs on a clock of its own: station time on a virtual clock, wall
+   * time on a scaled one, where the CSMS answers in wall time while the log
+   * timestamp is station time. Absent otherwise (schema 1.14).
    */
   at?: number;
   raw: string;
@@ -78,7 +81,8 @@ export type Frame = CallFrame | CallResultFrame | CallErrorFrame;
 // line (packages/core/src/cp/shared/Logger.ts formatLogEntry). Only WebSocket-typed lines
 // ever carry "Sent:"/"Received:", but matching on the prefix generally
 // keeps this parser agnostic to which LogType wrote it.
-const LOG_LINE_RE = /^\[([^\]]+)\]\s+\[[^\]]+\]\s+\[[^\]]+\]\s+(.*)$/;
+// A console line of a station on a simulated clock has ` sim` after its time.
+const LOG_LINE_RE = /^\[([^\]]+?)(?: sim)?\]\s+\[[^\]]+\]\s+\[[^\]]+\]\s+(.*)$/;
 const FRAME_MESSAGE_RE = /^(Sent|Received):\s+(\[.*\])\s*$/;
 
 /**

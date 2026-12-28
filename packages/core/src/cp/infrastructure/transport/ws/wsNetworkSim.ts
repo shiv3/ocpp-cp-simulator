@@ -126,14 +126,21 @@ export function dispatchIncomingFrame(
       LogType.WEBSOCKET,
     );
     if (incoming.reply === null) return;
-    const handler = ctx.handler();
-    const value = incoming.value;
-    if (handler && isReadableCall(value)) {
-      // A CALL whose id and action can be read is the station's to answer:
-      // its policies and overrides come first, as before the SDK, and the
-      // SDK's reply is the default answer.
-      const [type, messageId, action, payload] = value;
-      handler(type, messageId, action, payload, incoming.reply);
+    try {
+      const handler = ctx.handler();
+      const value = incoming.value;
+      if (handler && isReadableCall(value)) {
+        // A CALL whose id and action can be read is the station's to answer:
+        // its policies and overrides come first, as before the SDK, and the
+        // SDK's reply is the default answer.
+        const [type, messageId, action, payload] = value;
+        handler(type, messageId, action, payload, incoming.reply);
+        return;
+      }
+    } catch (error) {
+      // As for a valid CALL: a throwing handler is logged and goes no
+      // further than the socket's onmessage.
+      ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
       return;
     }
     ctx.reply(incoming.reply);

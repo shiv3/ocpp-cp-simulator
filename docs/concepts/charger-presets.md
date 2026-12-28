@@ -274,9 +274,8 @@ or by a raw or extra frame (`rawFrame`, `sendBefore`, `sendAfter`). With
 `every: true`, consecutive reordered frames do not swap: they go out in their
 original order behind the next frame that is not reordered. A list that arms
 rules at run time (the `frameRule` node) may not take the rules in force past
-100 in total; `disarm` first. The k6 engine has no wire rules (they would need
-about 11 kB of bundle that the size cap does not leave); `export-k6` refuses a
-scenario with a `frameRule` node, and a station with `faults` does not run in
+100 in total; `disarm` first. The k6 engine runs the same rules: `export-k6`
+exports a scenario with a `frameRule` node, and a station with `faults` runs in
 k6.
 
 Not in this block yet: a slow or failing reconnect beyond `dropConnection`

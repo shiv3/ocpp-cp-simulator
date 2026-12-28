@@ -246,6 +246,9 @@ export class InboundCallsV16 {
       warn: (message) => this._logger.warn(message, LogType.OCPP),
     });
     this._gate.track(exchange);
+    // Lot 8: the session holds the CALL until the exchange is done. A test
+    // double of the socket may have no session tracker.
+    this._webSocket.sessionInbound?.opened(messageId, exchange);
     return exchange;
   }
 }

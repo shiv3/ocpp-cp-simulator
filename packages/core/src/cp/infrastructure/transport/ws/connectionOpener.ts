@@ -19,6 +19,7 @@ import {
 import { checkSelectedSubprotocol } from "../profile/subprotocols";
 import type { OcppWebSocketHost } from "./socketHost";
 import { subprotocolOf } from "@open-ocpp-stack/ocpp-ts/wire";
+import { encodeStationIdentity } from "@open-ocpp-stack/ocpp-ts/transports/websocket";
 import { wireVersionOf } from "../codec/ocppWire";
 import { openStationSession, type StationSession } from "./stationSession";
 
@@ -70,6 +71,20 @@ export class ConnectionOpener {
     this.host.isManualDisconnect = false;
     this.host.selfRequestedClose = false;
 
+    // open-ocpp-stack/ocpp-ts#485: the SDK's verdict on the station id, the
+    // one its session would give at the open (OCPP 2.x: no ':', at most 48
+    // characters), asked before any socket. Every attempt would be refused
+    // alike, so none is made and none is retried.
+    const version = wireVersionOf(this.host.ocppVersion);
+    if (!encodeStationIdentity(this.host.chargePointId, [version]).ok) {
+      this.host.isManualDisconnect = true;
+      this.host.logger.error(
+        `The station id "${this.host.chargePointId}" is not valid on OCPP ${version} (no ':', at most 48 characters); no connection is opened`,
+        LogType.WEBSOCKET,
+      );
+      return;
+    }
+
     const attempt = this.host.clientCerts.nextTlsOptions();
     this.host.connectionClientCertificate = attempt.tls?.cert;
     let opened = false;
@@ -101,7 +116,6 @@ export class ConnectionOpener {
       // Lots 5 and 6: an ocpp-ts session takes the socket. It claims the
       // frames the station still correlates itself. The opener checked the
       // subprotocol; a test double that tells none speaks the version offered.
-      const version = wireVersionOf(this.host.ocppVersion);
       const session = openStationSession({
         ws: socket,
         protocol: selected || subprotocolOf(version),
@@ -111,6 +125,7 @@ export class ConnectionOpener {
         clock: this.host.clock ?? realClock,
         hooks: {
           onText: (raw) => this.host.dispatchClaimed(raw),
+          onCall: (raw, messageId) => this.host.answerCall(raw, messageId),
           onReply: (raw, frame) => this.host.observeReply(raw, frame),
           write: (raw, onSettled) =>
             this.host.controller.sendUpstream(raw, onSettled),
@@ -167,6 +182,7 @@ export class ConnectionOpener {
       if (attemptSession) {
         attemptSession.closed(ev.code, ev.wasClean);
         attemptSession.dispose();
+        this.host.endCalls();
         if (this.host.session === attemptSession) this.host.session = null;
         attemptSession = null;
       }

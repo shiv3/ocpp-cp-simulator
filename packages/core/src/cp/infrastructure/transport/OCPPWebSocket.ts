@@ -53,6 +53,7 @@ import {
 
 import { ConnectionOpener } from "./ws/connectionOpener";
 import { SessionCalls } from "./ws/sessionCalls";
+import { SessionInbound } from "./ws/sessionInbound";
 import { FrameSender } from "./ws/frameSender";
 import { CloseHandler } from "./ws/closeHandler";
 import { ReconnectScheduler } from "./ws/reconnectScheduler";
@@ -168,6 +169,8 @@ export class OCPPWebSocket implements ChargePointSocket {
   // Network simulation
   private _controller: NetworkSimController;
   private _session: StationSession | null = null;
+  /** Lot 8: the CSMS's CALLs the session admitted, until answered. */
+  public readonly sessionInbound = new SessionInbound();
   private _generationCounter: number = 0;
   private _currentGeneration: GenerationTokenImpl;
   /** Generation of the last socket opened; null before the first connect. */
@@ -269,6 +272,9 @@ export class OCPPWebSocket implements ChargePointSocket {
       reportClose: (token, ev) => this._closer.reportClose(token, ev),
       clearHandshakeTimer: () => this.clearHandshakeTimer(),
       dispatchClaimed: (raw) => this.dispatchClaimed(raw),
+      answerCall: (raw, id) =>
+        this.sessionInbound.handle(raw, id, (r) => this.dispatchClaimed(r)),
+      endCalls: () => this.sessionInbound.clear(),
       observeReply: (raw, frame) => this._sessionCalls.observeReply(raw, frame),
     });
     // Read by the collaborators through `host` (ws/socketHost.ts) only.

@@ -407,5 +407,36 @@ describe("CallExchange", () => {
       b.onClosed(() => calls.push("late"));
       expect(calls).toEqual(["answered", "suppressed", "abandoned", "late"]);
     });
+
+    it("does not fire for an answer whose write threw, which leaves the CALL open", () => {
+      const calls: string[] = [];
+      const ex = h.exchange();
+      ex.onClosed(() => calls.push("closed"));
+      h.failNextWrite = true;
+      expect(() => ex.reply({ status: "Accepted" })).toThrow("write failed");
+      expect(calls).toEqual([]);
+      ex.fail(new Error("write failed"));
+      expect(calls).toEqual(["closed"]);
+    });
+  });
+
+  describe("fail", () => {
+    it("answers an open CALL InternalError, its description cut to 255", () => {
+      const ex = h.exchange();
+      ex.fail(new Error("x".repeat(300)));
+      expect(h.frames).toEqual([
+        { kind: "error", code: "InternalError", description: "x".repeat(255) },
+      ]);
+    });
+
+    it("leaves a CALL no longer open as it is", () => {
+      const answered = h.exchange();
+      answered.reply({});
+      answered.fail(new Error("late"));
+      const abandoned = h.exchange();
+      abandoned.abandon();
+      abandoned.fail("late");
+      expect(h.frames).toEqual([{ kind: "result", payload: {} }]);
+    });
   });
 });

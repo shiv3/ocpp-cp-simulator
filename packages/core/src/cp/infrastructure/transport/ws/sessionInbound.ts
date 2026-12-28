@@ -1,6 +1,9 @@
-/** What the station keeps of one CALL it answers: when it is done with it. */
+/** What the station keeps of one CALL it answers (`inbound/CallExchange.ts`). */
 interface ClosableExchange {
+  readonly state: string;
   onClosed(listener: () => void): void;
+  fail(error: unknown): void;
+  abandon(): void;
 }
 
 /**
@@ -14,7 +17,7 @@ interface ClosableExchange {
 export class SessionInbound {
   /** The CALL being dispatched, which an exchange may claim. */
   private dispatching:
-    { id: string; claimed: boolean; done: () => void } | undefined;
+    { id: string; exchange?: ClosableExchange; done: () => void } | undefined;
   /**
    * Each CALL whose exchange is still open, per session that admitted it:
    * its `done`. A session admits no id it still holds (`stationSession.ts`
@@ -24,9 +27,13 @@ export class SessionInbound {
 
   /**
    * Dispatches `raw`, a CALL with the id `messageId` that `session` admitted,
-   * and settles once done. A throw of `dispatch` settles the CALL and is
-   * passed on as the rejection, never thrown: the endpoint middleware sees
-   * every failure the same way, and the SDK answers the CALL InternalError.
+   * and settles once done. One side answers a CALL whose dispatch throws:
+   * - before an exchange claimed it, the SDK. The throw is passed on as the
+   *   rejection, never thrown, and the SDK answers the CALL InternalError;
+   * - after, the exchange. It fails (`InternalError` while still open) and is
+   *   abandoned if that left it open, so it is closed either way and an
+   *   answer the station gives later is not sent. The returned promise then
+   *   resolves, and the SDK sends nothing.
    */
   handle(
     raw: string,
@@ -48,15 +55,20 @@ export class SessionInbound {
     };
     held.add(done);
     const outer = this.dispatching;
-    const current = { id: messageId, claimed: false, done };
+    const current: NonNullable<SessionInbound["dispatching"]> = {
+      id: messageId,
+      done,
+    };
     this.dispatching = current;
     try {
       dispatch(raw);
     } catch (error) {
-      return Promise.reject(error);
+      const exchange = current.exchange;
+      if (exchange === undefined) return Promise.reject(error);
+      failClaimed(exchange, error);
     } finally {
       this.dispatching = outer;
-      if (!current.claimed) done();
+      if (current.exchange === undefined) done();
     }
     return settled;
   }
@@ -64,13 +76,24 @@ export class SessionInbound {
   /** The exchange of the CALL `messageId` opened: it tells when it is done. */
   opened(messageId: string, exchange: ClosableExchange): void {
     const current = this.dispatching;
-    if (current?.id !== messageId || current.claimed) return;
-    current.claimed = true;
+    if (current?.id !== messageId || current.exchange !== undefined) return;
+    current.exchange = exchange;
     exchange.onClosed(current.done);
   }
 
   /** `session` ended: it holds none of its CALLs any longer. */
   clear(session: object): void {
     for (const done of [...(this.open.get(session) ?? [])]) done();
+  }
+}
+
+/** Closes the exchange whose dispatch threw: see {@link SessionInbound.handle}. */
+function failClaimed(exchange: ClosableExchange, error: unknown): void {
+  try {
+    exchange.fail(error);
+  } catch {
+    // The CALLERROR could not be written either: abandoned below.
+  } finally {
+    if (exchange.state === "open") exchange.abandon();
   }
 }

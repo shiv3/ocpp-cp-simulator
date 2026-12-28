@@ -9,9 +9,7 @@ import type { Transaction } from "../../../domain/connector/Transaction";
 import { BunSqliteDatabase } from "../../persistence/BunSqliteDatabase";
 import { SqlitePendingMessageRepository } from "../../persistence/SqlitePendingMessageRepository";
 import { stationStoreWith } from "../../../domain/persistence/noDatabaseRepositories";
-import { strictValidationErrors } from "@ocpp-cp-simulator/ocpp/validate";
-import { v201Schemas } from "@ocpp-cp-simulator/ocpp/v201/schemas";
-import { v21Schemas } from "@ocpp-cp-simulator/ocpp/v21/schemas";
+import { validateRequest } from "../codec/requestValidation";
 import type { TransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
 import { StationTopology } from "../../../domain/topology/StationTopology";
 
@@ -78,9 +76,9 @@ function silentLogger() {
   };
 }
 
-const SCHEMAS: Record<string, object> = {
-  "OCPP-2.0.1": v201Schemas.transactionEventRequestV201,
-  "OCPP-2.1": v21Schemas.transactionEventRequestV21,
+const SCHEMA_VERSIONS: Record<string, "2.0.1" | "2.1"> = {
+  "OCPP-2.0.1": "2.0.1",
+  "OCPP-2.1": "2.1",
 };
 
 function station(
@@ -190,7 +188,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
           ["Updated", 1, true],
         ]);
         for (const payload of replayed) {
-          expect(strictValidationErrors(SCHEMAS[version], payload)).toEqual([]);
+          expect(
+            validateRequest(
+              SCHEMA_VERSIONS[version],
+              "TransactionEvent",
+              payload,
+            ).errors,
+          ).toEqual([]);
         }
         expect(rows(db)).toEqual([]);
       } finally {

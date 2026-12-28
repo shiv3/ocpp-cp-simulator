@@ -633,7 +633,11 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
       clearTimeout(timeout);
     }
 
-    const fault = this.parseFaultResponse(responseText, response.status);
+    const fault = this.parseFaultResponse(
+      responseText,
+      response.status,
+      operation,
+    );
     if (fault) {
       // A Fault is the CSMS's answer, and the JSON transport counts its
       // CALLERROR equivalent. Logged before the throw so the log-derived
@@ -673,23 +677,20 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
     if (envelope.relatesTo !== messageId) {
       throw new Error(`SOAP ${operation} response RelatesTo mismatch`);
     }
-    if (
-      envelope.chargeBoxIdentity !== undefined &&
-      envelope.chargeBoxIdentity !== this._chargePoint.ocppIdentity
-    ) {
-      throw new Error(
-        `SOAP ${operation} response chargeBoxIdentity mismatch: ${envelope.chargeBoxIdentity}`,
-      );
-    }
     return envelope;
   }
 
   private parseFaultResponse(
     responseText: string,
     status: number,
+    operation: SoapOperation,
   ): SoapFaultError | null {
     try {
-      const fault = parseSoapFaultEnvelope(responseText);
+      const fault = parseSoapFaultEnvelope(
+        responseText,
+        this._dialect,
+        operation,
+      );
       return fault ? new SoapFaultError(fault, status) : null;
     } catch (error) {
       if (status >= 200 && status < 300) {

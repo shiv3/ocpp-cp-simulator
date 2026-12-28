@@ -148,11 +148,11 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           csms.url,
         );
         expect(status.parsed.payload).toMatchObject({
-          connectorId: "1",
+          connectorId: 1,
           status: "Occupied",
           errorCode: "NoError",
         });
-        expect(status.body).toContain("<cs:status>Occupied</cs:status>");
+        expect(status.body).toContain("<o:status>Occupied</o:status>");
         expectElementOrder(status.body, ["connectorId", "status", "errorCode"]);
 
         cp.startTransaction("TAG-DEMO", 1);
@@ -169,9 +169,9 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           csms.url,
         );
         expect(start.parsed.payload).toMatchObject({
-          connectorId: "1",
+          connectorId: 1,
           idTag: "TAG-DEMO",
-          meterStart: "0",
+          meterStart: 0,
         });
         expectElementOrder(start.body, [
           "connectorId",
@@ -196,8 +196,8 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           csms.url,
         );
         expect(meterValues.parsed.payload).toMatchObject({
-          connectorId: "1",
-          transactionId: "101",
+          connectorId: 1,
+          transactionId: 101,
         });
         expectElementOrder(meterValues.body, [
           "connectorId",
@@ -205,12 +205,12 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
           "values",
         ]);
         expect(meterValues.parsed.payload).not.toHaveProperty("meterValue");
-        expect(meterValues.body).toContain("<cs:values>");
+        expect(meterValues.body).toContain("<o:values>");
         expect(meterValues.body).toContain(
-          '<cs:value context="Sample.Periodic" measurand="Energy.Active.Import.Register" unit="Wh">1234</cs:value>',
+          '<o:value context="Sample.Periodic" measurand="Energy.Active.Import.Register" unit="Wh">1234</o:value>',
         );
         expect(meterValues.body).toContain(
-          '<cs:value context="Sample.Periodic" measurand="Power.Active.Import" unit="W">',
+          '<o:value context="Sample.Periodic" measurand="Power.Active.Import" unit="W">',
         );
 
         cp.stopTransaction(1, "Remote");
@@ -221,7 +221,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         );
         expectSoapRequest(stop, "StopTransaction", cpId, callbackUrl, csms.url);
         expect(stop.parsed.payload).toMatchObject({
-          transactionId: "101",
+          transactionId: 101,
           idTag: "TAG-DEMO",
         });
         expectElementOrder(stop.body, [
@@ -279,11 +279,11 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
             index + 1,
           );
           expect(request.parsed.payload).toMatchObject({
-            connectorId: "1",
+            connectorId: 1,
             status: expected,
             errorCode: "NoError",
           });
-          expect(request.body).toContain(`<cs:status>${expected}</cs:status>`);
+          expect(request.body).toContain(`<o:status>${expected}</o:status>`);
           expectElementOrder(request.body, [
             "connectorId",
             "status",
@@ -339,7 +339,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
             errorCode: expected,
           });
           expect(request.body).toContain(
-            `<cs:errorCode>${expected}</cs:errorCode>`,
+            `<o:errorCode>${expected}</o:errorCode>`,
           );
         }
       } finally {
@@ -465,6 +465,51 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
     });
   });
 
+  it("surfaces an Apache CXF CSMS's Fault on HTTP 500 as a typed error (open-ocpp-stack/ocpp-ts#341)", async () => {
+    await withGlobalFetch(async () => {
+      const centralSystemUrl = "http://csms.example/CentralSystemService";
+      const callbackUrl =
+        "http://127.0.0.1:9700/ocpp/soap/CP-CXF-500/ChargePointService";
+      const cp = createSoapChargePoint(
+        "CP-CXF-500",
+        centralSystemUrl,
+        callbackUrl,
+      );
+      const handler = new OCPPSoapHandler(cp, new Logger(), {
+        centralSystemUrl,
+        soapCallbackUrl: callbackUrl,
+        requestTimeoutMs: 100,
+      });
+      // SteVe's Fault as Apache CXF writes it, addressed with CXF's default
+      // fault action of the 1.5 operation called.
+      const fault =
+        `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Header>` +
+        `<Action xmlns="http://www.w3.org/2005/08/addressing">urn://Ocpp/Cs/2012/06/:CentralSystemService:Heartbeat:Fault:SoapFault</Action>` +
+        `<MessageID xmlns="http://www.w3.org/2005/08/addressing">urn:uuid:3f0b6c1e-1d1a-4d55-9f2b-6a3e0c8d7f10</MessageID>` +
+        `<To xmlns="http://www.w3.org/2005/08/addressing">http://www.w3.org/2005/08/addressing/anonymous</To></soap:Header>` +
+        `<soap:Body><soap:Fault><soap:Code><soap:Value>soap:Sender</soap:Value></soap:Code>` +
+        `<soap:Reason><soap:Text xml:lang="en">Sender failed authentication or is not authorized to use the requested operation.</soap:Text></soap:Reason>` +
+        `</soap:Fault></soap:Body></soap:Envelope>`;
+      const restoreFetch = withFakeRawBodyFetch(500, fault);
+
+      try {
+        let error: unknown;
+        try {
+          await soapPostForTest(handler).postSoap("Heartbeat", {});
+        } catch (err) {
+          error = err;
+        }
+        expect(error).toBeInstanceOf(SoapFaultError);
+        expect((error as SoapFaultError).httpStatus).toBe(500);
+        expect((error as SoapFaultError).fault).toMatchObject({
+          code: "s:Sender",
+        });
+      } finally {
+        restoreFetch();
+      }
+    });
+  });
+
   it("preserves the raw HTTP response when a 200 body fails SOAP parsing (#178 B-i)", async () => {
     await withGlobalFetch(async () => {
       const centralSystemUrl = "http://csms.example/CentralSystemService";
@@ -497,9 +542,7 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         expect(error).toBeInstanceOf(Error);
         const message = (error as Error).message;
         expect(message).toContain("HTTP 200");
-        expect(message).toContain(
-          "SOAP XML containing DOCTYPE or ENTITY is not supported",
-        );
+        expect(message).toContain("SOAP envelope refused: doctype");
         // The raw body must survive in the surfaced error (truncated, not
         // dropped) so the failure is diagnosable.
         expect(message).toContain("<!DOCTYPE html>");
@@ -586,11 +629,9 @@ describe("OCPPSoapHandler CP-to-CSMS client", () => {
         await waitUntil(() => disconnectedEvents.length === 1);
 
         expect(disconnectedEvents[0].reason).toContain(
-          "SOAP XML containing DOCTYPE or ENTITY is not supported",
+          "SOAP envelope refused: doctype",
         );
-        expect(cp.error).toContain(
-          "SOAP XML containing DOCTYPE or ENTITY is not supported",
-        );
+        expect(cp.error).toContain("SOAP envelope refused: doctype");
       } finally {
         restoreFetch();
       }

@@ -46,7 +46,8 @@ const cases: Array<{
       idTag: "A",
       reservationId: 1,
     },
-    code: "PropertyConstraintViolation",
+    // The SDK reads a format as part of the type (its `type` category).
+    code: "TypeConstraintViolation",
   },
   {
     name: "payload is not an object",
@@ -61,10 +62,12 @@ const cases: Array<{
     code: "FormationViolation",
   },
   {
-    name: "structural beats value: unknown property and bad enum",
+    // The code is the first issue's, in the order the SDK checks a schema:
+    // the declared properties, then the undeclared ones.
+    name: "the first issue decides: bad enum before unknown property",
     action: "Reset",
     payload: { type: "Warm", extra: true },
-    code: "FormationViolation",
+    code: "PropertyConstraintViolation",
   },
   {
     name: "missing beats type",

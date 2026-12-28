@@ -670,6 +670,7 @@ export class OCPPMessageHandler {
     messageId: string,
     action: OCPPAction,
     payload: OcppMessagePayload,
+    refusal?: string,
   ): void {
     this._logger.info(
       `Handling incoming message: ${messageType}, ${messageId}, ${action}`,
@@ -688,6 +689,7 @@ export class OCPPMessageHandler {
           messageId,
           action,
           payload as OcppMessagePayloadCall,
+          refusal,
         );
         break;
       case OCPPMessageType.CALLRESULT:

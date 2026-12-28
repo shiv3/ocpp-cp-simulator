@@ -552,21 +552,21 @@ describe("inbound request validation (#285)", () => {
   // A check that covered every operation except the one that reboots the
   // station would be the wrong one to have.
   it("covers Reset, which takes the legacy path", () => {
-    const { coerced, schema } = coerceAndSchemaForOperation(
+    const { coerced, action } = coerceAndSchemaForOperation(
       "Reset" as never,
       { type: "Hard", bogus: "x" } as never,
     );
 
     expect(() =>
-      assertValidInboundRequest("Reset", coerced, schema, OCPP16_DIALECT),
+      assertValidInboundRequest("Reset", coerced, action, OCPP16_DIALECT),
     ).toThrow(SoapRequestValidationError);
     expect(() =>
-      assertValidInboundRequest("Reset", coerced, schema, OCPP15_DIALECT),
+      assertValidInboundRequest("Reset", coerced, action, OCPP15_DIALECT),
     ).not.toThrow();
   });
 
   it("accepts a valid Reset", () => {
-    const { coerced, schema } = coerceAndSchemaForOperation(
+    const { coerced, action } = coerceAndSchemaForOperation(
       "Reset" as never,
       {
         type: "Hard",
@@ -574,7 +574,7 @@ describe("inbound request validation (#285)", () => {
     );
 
     expect(() =>
-      assertValidInboundRequest("Reset", coerced, schema, OCPP16_DIALECT),
+      assertValidInboundRequest("Reset", coerced, action, OCPP16_DIALECT),
     ).not.toThrow();
   });
 
@@ -632,7 +632,9 @@ describe("inbound request validation (#285)", () => {
       dialect: OCPP16_DIALECT,
     });
 
-    await expect(attempt).rejects.toThrow("multiple of 0.1");
+    await expect(attempt).rejects.toThrow(
+      "/limit is not a multiple of the schema's step",
+    );
   });
 
   // Coercion runs before validation, and `Number("")` is 0 while
@@ -651,7 +653,7 @@ describe("inbound request validation (#285)", () => {
       dialect: OCPP16_DIALECT,
     });
 
-    await expect(attempt).rejects.toThrow("must be integer");
+    await expect(attempt).rejects.toThrow("/duration has the wrong type");
   });
 
   // The shared validator leaves formats unchecked, which is right for a
@@ -672,7 +674,9 @@ describe("inbound request validation (#285)", () => {
         dialect: OCPP16_DIALECT,
       });
 
-    await expect(reserve("not-a-date")).rejects.toThrow('format "date-time"');
+    await expect(reserve("not-a-date")).rejects.toThrow(
+      "/expiryDate has an invalid format",
+    );
     await expect(reserve("2026-01-01T00:00:00Z")).resolves.toHaveProperty(
       "payload.status",
     );
@@ -688,7 +692,9 @@ describe("inbound request validation (#285)", () => {
         dialect: OCPP16_DIALECT,
       });
 
-    await expect(getDiagnostics("not a uri")).rejects.toThrow('format "uri"');
+    await expect(getDiagnostics("not a uri")).rejects.toThrow(
+      "/location has an invalid format",
+    );
     await expect(getDiagnostics("ftp://host/dir")).resolves.toBeDefined();
   });
 

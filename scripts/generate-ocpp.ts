@@ -10,13 +10,13 @@ import {
 import { basename, dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { compile } from "json-schema-to-typescript";
-import type { JSONSchema } from "json-schema-to-typescript";
-import { actionInitiators } from "./ocpp-action-directions";
+import { actionCatalog } from "@open-ocpp-stack/ocpp-ts/model";
+import { schemas as sdkSchemasV16 } from "@open-ocpp-stack/ocpp-ts/validation/v16";
+import { schemas as sdkSchemasV201 } from "@open-ocpp-stack/ocpp-ts/validation/v201";
+import { schemas as sdkSchemasV21 } from "@open-ocpp-stack/ocpp-ts/validation/v21";
 
 type Version = "v16" | "v201" | "v21";
 type MessageKind = "Request" | "Response";
-type JsonObject = Record<string, unknown>;
 
 interface MessageSpec {
   action: string;
@@ -24,7 +24,6 @@ interface MessageSpec {
   schemaImportName: string;
   schemaKey: string;
   sourcePath: string;
-  typeFileBase: string;
   typeName: string;
   version: Version;
   versionSuffix: string;
@@ -35,6 +34,12 @@ const versionSuffixes: Record<Version, string> = {
   v16: "V16",
   v201: "V201",
   v21: "V21",
+};
+/** The SDK version literal of each version (its model entry point is the key). */
+const sdkVersions: Record<Version, keyof typeof actionCatalog> = {
+  v16: "1.6",
+  v201: "2.0.1",
+  v21: "2.1",
 };
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const vendorDir = join(rootDir, "packages", "ocpp", "vendor", "ocpp-schemas");
@@ -78,39 +83,8 @@ const nestedV201Exports = [
   "VariableCharacteristicsType",
 ];
 
-function isJsonObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-async function readJsonObject(path: string): Promise<JsonObject> {
-  const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-
-  if (!isJsonObject(parsed)) {
-    throw new Error(`${path} did not contain a JSON object`);
-  }
-
-  return parsed;
-}
-
-function cloneJsonObject(value: JsonObject): JsonObject {
-  const cloned: unknown = JSON.parse(JSON.stringify(value));
-
-  if (!isJsonObject(cloned)) {
-    throw new Error("JSON object clone did not produce an object");
-  }
-
-  return cloned;
-}
-
 function lowerFirst(value: string): string {
   return `${value.charAt(0).toLowerCase()}${value.slice(1)}`;
-}
-
-function kebabCase(value: string): string {
-  return value
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .toLowerCase();
 }
 
 function modulePath(fromDir: string, toPath: string): string {
@@ -152,7 +126,6 @@ async function discoverSpecs(version: Version): Promise<MessageSpec[]> {
         schemaImportName: `${schemaKey}Schema`,
         schemaKey,
         sourcePath: join(versionDir, file),
-        typeFileBase: kebabCase(baseName),
         typeName,
         version,
         versionSuffix,
@@ -166,34 +139,37 @@ async function writeGenerated(path: string, contents: string): Promise<void> {
   await writeFile(path, `${contents.trimEnd()}\n`, "utf8");
 }
 
-function stripSchemaComments(contents: string): string {
-  return contents
-    .replace(/\/\*\*[\s\S]*?\*\/\n?/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+/**
+ * The payload types are the SDK's (open-ocpp-stack/ocpp-ts#111, lot 3): one
+ * import of `@open-ocpp-stack/ocpp-ts/model/<version>` that names each SDK
+ * type under the simulator's versioned name. A SEND action of 2.1 has no
+ * response, and the SDK names its payload after the action.
+ */
+/** The actions that have a response schema: the others are 2.1 SENDs. */
+function answeredActions(specs: MessageSpec[]): ReadonlySet<string> {
+  return new Set(
+    specs.filter((spec) => spec.kind === "Response").map((spec) => spec.action),
+  );
 }
 
-async function writeTypeFile(spec: MessageSpec): Promise<void> {
-  const schema = cloneJsonObject(await readJsonObject(spec.sourcePath));
-  schema.title = spec.typeName;
+function sdkName(spec: MessageSpec, answered: ReadonlySet<string>): string {
+  return spec.kind === "Request" && !answered.has(spec.action)
+    ? spec.action
+    : spec.typeName.slice(0, -spec.versionSuffix.length);
+}
 
-  const compiled = await compile(schema as JSONSchema, spec.typeName, {
-    bannerComment: "",
-    format: false,
-    style: {
-      semi: true,
-      singleQuote: false,
-      tabWidth: 2,
-      trailingComma: "all",
-    },
-    unknownAny: true,
-    unreachableDefinitions: false,
-  });
-
-  await writeGenerated(
-    join(outputDir, spec.version, "types", `${spec.typeFileBase}.ts`),
-    `${generatedHeader}${stripSchemaComments(compiled)}`,
+function sdkTypeStatement(
+  keyword: "import" | "export",
+  version: Version,
+  specs: MessageSpec[],
+  extra: string[] = [],
+): string {
+  const answered = answeredActions(specs);
+  const names = specs.map(
+    (spec) => `${sdkName(spec, answered)} as ${spec.typeName}`,
   );
+
+  return `${keyword} type { ${[...names, ...extra].join(", ")} } from "@open-ocpp-stack/ocpp-ts/model/${version}";`;
 }
 
 async function writeSchemasFile(
@@ -225,14 +201,19 @@ async function writeValidatorsFile(
   specs: MessageSpec[],
 ): Promise<void> {
   const versionDir = join(outputDir, version);
-  const typeImports = specs.map((spec) => {
-    return `import type { ${spec.typeName} } from "./types/${spec.typeFileBase}";`;
-  });
+  const suffix = versionSuffixes[version];
+  const answered = answeredActions(specs);
   const validators = specs.map((spec) => {
+    const kind =
+      spec.kind === "Response"
+        ? "response"
+        : answered.has(spec.action)
+          ? "request"
+          : "send";
     return `export const isValid${spec.typeName} = (
   data: unknown,
 ): data is ${spec.typeName} =>
-  validateOCPPPayload(${version}Schemas.${spec.schemaKey}, data);`;
+  ocppValidator${suffix}.validate(${JSON.stringify(spec.action)}, ${JSON.stringify(kind)}, data).ok;`;
   });
   const requestSpecs = specs.filter((spec) => spec.kind === "Request");
   const actionEntries = requestSpecs.map((spec) => {
@@ -241,13 +222,12 @@ async function writeValidatorsFile(
 
   await writeGenerated(
     join(versionDir, "validators.ts"),
-    `${generatedHeader}import { validateOCPPPayload } from "../validate";
-import { ${version}Schemas } from "./schemas";
-${typeImports.join("\n")}
+    `${generatedHeader}import { ocppValidator${suffix} } from "../validate";
+${sdkTypeStatement("import", version, specs)}
 
 ${validators.join("\n\n")}
 
-export const actionValidator${versionSuffixes[version]}: Record<
+export const actionValidator${suffix}: Record<
   string,
   (data: unknown) => boolean
 > = {
@@ -260,22 +240,14 @@ async function writeVersionIndex(
   version: Version,
   specs: MessageSpec[],
 ): Promise<void> {
-  const typeExports = specs.map((spec) => {
-    if (version === "v201" && spec.typeName === "NotifyReportRequestV201") {
-      return `export type { ${[spec.typeName, ...nestedV201Exports].join(
-        ", ",
-      )} } from "./types/${spec.typeFileBase}";`;
-    }
-
-    return `export type { ${spec.typeName} } from "./types/${spec.typeFileBase}";`;
-  });
+  const nested = version === "v201" ? nestedV201Exports : [];
 
   await writeGenerated(
     join(outputDir, version, "index.ts"),
     `${generatedHeader}export * from "./schemas";
 export * from "./validators";
 export type * from "./actions";
-${typeExports.join("\n")}`,
+${sdkTypeStatement("export", version, specs, nested)}`,
   );
 }
 
@@ -284,73 +256,92 @@ ${typeExports.join("\n")}`,
  * @ocpp-cp-simulator/ocpp-rpc are built on (#1074): every CALL action with
  * its request and response type, every SEND action (a request schema and no
  * response) with its request type, and for each role the actions it sends
- * and the ones it answers. Types only: nothing here exists at run time.
+ * and the ones it answers. Types only, derived from the SDK's action catalog
+ * (open-ocpp-stack/ocpp-ts#111, lot 3), whose directions replace the table
+ * this generator kept; the Local Controller plays the station role. The
+ * generator refuses to run when the catalog and the vendored schemas do not
+ * name the same actions.
  */
+const sdkSchemaSets = {
+  v16: sdkSchemasV16,
+  v201: sdkSchemasV201,
+  v21: sdkSchemasV21,
+} as const;
+
+/** `value` with every object's keys sorted, for a key-order-free comparison. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
+  );
+}
+
+/**
+ * The payload validators are the SDK's (lot 4), and they check the SDK's
+ * schema copy, not the vendored files: refuse to generate when the two differ,
+ * so a refreshed schema cannot leave the runtime rules behind it.
+ */
+async function assertSdkSchemasEqual(
+  version: Version,
+  specs: MessageSpec[],
+): Promise<void> {
+  const catalog = actionCatalog[sdkVersions[version]] as Record<
+    string,
+    { readonly SEND: readonly unknown[] }
+  >;
+  const sets = sdkSchemaSets[version] as unknown as Record<
+    "request" | "response" | "send",
+    Readonly<Record<string, unknown>>
+  >;
+  for (const spec of specs) {
+    const kind =
+      spec.kind === "Response"
+        ? "response"
+        : catalog[spec.action]!.SEND.length > 0
+          ? "send"
+          : "request";
+    const sdk = sets[kind][spec.action];
+    const vendored: unknown = JSON.parse(
+      await readFile(spec.sourcePath, "utf8"),
+    );
+    if (
+      sdk === undefined ||
+      JSON.stringify(canonical(sdk)) !== JSON.stringify(canonical(vendored))
+    ) {
+      throw new Error(
+        `${version} ${spec.action} ${kind}: the vendored schema and the SDK's differ; move the SDK pin with the refresh`,
+      );
+    }
+  }
+}
+
 async function writeActionsFile(
   version: Version,
   specs: MessageSpec[],
 ): Promise<void> {
   const suffix = versionSuffixes[version];
-  const initiators = actionInitiators[version];
-  const requests = new Map<string, MessageSpec>();
-  const responses = new Map<string, MessageSpec>();
+  const sdkVersion = JSON.stringify(sdkVersions[version]);
+  const catalog = actionCatalog[sdkVersions[version]];
+  const schemaActions = new Set(specs.map((spec) => spec.action));
+  const sdkActions = new Set(Object.keys(catalog));
 
-  for (const spec of specs) {
-    (spec.kind === "Request" ? requests : responses).set(spec.action, spec);
-  }
-
-  for (const action of responses.keys()) {
-    if (!requests.has(action)) {
-      throw new Error(`${version} ${action}: a response schema and no request`);
+  for (const action of schemaActions) {
+    if (!sdkActions.has(action)) {
+      throw new Error(`${version} ${action}: a schema and no SDK action`);
     }
   }
 
-  const actions = [...requests.keys()].sort((left, right) =>
-    left.localeCompare(right),
-  );
-
-  for (const action of actions) {
-    if (initiators[action] === undefined) {
-      throw new Error(
-        `${version} ${action}: no initiator in scripts/ocpp-action-directions.ts`,
-      );
+  for (const action of sdkActions) {
+    if (!schemaActions.has(action)) {
+      throw new Error(`${version} ${action}: an SDK action and no schema`);
     }
   }
 
-  for (const action of Object.keys(initiators)) {
-    if (!requests.has(action)) {
-      throw new Error(
-        `${version} ${action}: in scripts/ocpp-action-directions.ts but no schema`,
-      );
-    }
-  }
+  await assertSdkSchemasEqual(version, specs);
 
-  const calls = actions.filter((action) => responses.has(action));
-  const sends = actions.filter((action) => !responses.has(action));
-  const imports = specs.map(
-    (spec) =>
-      `import type { ${spec.typeName} } from "./types/${spec.typeFileBase}";`,
-  );
-  const callEntries = calls.map((action) => {
-    const request = requests.get(action)?.typeName;
-    const response = responses.get(action)?.typeName;
-
-    return `  ${action}: { request: ${request}; response: ${response} };`;
-  });
-  const sendEntries = sends.map(
-    (action) => `  ${action}: { request: ${requests.get(action)?.typeName} };`,
-  );
-  const union = (names: string[], from: "station" | "csms"): string => {
-    const picked = names.filter((action) => {
-      const initiator = initiators[action];
-
-      return initiator === from || initiator === "both";
-    });
-
-    return picked.length === 0
-      ? "never"
-      : picked.map((action) => `\n  | ${JSON.stringify(action)}`).join("");
-  };
   const roleType = (
     name: string,
     own: "ChargingStation" | "Csms",
@@ -365,37 +356,48 @@ async function writeActionsFile(
   /** The SENDs the peer sends and this side takes. */
   readonly receives: Pick<Sends${suffix}, ${peer}SendAction${suffix}>;
 }`;
-  const sendsType =
-    sendEntries.length === 0
-      ? `export type Sends${suffix} = Record<never, never>;`
-      : `export interface Sends${suffix} {
-${sendEntries.join("\n")}
-}`;
 
   await writeGenerated(
     join(outputDir, version, "actions.ts"),
-    `${generatedHeader}${imports.join("\n")}
+    `${generatedHeader}import type {
+  ActionRole,
+  CallAction,
+  RequestOf,
+  ResponseOf,
+  SendAction,
+  SendPayloadOf,
+} from "@open-ocpp-stack/ocpp-ts/model";
+
+/** The station side of a link: a Local Controller plays it towards the CSMS. */
+type StationSide = "station" | "local-controller";
 
 /** Every CALL action of this version: its request and response type. */
-export interface Actions${suffix} {
-${callEntries.join("\n")}
-}
+export type Actions${suffix} = {
+  [A in CallAction<${sdkVersion}, ActionRole>]: {
+    request: RequestOf<${sdkVersion}, A>;
+    response: ResponseOf<${sdkVersion}, A>;
+  };
+};
 
 /** Every SEND action of this version (a request schema and no response):
  *  its request type. Empty before OCPP 2.1. */
-${sendsType}
+export type Sends${suffix} = {
+  [A in SendAction<${sdkVersion}, ActionRole>]: {
+    request: SendPayloadOf<${sdkVersion}, A>;
+  };
+};
 
 /** The CALL actions the Charging Station sends (the CSMS answers them). */
-export type ChargingStationCallAction${suffix} = ${union(calls, "station")};
+export type ChargingStationCallAction${suffix} = CallAction<${sdkVersion}, StationSide>;
 
 /** The CALL actions the CSMS sends (the Charging Station answers them). */
-export type CsmsCallAction${suffix} = ${union(calls, "csms")};
+export type CsmsCallAction${suffix} = CallAction<${sdkVersion}, "csms">;
 
 /** The SEND actions the Charging Station sends. */
-export type ChargingStationSendAction${suffix} = ${union(sends, "station")};
+export type ChargingStationSendAction${suffix} = SendAction<${sdkVersion}, StationSide>;
 
 /** The SEND actions the CSMS sends. */
-export type CsmsSendAction${suffix} = ${union(sends, "csms")};
+export type CsmsSendAction${suffix} = SendAction<${sdkVersion}, "csms">;
 
 /** What a Charging Station sends and answers. */
 ${roleType("ChargingStationRole", "ChargingStation", "Csms")}
@@ -482,233 +484,173 @@ ${sections.join("\n")}
 async function writeValidateModule(): Promise<void> {
   await writeGenerated(
     join(outputDir, "validate.ts"),
-    `${generatedHeader}import Ajv from "ajv";
-import type { AnySchema, AnySchemaObject, ValidateFunction } from "ajv";
-import draft06MetaSchema from "ajv/dist/refs/json-schema-draft-06.json";
-import Ajv04 from "ajv-draft-04";
+    `${generatedHeader}import { actionCatalog } from "@open-ocpp-stack/ocpp-ts/model";
+import {
+  createValidator,
+  type DiagnosticCategory,
+} from "@open-ocpp-stack/ocpp-ts/validation";
+import { schemas as v16 } from "@open-ocpp-stack/ocpp-ts/validation/v16";
+import { schemas as v201 } from "@open-ocpp-stack/ocpp-ts/validation/v201";
+import { schemas as v21 } from "@open-ocpp-stack/ocpp-ts/validation/v21";
 
-interface SchemaCompiler {
-  compile(schema: AnySchema): ValidateFunction;
-}
+// The validators are the SDK's (open-ocpp-stack/ocpp-ts#111, lot 4): one per
+// version, over the SDK's copy of the vendored OCA schemas, which is the same
+// JSON as packages/ocpp/vendor/ocpp-schemas. Formats (date-time, uri) are
+// always checked, and the error code of a refused payload is the SDK's.
 
-const ajvOptions = {
-  allErrors: true,
-  strict: false,
-  strictSchema: false,
-  validateFormats: false,
-  // OCPP 1.6 declares multipleOf 0.1 on charging limits, and AJV's exact
-  // check reads 0.3 as not a multiple of 0.1 because 0.3 / 0.1 is
-  // 2.9999999999999996 in binary floating point. Without a tolerance a legal
-  // SetChargingProfile is rejected -- which mattered the moment #285 turned
-  // these results into SOAP Faults rather than warnings.
-  multipleOfPrecision: 6,
-};
+/** The OCPP-J version a payload is checked against. */
+export type OcppSchemaVersion = "1.6" | "2.0.1" | "2.1";
 
-const draft04Ajv = new Ajv04(ajvOptions) as SchemaCompiler;
-const draft06AjvInstance = new Ajv(ajvOptions);
-draft06AjvInstance.addMetaSchema(draft06MetaSchema as AnySchemaObject);
-const draft06Ajv = draft06AjvInstance as SchemaCompiler;
-const draft04Cache = new WeakMap<object, ValidateFunction>();
-const draft06Cache = new WeakMap<object, ValidateFunction>();
+/** Which payload of an action: its request (or 2.1 SEND), or its response. */
+export type PayloadDirection = "request" | "response";
 
-function isDraft04Schema(schema: object): boolean {
-  const schemaVersion = (schema as { $schema?: unknown }).$schema;
+export const ocppValidatorV16 = createValidator({
+  version: "1.6",
+  schemas: v16,
+});
+export const ocppValidatorV201 = createValidator({
+  version: "2.0.1",
+  schemas: v201,
+});
+export const ocppValidatorV21 = createValidator({
+  version: "2.1",
+  schemas: v21,
+});
 
-  return typeof schemaVersion === "string" && schemaVersion.includes("draft-04");
-}
-
-function validatorCache(schema: object): WeakMap<object, ValidateFunction> {
-  return isDraft04Schema(schema) ? draft04Cache : draft06Cache;
-}
-
-function validatorCompiler(schema: object): SchemaCompiler {
-  return isDraft04Schema(schema) ? draft04Ajv : draft06Ajv;
-}
-
-function validatorFor(schema: object): ValidateFunction {
-  const cache = validatorCache(schema);
-  const cached = cache.get(schema);
-
-  if (cached) {
-    return cached;
-  }
-
-  const compiled = validatorCompiler(schema).compile(schema as AnySchema);
-  cache.set(schema, compiled);
-
-  return compiled;
-}
-
-export function validateOCPPPayload(schema: object, data: unknown): boolean {
-  if (data == null) {
-    return false;
-  }
-
-  return validatorFor(schema)(data) === true;
-}
-
-export function validationErrors(schema: object, data: unknown): string[] {
-  const validate = validatorFor(schema);
-
-  if (validate(data)) {
-    return [];
-  }
-
-  return (validate.errors ?? []).map((error) =>
-    \`\${error.instancePath} \${error.message ?? ""}\`.trim(),
-  );
-}
-
-// The strict pair. The instances above leave formats unchecked, which is the
-// right default for a warning: a CSMS with a sloppy timestamp should still be
-// simulated against. It is the wrong default for a gate that REFUSES a
-// request (#285), where an unchecked format means expiryDate "not-a-date"
-// reaches the handler and gets a normal answer. Only date-time and uri appear
-// in the vendored OCPP 1.6 schemas, so they are implemented here rather than
-// by taking on ajv-formats.
-const strictAjvOptions = { ...ajvOptions, validateFormats: true };
-
-type FormatCheck = (value: string) => boolean;
-
-const DATE_TIME_SHAPE =
-  /^(\\d{4})-(\\d{2})-(\\d{2})[Tt](\\d{2}):(\\d{2}):(\\d{2})(\\.\\d+)?([Zz]|[+-]\\d{2}:\\d{2})$/;
-
-function isRealCalendarInstant(value: string): boolean {
-  const match = DATE_TIME_SHAPE.exec(value);
-  if (!match) return false;
-  const [, ys, mos, ds, hs, mis, secs] = match;
-  const offset = match[8];
-  const y = Number(ys);
-  const mo = Number(mos);
-  const d = Number(ds);
-  const h = Number(hs);
-  const mi = Number(mis);
-  const sec = Number(secs);
-  if (mo < 1 || mo > 12) return false;
-  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  // Deliberately not Date.parse: it NORMALISES, so 2026-02-30 becomes March 2
-  // and reports success, and it rejects the leap second RFC 3339 allows.
-  if (d < 1 || d > days[mo - 1]) return false;
-  if (h > 23 || mi > 59 || sec > 60) return false;
-
-  // The offset is part of the grammar, so +24:00 and +09:60 have to go too.
-  let offsetMinutes = 0;
-  if (offset && offset !== "Z" && offset !== "z") {
-    const oh = Number(offset.slice(1, 3));
-    const om = Number(offset.slice(4, 6));
-    if (oh > 23 || om > 59) return false;
-    offsetMinutes = (oh * 60 + om) * (offset[0] === "-" ? -1 : 1);
-  }
-
-  // A leap second exists only at 23:59:60 UTC, so a local 12:00:60 is not one.
-  if (sec === 60) {
-    const utcMinutes = (((h * 60 + mi - offsetMinutes) % 1440) + 1440) % 1440;
-    return utcMinutes === 23 * 60 + 59;
-  }
-  return true;
-}
-
-const OCPP_FORMATS: Record<string, FormatCheck> = {
-  // RFC 3339, which is what OCPP means by dateTime.
-  "date-time": isRealCalendarInstant,
-  // Absolute only: OCPP uses these for firmware and diagnostics locations,
-  // which a charge point has to reach on its own. \`new URL()\` alone is too
-  // permissive -- it accepts a space and a dangling percent by normalising
-  // them -- so the RFC 3986 character rules are checked first.
-  uri: (value) => {
-    // RFC 3986 is ASCII: anything outside it has to arrive percent-encoded,
-    // and \`new URL()\` would silently encode it for us instead of objecting.
-    if (/[^\\u0021-\\u007e]/.test(value)) return false;
-    if (/[\\s<>"{}|\\\\^\`]/.test(value)) return false;
-    if (/%(?![0-9A-Fa-f]{2})/.test(value)) return false;
-    try {
-      return Boolean(new URL(value).protocol);
-    } catch {
-      return false;
-    }
-  },
-};
-
-interface FormatAware {
-  addFormat(name: string, format: FormatCheck): unknown;
-}
-
-function withFormats<T>(instance: T): T {
-  for (const [name, check] of Object.entries(OCPP_FORMATS)) {
-    (instance as FormatAware).addFormat(name, check);
-  }
-  return instance;
-}
-
-const strictDraft04Ajv = withFormats(
-  new Ajv04(strictAjvOptions),
-) as unknown as SchemaCompiler;
-const strictDraft06Instance = new Ajv(strictAjvOptions);
-strictDraft06Instance.addMetaSchema(draft06MetaSchema as AnySchemaObject);
-withFormats(strictDraft06Instance);
-const strictDraft06Ajv = strictDraft06Instance as unknown as SchemaCompiler;
-const strictDraft04Cache = new WeakMap<object, ValidateFunction>();
-const strictDraft06Cache = new WeakMap<object, ValidateFunction>();
-
-function strictValidatorFor(schema: object): ValidateFunction {
-  const draft04 = isDraft04Schema(schema);
-  const cache = draft04 ? strictDraft04Cache : strictDraft06Cache;
-  const cached = cache.get(schema);
-
-  if (cached) {
-    return cached;
-  }
-
-  const compiled = (draft04 ? strictDraft04Ajv : strictDraft06Ajv).compile(
-    schema as AnySchema,
-  );
-  cache.set(schema, compiled);
-
-  return compiled;
-}
-
-/** Like validationErrors, but formats count. */
-export function strictValidationErrors(
-  schema: object,
-  data: unknown,
-): string[] {
-  const validate = strictValidatorFor(schema);
-
-  if (validate(data)) {
-    return [];
-  }
-
-  return (validate.errors ?? []).map((error) =>
-    \`\${error.instancePath} \${error.message ?? ""}\`.trim(),
-  );
-}
-
-/** One schema violation, with the keyword that failed (for error-code mapping). */
+/** One broken rule of a refused payload. */
 export interface ValidationIssue {
   /** JSON-schema keyword: \`required\`, \`type\`, \`enum\`, \`maxLength\`, ... */
   readonly keyword: string;
+  /** RFC 6901 pointer to the failing node, \`""\` for the payload itself. */
   readonly instancePath: string;
+  readonly category: DiagnosticCategory;
+  /** The pointer and the rule in words. It never quotes the payload. */
   readonly message: string;
 }
 
-/** Like strictValidationErrors, but keeps the failing keyword of each issue. */
-export function strictValidationIssues(
-  schema: object,
-  data: unknown,
-): ValidationIssue[] {
-  const validate = strictValidatorFor(schema);
+/** A refused payload: the OCPP error code to answer it with, and why. */
+export interface PayloadViolation {
+  /** The OCPP-J error code of the version for the first issue. */
+  readonly code: string;
+  readonly issues: readonly ValidationIssue[];
+}
 
-  if (validate(data)) {
-    return [];
-  }
+const RULES: Readonly<Record<string, string>> = {
+  additionalProperties: "must NOT have additional properties",
+  type: "has the wrong type",
+  format: "has an invalid format",
+  enum: "must be equal to one of the allowed values",
+  maxLength: "is longer than the schema allows",
+  minItems: "has fewer items than the schema requires",
+  maxItems: "has more items than the schema allows",
+  minimum: "is below the schema's minimum",
+  maximum: "is above the schema's maximum",
+  multipleOf: "is not a multiple of the schema's step",
+  maxDepth: "is nested deeper than the validator reads",
+  maxIssues: "has more issues than the validator reports",
+};
 
-  return (validate.errors ?? []).map((error) => ({
-    keyword: error.keyword,
-    instancePath: error.instancePath,
-    message: \`\${error.instancePath} \${error.message ?? ""}\`.trim(),
-  }));
-}`,
+function message(
+  instancePath: string,
+  keyword: string,
+  missingProperty: string | undefined,
+): string {
+  const rule =
+    keyword === "required" && missingProperty !== undefined
+      ? "must have required property '" + missingProperty + "'"
+      : (RULES[keyword] ?? "breaks the " + keyword + " rule");
+  return (instancePath + " " + rule).trim();
+}
+
+const SCHEMAS = { "1.6": v16, "2.0.1": v201, "2.1": v21 } as const;
+
+function kindOf(
+  version: OcppSchemaVersion,
+  action: string,
+  direction: PayloadDirection,
+): "request" | "response" | "send" {
+  if (direction === "response") return "response";
+  const catalog = actionCatalog[version] as Record<
+    string,
+    { readonly SEND: readonly unknown[] }
+  >;
+  // Own entries only: \`constructor\` or \`__proto__\` is no action.
+  return Object.hasOwn(catalog, action) && catalog[action]!.SEND.length > 0
+    ? "send"
+    : "request";
+}
+
+function hasSchema(
+  version: OcppSchemaVersion,
+  action: string,
+  kind: "request" | "response" | "send",
+): boolean {
+  const byAction = (
+    SCHEMAS[version] as unknown as Record<
+      string,
+      Readonly<Record<string, unknown>> | undefined
+    >
+  )[kind];
+  return byAction !== undefined && Object.hasOwn(byAction, action);
+}
+
+/** Whether a schema is bundled for \`action\`'s \`direction\` payload. */
+export function hasPayloadSchema(
+  version: OcppSchemaVersion,
+  action: string,
+  direction: PayloadDirection,
+): boolean {
+  return hasSchema(version, action, kindOf(version, action, direction));
+}
+
+/** The three validators, under one signature. */
+const VALIDATORS: Readonly<
+  Record<
+    OcppSchemaVersion,
+    {
+      validate(
+        action: string,
+        kind: "request" | "response" | "send",
+        payload: unknown,
+      ): ReturnType<typeof ocppValidatorV21.validate>;
+    }
+  >
+> = {
+  "1.6": ocppValidatorV16 as unknown as typeof ocppValidatorV21,
+  "2.0.1": ocppValidatorV201 as unknown as typeof ocppValidatorV21,
+  "2.1": ocppValidatorV21,
+};
+
+/**
+ * Checks a payload against its schema. Returns null when it is valid, and
+ * when no schema is bundled for the action (see {@link hasPayloadSchema}).
+ * Never throws.
+ */
+export function payloadViolation(
+  version: OcppSchemaVersion,
+  action: string,
+  direction: PayloadDirection,
+  payload: unknown,
+): PayloadViolation | null {
+  const kind = kindOf(version, action, direction);
+  if (!hasSchema(version, action, kind)) return null;
+  const result = VALIDATORS[version].validate(action, kind, payload);
+  if (result.ok) return null;
+  return {
+    code: result.error.code,
+    issues: result.error.diagnostics.map((diagnostic) => ({
+      keyword: diagnostic.keyword,
+      instancePath: diagnostic.instancePath,
+      category: diagnostic.category,
+      message: message(
+        diagnostic.instancePath,
+        diagnostic.keyword,
+        diagnostic.missingProperty,
+      ),
+    })),
+  };
+}
+`,
   );
 }
 
@@ -873,7 +815,7 @@ export * from "./v21";`,
 async function writeCompatibilityModules(): Promise<void> {
   await writeGenerated(
     join(outputDir, "validation", "index.ts"),
-    `${generatedHeader}export { validateOCPPPayload, validationErrors, strictValidationErrors } from "../validate";
+    `${generatedHeader}export { hasPayloadSchema, payloadViolation } from "../validate";
 export * from "./v16";
 export * from "./v201";
 export * from "./v21";`,
@@ -890,7 +832,7 @@ export * from "./v21";`,
     join(outputDir, "types", "v201", "notify-report.ts"),
     `${generatedHeader}export type { ${nestedV201Exports.join(
       ", ",
-    )} } from "../../v201/types/notify-report-request";`,
+    )} } from "@open-ocpp-stack/ocpp-ts/model/v201";`,
   );
 }
 
@@ -942,10 +884,6 @@ async function main(): Promise<void> {
 
     if (!specs) {
       throw new Error(`No schema specs discovered for ${version}`);
-    }
-
-    for (const spec of specs) {
-      await writeTypeFile(spec);
     }
 
     await writeSchemasFile(version, specs);

@@ -6,18 +6,9 @@ import {
   type OCPPErrorCode,
   type OCPPMessageType,
 } from "../../../domain/types/OcppTypes";
-import { OCPP_2_1, isOcpp2Version } from "../../../domain/types/OcppVersion";
-import {
-  OCPP16_RPC_DIALECT,
-  OCPP21_RPC_DIALECT,
-  OCPP2X_RPC_DIALECT,
-  decodeParsedFrame,
-  malformedFrameReply,
-  type RpcDecodeError,
-  type RpcDialect,
-} from "@ocpp-cp-simulator/ocpp-rpc/index";
 import type { OcppSocket } from "../wsUrlWithBasic";
-import type { MessageHandler, OcppMessagePayload } from "../OCPPWebSocket";
+import type { OcppMessagePayload } from "../OCPPWebSocket";
+import { decodeIncoming, encodeCallError } from "../codec/ocppWire";
 
 /**
  * Physical send (the actual websocket.send call).
@@ -42,6 +33,16 @@ export function writeUpstreamPhysical(
   logger.info(`Sent: ${raw}`, LogType.WEBSOCKET);
 }
 
+/** Receives every frame the station handles. `refusal`: the codec's reply to
+ *  a CALL it refused, the CALL's default answer. */
+export type MessageHandler = (
+  messageType: OCPPMessageType,
+  messageId: string,
+  action: OCPPAction,
+  payload: OcppMessagePayload,
+  refusal?: string,
+) => void;
+
 /** What `dispatchIncomingFrame` needs from the socket. */
 export interface IncomingDispatchContext {
   readonly logger: Logger;
@@ -55,43 +56,63 @@ export interface IncomingDispatchContext {
   reply(frame: string): void;
 }
 
-/** The ocpp-rpc dialect of an OCPP-J version string. */
-export function rpcDialectOf(ocppVersion: string): RpcDialect {
-  if (ocppVersion === OCPP_2_1) return OCPP21_RPC_DIALECT;
-  if (isOcpp2Version(ocppVersion)) return OCPP2X_RPC_DIALECT;
-  return OCPP16_RPC_DIALECT;
+/**
+ * The station's policy for a signed CALL (OCPP 2.0.1 and 2.1 Part 4 §7): it
+ * supports no signed message, so it cannot extract the encapsulated one
+ * (§7.2) and answers it as it always did (#1060), as a CALL of the wrong
+ * length. A decision of the station, not of the codec: the SDK decodes a
+ * signed CALL as valid OCPP-J, and its own sessions drop one, unanswered,
+ * until signed messages land (open-ocpp-stack/ocpp-ts#54).
+ */
+export const SIGNED_CALL_POLICY = Object.freeze({
+  errorCode: "RpcFrameworkError",
+  errorDescription: "CALL does not have 4 elements",
+});
+
+/** A refused frame shaped as a CALL whose id and action can be read. */
+function isReadableCall(
+  value: unknown,
+): value is [OCPPMessageType, string, OCPPAction, OcppMessagePayload] {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value[0] === 2 &&
+    typeof value[1] === "string" &&
+    typeof value[2] === "string"
+  );
 }
 
 /**
  * Dispatch incoming message through the normal parse/validate path.
  * This is what the ControllerHost.dispatchDownstream calls after any delay.
  *
- * A frame that is not OCPP-J for the connection's version is logged and
- * answered with the CALLERROR OCPP-J asks for, if any (#1060,
- * docs/analyses/ocpp-protocol-stack.md#malformed-frames); it never reaches
- * the message handler. The interceptor still sees every array of 3 to 5
- * elements first, malformed or not.
+ * In order:
+ *
+ * 1. The SDK decodes the frame (open-ocpp-stack/ocpp-ts#34), parsing it once.
+ * 2. The #393 interceptor sees every array of 3 to 5 elements, malformed or
+ *    not, and a frame it consumes goes no further: neither the SDK's verdict
+ *    nor the station's policies apply to it. Decoding comes first only so the
+ *    text is parsed once; the interceptor is handed the parsed array.
+ * 3. A frame the SDK refused is logged and answered with the CALLERROR (or,
+ *    on 2.1, CALLRESULTERROR) the SDK says it is owed, if any
+ *    (docs/analyses/ocpp-protocol-stack.md#malformed-frames). A refused CALL
+ *    whose id and action can be read goes to the message handler with that
+ *    reply as its default answer, so the station's inbound policy and
+ *    response override apply first.
+ * 4. A signed CALL is answered per {@link SIGNED_CALL_POLICY}.
+ * 5. Any other frame reaches the message handler.
  */
 export function dispatchIncomingFrame(
   raw: string,
   ctx: IncomingDispatchContext,
 ): void {
   ctx.logger.info(`Received: ${raw}`, LogType.WEBSOCKET);
-  let messageArray: unknown;
-  try {
-    messageArray = JSON.parse(raw);
-  } catch {
-    rejectFrame({ kind: "invalid", reason: "not-json", raw }, ctx);
-    return;
-  }
-  if (
-    Array.isArray(messageArray) &&
-    messageArray.length >= 3 &&
-    messageArray.length <= 5
-  ) {
+  const incoming = decodeIncoming(ctx.ocppVersion, raw);
+  const parsed = incoming.ok ? incoming.frame : incoming.value;
+  if (Array.isArray(parsed) && parsed.length >= 3 && parsed.length <= 5) {
     let consumed: boolean;
     try {
-      consumed = ctx.intercept(messageArray);
+      consumed = ctx.intercept(parsed);
     } catch (error) {
       // A throwing interceptor must not escape into the socket's onmessage.
       ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
@@ -99,17 +120,40 @@ export function dispatchIncomingFrame(
     }
     if (consumed) return;
   }
-
-  const dialect = rpcDialectOf(ctx.ocppVersion);
-  const decoded = decodeParsedFrame(messageArray, raw, {
-    ocpp21: dialect.ocpp21MessageTypes,
-  });
-  if (decoded.kind === "invalid") {
-    rejectFrame(decoded, ctx);
+  if (!incoming.ok) {
+    ctx.logger.error(
+      `Invalid message format: ${incoming.reason}`,
+      LogType.WEBSOCKET,
+    );
+    if (incoming.reply === null) return;
+    const handler = ctx.handler();
+    const value = incoming.value;
+    if (handler && isReadableCall(value)) {
+      // A CALL whose id and action can be read is the station's to answer:
+      // its policies and overrides come first, as before the SDK, and the
+      // SDK's reply is the default answer.
+      const [type, messageId, action, payload] = value;
+      handler(type, messageId, action, payload, incoming.reply);
+      return;
+    }
+    ctx.reply(incoming.reply);
     return;
   }
-  // A valid frame is an array of 3 to 5 elements.
-  const frame = messageArray as unknown[];
+  const { frame } = incoming;
+  if (frame[0] === 2 && frame.length === 5) {
+    ctx.logger.error(
+      "Invalid message format: signed CALL not supported",
+      LogType.WEBSOCKET,
+    );
+    const reply = encodeCallError(
+      ctx.ocppVersion,
+      frame[1],
+      SIGNED_CALL_POLICY.errorCode,
+      SIGNED_CALL_POLICY.errorDescription,
+    );
+    if (reply.ok) ctx.reply(reply.raw);
+    return;
+  }
 
   try {
     const messageHandler = ctx.handler();
@@ -152,17 +196,4 @@ export function dispatchIncomingFrame(
   } catch (error) {
     ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
   }
-}
-
-/** Log a malformed frame and send the CALLERROR it is due, if any. */
-function rejectFrame(
-  error: RpcDecodeError,
-  ctx: IncomingDispatchContext,
-): void {
-  ctx.logger.error(
-    `Invalid message format: ${error.reason}`,
-    LogType.WEBSOCKET,
-  );
-  const reply = malformedFrameReply(error, rpcDialectOf(ctx.ocppVersion));
-  if (reply !== null) ctx.reply(reply);
 }

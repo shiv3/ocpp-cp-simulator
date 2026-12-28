@@ -236,7 +236,7 @@ describe("handleSetVariableMonitoringV201", () => {
     expect(isValidSetVariableMonitoringRequestV21(request)).toBe(true);
 
     const response = handleSetVariableMonitoringV201(
-      request as SetVariableMonitoringRequestV201,
+      request as unknown as SetVariableMonitoringRequestV201,
       store,
       config(),
       { evseExists: () => true },

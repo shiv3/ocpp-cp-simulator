@@ -132,7 +132,7 @@ describe("OCPPMessageHandler.sendMeterValue phase passthrough (1.6-J, #301)", ()
     });
 
     expect(captured).toBeDefined();
-    const samples = captured!.meterValue[0]!.sampledValue as Array<{
+    const samples = captured!.meterValue[0]!.sampledValue as ReadonlyArray<{
       phase?: string;
     }>;
     const phases = samples

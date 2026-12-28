@@ -6,9 +6,10 @@ import {
 } from "../../../domain/types/OcppVersion";
 import type { SoapOperationMetadata } from "./soapEnvelope";
 
+import { SOAP12_NAMESPACE, WSA_NAMESPACE } from "@open-ocpp-stack/ocpp-ts-soap";
+
 // Shared SOAP and WS-Addressing namespaces (dialect-independent)
-export const SOAP12_NAMESPACE = "http://www.w3.org/2003/05/soap-envelope";
-export const WSA_NAMESPACE = "http://www.w3.org/2005/08/addressing";
+export { SOAP12_NAMESPACE, WSA_NAMESPACE };
 
 /**
  * Union of every SOAP operation any OCPP SOAP dialect defines. Each dialect
@@ -75,31 +76,14 @@ export const OCPP15_SOAP_NAMESPACES = {
   WSA: WSA_NAMESPACE,
 } as const;
 
-export const BOOT_NOTIFICATION_REQUEST_FIELD_ORDER = [
-  "chargePointVendor",
-  "chargePointModel",
-  "chargePointSerialNumber",
-  "chargeBoxSerialNumber",
-  "firmwareVersion",
-  "iccid",
-  "imsi",
-  "meterType",
-  "meterSerialNumber",
-] as const;
-
 function lowerFirst(value: string): string {
   return value.length === 0 ? value : value[0].toLowerCase() + value.slice(1);
 }
-
-type OperationMetadataOverrides = Partial<
-  Pick<SoapOperationMetadata, "requestFieldOrder" | "responseFieldOrder">
->;
 
 export function operationMetadataFor(
   operationName: SoapOperation,
   namespace: string,
   target: "cs" | "cp",
-  overrides: OperationMetadataOverrides = {},
 ): SoapOperationMetadata {
   const wrapperBase = lowerFirst(operationName);
   return {
@@ -108,7 +92,6 @@ export function operationMetadataFor(
     responseWrapper: `${wrapperBase}Response`,
     namespace,
     target,
-    ...overrides,
   };
 }
 
@@ -116,15 +99,11 @@ function buildOcpp15OperationMetadata(): Readonly<
   Partial<Record<SoapOperation, SoapOperationMetadata>>
 > {
   const ns = OCPP15_SOAP_NAMESPACES;
-  const cs = (name: SoapOperation, overrides?: OperationMetadataOverrides) =>
-    operationMetadataFor(name, ns.CS, "cs", overrides);
+  const cs = (name: SoapOperation) => operationMetadataFor(name, ns.CS, "cs");
   const cp = (name: SoapOperation) => operationMetadataFor(name, ns.CP, "cp");
   return {
     Authorize: cs("Authorize"),
-    BootNotification: cs("BootNotification", {
-      requestFieldOrder: BOOT_NOTIFICATION_REQUEST_FIELD_ORDER,
-      responseFieldOrder: ["status", "currentTime", "heartbeatInterval"],
-    }),
+    BootNotification: cs("BootNotification"),
     // DataTransfer exists in both CS→CP and CP→CS directions with the same wrapper name
     // but different namespaces. Mark as bidirectional so parseSoapEnvelope can handle both.
     DataTransfer: {
@@ -172,16 +151,12 @@ function buildOcpp12OperationMetadata(): Readonly<
   Partial<Record<SoapOperation, SoapOperationMetadata>>
 > {
   const ns = OCPP12_SOAP_NAMESPACES;
-  const cs = (name: SoapOperation, overrides?: OperationMetadataOverrides) =>
-    operationMetadataFor(name, ns.CS, "cs", overrides);
+  const cs = (name: SoapOperation) => operationMetadataFor(name, ns.CS, "cs");
   const cp = (name: SoapOperation) => operationMetadataFor(name, ns.CP, "cp");
   return {
     // CP → CS (9 operations; no DataTransfer in 1.2)
     Authorize: cs("Authorize"),
-    BootNotification: cs("BootNotification", {
-      requestFieldOrder: BOOT_NOTIFICATION_REQUEST_FIELD_ORDER,
-      responseFieldOrder: ["status", "currentTime", "heartbeatInterval"],
-    }),
+    BootNotification: cs("BootNotification"),
     DiagnosticsStatusNotification: cs("DiagnosticsStatusNotification"),
     FirmwareStatusNotification: cs("FirmwareStatusNotification"),
     Heartbeat: cs("Heartbeat"),
@@ -216,95 +191,29 @@ export const OCPP16_SOAP_NAMESPACES = {
   WSA: WSA_NAMESPACE,
 } as const;
 
-/**
- * OCPP 1.6 SOAP field orders for wire-format sequences. XSD order matters:
- * SteVe JAXB bindings are sequence-sensitive and reject messages with fields
- * in the wrong order.
- *
- * Verified against: https://raw.githubusercontent.com/steve-community/ocpp-jaxb/master/ocpp-jaxb/src/main/resources/wsdl/OCPP_CentralSystemService_1.6.wsdl
- * (Fetched 2026-07-11)
- *
- * StatusNotificationRequest: connectorId, status, errorCode, info?, timestamp?, vendorId?, vendorErrorCode?
- * StartTransactionRequest: connectorId, idTag, timestamp, meterStart, reservationId?
- * StopTransactionRequest: transactionId, idTag?, timestamp, meterStop, reason?, transactionData?
- * MeterValuesRequest: connectorId, transactionId?, meterValue[]
- * MeterValue (within meterValuesRequest): timestamp, sampledValue[]
- * SampledValue (within meterValue): value, context?, format?, measurand?, phase?, location?, unit?
- * AuthorizeRequest: idTag
- * DataTransferRequest: vendorId, messageId?, data?
- * DiagnosticsStatusNotificationRequest: status
- * FirmwareStatusNotificationRequest: status
- */
-const STATUS_NOTIFICATION_REQUEST_FIELD_ORDER = [
-  "connectorId",
-  "status",
-  "errorCode",
-  "info",
-  "timestamp",
-  "vendorId",
-  "vendorErrorCode",
-] as const;
-
-const START_TRANSACTION_REQUEST_FIELD_ORDER = [
-  "connectorId",
-  "idTag",
-  "timestamp",
-  "meterStart",
-  "reservationId",
-] as const;
-
-const STOP_TRANSACTION_REQUEST_FIELD_ORDER = [
-  "transactionId",
-  "idTag",
-  "timestamp",
-  "meterStop",
-  "reason",
-  "transactionData",
-] as const;
-
-const METER_VALUES_REQUEST_FIELD_ORDER = [
-  "connectorId",
-  "transactionId",
-  "meterValue",
-] as const;
-
 function buildOcpp16OperationMetadata(): Readonly<
   Partial<Record<SoapOperation, SoapOperationMetadata>>
 > {
   const ns = OCPP16_SOAP_NAMESPACES;
-  const cs = (name: SoapOperation, overrides?: OperationMetadataOverrides) =>
-    operationMetadataFor(name, ns.CS, "cs", overrides);
+  const cs = (name: SoapOperation) => operationMetadataFor(name, ns.CS, "cs");
   const cp = (name: SoapOperation) => operationMetadataFor(name, ns.CP, "cp");
   return {
     // CP → CS (10 operations; includes DataTransfer)
     Authorize: cs("Authorize"),
-    BootNotification: cs("BootNotification", {
-      requestFieldOrder: BOOT_NOTIFICATION_REQUEST_FIELD_ORDER,
-      responseFieldOrder: ["status", "currentTime", "heartbeatInterval"],
-    }),
+    BootNotification: cs("BootNotification"),
     // DataTransfer exists in both CS→CP and CP→CS directions with the same wrapper name
     // but different namespaces. Mark as bidirectional so parseSoapEnvelope can handle both.
     DataTransfer: {
-      ...cs("DataTransfer", {
-        requestFieldOrder: ["vendorId", "messageId", "data"],
-      }),
+      ...cs("DataTransfer"),
       bidirectional: true,
     },
     DiagnosticsStatusNotification: cs("DiagnosticsStatusNotification"),
     FirmwareStatusNotification: cs("FirmwareStatusNotification"),
     Heartbeat: cs("Heartbeat"),
-    MeterValues: cs("MeterValues", {
-      requestFieldOrder: METER_VALUES_REQUEST_FIELD_ORDER,
-    }),
-    StartTransaction: cs("StartTransaction", {
-      requestFieldOrder: START_TRANSACTION_REQUEST_FIELD_ORDER,
-    }),
-    StatusNotification: cs("StatusNotification", {
-      requestFieldOrder: STATUS_NOTIFICATION_REQUEST_FIELD_ORDER,
-    }),
-    StopTransaction: cs("StopTransaction", {
-      requestFieldOrder: STOP_TRANSACTION_REQUEST_FIELD_ORDER,
-    }),
+    MeterValues: cs("MeterValues"),
+    StartTransaction: cs("StartTransaction"),
+    StatusNotification: cs("StatusNotification"),
+    StopTransaction: cs("StopTransaction"),
     // CS → CP (19 operations; the 1.5 fourteen + four 1.6-only + DataTransfer)
     CancelReservation: cp("CancelReservation"),
     ChangeAvailability: cp("ChangeAvailability"),

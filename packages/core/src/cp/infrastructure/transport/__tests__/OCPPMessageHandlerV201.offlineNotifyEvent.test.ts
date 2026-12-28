@@ -8,9 +8,7 @@ import type { Logger } from "../../../shared/Logger";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Transaction } from "../../../domain/connector/Transaction";
 import type { MonitoringEvent } from "../../../domain/monitoring/MonitorEvaluation";
-import { strictValidationErrors } from "@ocpp-cp-simulator/ocpp/validate";
-import { v201Schemas } from "@ocpp-cp-simulator/ocpp/v201/schemas";
-import { v21Schemas } from "@ocpp-cp-simulator/ocpp/v21/schemas";
+import { validateRequest } from "../codec/requestValidation";
 import { StationTopology } from "../../../domain/topology/StationTopology";
 
 /**
@@ -92,9 +90,9 @@ const logger = {
   debug: vi.fn(),
 } as unknown as Logger;
 
-const NOTIFY_EVENT_SCHEMAS: Record<string, object> = {
-  "OCPP-2.0.1": v201Schemas.notifyEventRequestV201,
-  "OCPP-2.1": v21Schemas.notifyEventRequestV21,
+const NOTIFY_EVENT_SCHEMA_VERSIONS: Record<string, "2.0.1" | "2.1"> = {
+  "OCPP-2.0.1": "2.0.1",
+  "OCPP-2.1": "2.1",
 };
 
 function event(
@@ -207,7 +205,11 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       expect(payloads.length).toBeGreaterThan(0);
       for (const payload of payloads) {
         expect(
-          strictValidationErrors(NOTIFY_EVENT_SCHEMAS[version], payload),
+          validateRequest(
+            NOTIFY_EVENT_SCHEMA_VERSIONS[version],
+            "NotifyEvent",
+            payload,
+          ).errors,
         ).toEqual([]);
         expect(payload).not.toHaveProperty("offline");
       }

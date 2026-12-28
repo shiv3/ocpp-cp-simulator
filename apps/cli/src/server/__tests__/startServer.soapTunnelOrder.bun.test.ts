@@ -87,7 +87,7 @@ describe("startServer with --soap-tunnel: listener before tunnel, tunnel before 
                 ? {
                     status: "Accepted",
                     currentTime: "2026-09-13T00:00:00Z",
-                    heartbeatInterval: 0,
+                    interval: 0,
                   }
                 : {},
             dialect: OCPP16_DIALECT,

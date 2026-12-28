@@ -100,6 +100,8 @@ export class InboundCallsV16 {
     messageId: string,
     action: OCPPAction,
     payload: OcppMessagePayloadCall,
+    /** The codec's reply to a CALL it refused: the default answer. */
+    refusal?: string,
   ): Promise<void> {
     behaviorTapOf(this._chargePoint).observe({
       type: "callReceived",
@@ -119,6 +121,10 @@ export class InboundCallsV16 {
     // — scenarios combining an override with a wait must use the generic
     // csmsCallTrigger). Every answer reports itself through the exchange.
     if (this._gate.admit(exchange, payload).kind === "settled") return;
+    if (refusal !== undefined) {
+      exchange.replyRaw(refusal);
+      return;
+    }
 
     // Use registry to get handler
     const handler = this._registry.getCallHandler(action);
@@ -212,7 +218,14 @@ export class InboundCallsV16 {
         this._chargePoint.notifyIncomingCallCompleted(completion),
       writeResult: (payload, gen, onSettled) =>
         this._webSocket.sendResult(messageId, payload, gen, onSettled),
-      writeError: (errorCode, errorDescription, gen, onSettled, details) =>
+      writeError: (
+        errorCode,
+        errorDescription,
+        gen,
+        onSettled,
+        details,
+        encoding,
+      ) =>
         this._webSocket.sendError(
           messageId,
           {
@@ -222,6 +235,7 @@ export class InboundCallsV16 {
           },
           gen,
           onSettled,
+          encoding,
         ),
       writeRaw: (frame, gen, onSettled) =>
         this._webSocket.sendRaw(frame, gen, onSettled),

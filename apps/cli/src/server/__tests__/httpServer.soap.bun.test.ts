@@ -77,9 +77,10 @@ describe("httpServer OCPP 1.5 SOAP ChargePointService", () => {
           kind: "response",
           action: "/ResetResponse",
           relatesTo: "uuid:reset-1",
-          chargeBoxIdentity: "CP",
           payload: { status: "Accepted" },
         });
+        // The WSDLs bind chargeBoxIdentity to requests only.
+        expect(body).not.toContain("chargeBoxIdentity");
 
         await resetApplied;
         await waitUntil(() =>
@@ -144,7 +145,7 @@ describe("httpServer OCPP 1.5 SOAP ChargePointService", () => {
       const body = await res.text();
       expect(res.status).toBe(400);
       expect(body).toContain("<s:Fault>");
-      expect(body).toContain("DOCTYPE or ENTITY");
+      expect(body).toContain("SOAP envelope refused: doctype");
     } finally {
       registry.shutdownAll();
     }
@@ -284,9 +285,9 @@ describe("httpServer OCPP 1.2 SOAP ChargePointService", () => {
         expect(parsed).toMatchObject({
           operation: "Reset",
           kind: "response",
-          action: "/ResetResponse",
+          // OCPP 1.2 actions are the WSDL's URIs, responses included.
+          action: "urn://Ocpp/Cp/2010/08/:ChargePointService:ResetResponse",
           relatesTo: "uuid:reset-12",
-          chargeBoxIdentity: cp12Id,
           namespace: OCPP12_SOAP_NAMESPACES.CP,
           payload: { status: "Accepted" },
         });
@@ -325,7 +326,7 @@ describe("httpServer OCPP 1.2 SOAP ChargePointService", () => {
 
       expect(res.status).toBe(400);
       expect(body).toContain("<s:Fault>");
-      expect(body).toContain(OCPP12_SOAP_NAMESPACES.CP);
+      expect(body).toContain("SOAP envelope refused: unknown-operation");
     } finally {
       registry.shutdownAll();
     }
@@ -444,7 +445,10 @@ function installFakeCentralSystemFetch(
     const requestBody = String(init?.body ?? "");
     const parsed = parseSoapEnvelope(requestBody, dialect);
     received.push(parsed);
-    const responsePayload = centralSystemResponsePayload(parsed.operation);
+    const responsePayload = centralSystemResponsePayload(
+      parsed.operation,
+      dialect,
+    );
     return new Response(
       buildSoapEnvelope({
         operation: parsed.operation,
@@ -465,15 +469,29 @@ function installFakeCentralSystemFetch(
   };
 }
 
-function centralSystemResponsePayload(operation: SoapOperation): SoapPayload {
-  if (operation === "BootNotification") {
-    return {
-      status: "Accepted",
-      currentTime: "2026-06-30T00:00:00Z",
-      heartbeatInterval: 0,
-    };
+function centralSystemResponsePayload(
+  operation: SoapOperation,
+  dialect: SoapDialect = OCPP15_DIALECT,
+): SoapPayload {
+  switch (operation) {
+    case "BootNotification":
+      return {
+        status: "Accepted",
+        currentTime: "2026-06-30T00:00:00Z",
+        // OCPP 1.6 renamed the 1.2/1.5 heartbeatInterval.
+        [dialect === OCPP16_DIALECT ? "interval" : "heartbeatInterval"]: 0,
+      };
+    case "Heartbeat":
+      return { currentTime: "2026-06-30T00:00:05Z" };
+    case "Authorize":
+      return { idTagInfo: { status: "Accepted" } };
+    case "StartTransaction":
+      return { transactionId: 101, idTagInfo: { status: "Accepted" } };
+    case "DataTransfer":
+      return { status: "Accepted" };
+    default:
+      return {};
   }
-  return {};
 }
 
 function waitForServiceEvent(
@@ -536,7 +554,6 @@ describe("httpServer OCPP 1.6-SOAP + 1.2 CS→CP dispatch (v16 registry)", () =>
         operation: "ChangeAvailability",
         kind: "response",
         relatesTo: "uuid:ca-12-1",
-        chargeBoxIdentity: cp12Id,
         payload: { status: "Accepted" },
       });
     } finally {
@@ -582,7 +599,6 @@ describe("httpServer OCPP 1.5 CS→CP dispatch (issue #257)", () => {
         operation: "GetConfiguration",
         kind: "response",
         relatesTo: "uuid:getcfg-15-1",
-        chargeBoxIdentity: cp15Id,
         namespace: OCPP15_SOAP_NAMESPACES.CP,
       });
     } finally {
@@ -664,7 +680,6 @@ describe("httpServer SOAP DataTransfer CS→CP (issue #257)", () => {
         operation: "DataTransfer",
         kind: "response",
         relatesTo: "uuid:dt-1",
-        chargeBoxIdentity: dtId,
       });
       expect(parsed.payload).toHaveProperty("status");
     } finally {
@@ -765,7 +780,6 @@ describe("httpServer OCPP 1.6 SOAP ChargePointService", () => {
           operation: "TriggerMessage",
           kind: "response",
           relatesTo: "uuid:trigger-1",
-          chargeBoxIdentity: cp16Id,
           payload: { status: "Accepted" },
         });
 
@@ -837,7 +851,6 @@ describe("httpServer OCPP 1.6 SOAP ChargePointService", () => {
           operation: "RemoteStartTransaction",
           kind: "response",
           relatesTo: "uuid:rst-1",
-          chargeBoxIdentity: cp16Id,
           payload: { status: "Accepted" },
         });
 
@@ -886,8 +899,8 @@ describe("httpServer OCPP 1.6 SOAP ChargePointService", () => {
       // Expect a fault (status 400) because TriggerMessage is not in 1.2 dialect
       expect(res.status).toBe(400);
       expect(body).toContain("<s:Fault>");
-      // The fault should indicate the wrapper is not recognized in the 1.2 dialect
-      expect(body).toContain("triggerMessageRequest");
+      // The 1.2 dialect has no triggerMessageRequest wrapper.
+      expect(body).toContain("SOAP envelope refused: unknown-operation");
     } finally {
       registry.shutdownAll();
     }
@@ -923,7 +936,6 @@ describe("httpServer OCPP 1.6 SOAP ChargePointService", () => {
       expect(parsed).toMatchObject({
         operation: "UnlockConnector",
         kind: "response",
-        chargeBoxIdentity: cp12Id,
       });
       const status = parsed.payload.status as string;
       expect(["Accepted", "Rejected"]).toContain(status);
@@ -978,7 +990,19 @@ const MINIMAL_CS_TO_CP_PAYLOAD: Partial<Record<SoapOperation, SoapPayload>> = {
   TriggerMessage: { requestedMessage: "StatusNotification" },
   ClearChargingProfile: {},
   GetCompositeSchedule: { connectorId: 1, duration: 60 },
-  SetChargingProfile: { connectorId: 1 },
+  SetChargingProfile: {
+    connectorId: 1,
+    csChargingProfiles: {
+      chargingProfileId: 1,
+      stackLevel: 0,
+      chargingProfilePurpose: "TxDefaultProfile",
+      chargingProfileKind: "Absolute",
+      chargingSchedule: {
+        chargingRateUnit: "A",
+        chargingSchedulePeriod: [{ startPeriod: 0, limit: 16 }],
+      },
+    },
+  },
   DataTransfer: { vendorId: "V", messageId: "m", data: "d" },
 };
 

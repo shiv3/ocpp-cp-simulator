@@ -1,3 +1,4 @@
+import { isNonEmpty } from "@open-ocpp-stack/ocpp-ts/model";
 import { stationNow } from "../stationNow";
 import type {
   CertificateSignedRequestV201,
@@ -245,18 +246,15 @@ function answerInstalledCertificateIds(
       );
       children = children.slice(0, MAX_CHILD_HASH_DATA);
     }
+    const childHashes = children.map(wireHashData);
     return [
       {
         certificateType:
           certificateType as CertificateHashDataChain["certificateType"],
         certificateHashData: wireHashData(entry.hashData),
-        ...(children.length > 0
-          ? {
-              childCertificateHashData: children.map(
-                wireHashData,
-              ) as CertificateHashDataChain["childCertificateHashData"],
-            }
-          : {}),
+        ...(isNonEmpty(childHashes) && {
+          childCertificateHashData: childHashes,
+        }),
       },
     ];
   });

@@ -1,25 +1,20 @@
-import { schemas, validationErrors } from "@ocpp-cp-simulator/ocpp/index";
+import { schemas } from "@ocpp-cp-simulator/ocpp/index";
+import {
+  hasPayloadSchema,
+  payloadViolation,
+  type OcppSchemaVersion,
+} from "@ocpp-cp-simulator/ocpp/validate";
 import { V16_TO_V201_CSMS_ACTION } from "../../domain/types/csmsActionNames";
 import { isOcpp2Version } from "../../domain/types/OcppVersion";
+import { withoutUndefinedMembers } from "../../shared/withoutUndefinedMembers";
 
-export function responseSchema(
-  action: string,
-  ocppVersion: string,
-): object | undefined {
-  const suffix =
-    ocppVersion === "OCPP-2.1"
-      ? "V21"
-      : isOcpp2Version(ocppVersion)
-        ? "V201"
-        : "V16";
-  const table =
-    suffix === "V21"
-      ? schemas.v21
-      : suffix === "V201"
-        ? schemas.v201
-        : schemas.v16;
-  const key = `${action.charAt(0).toLowerCase()}${action.slice(1)}Response${suffix}`;
-  return (table as Record<string, object | undefined>)[key];
+/** The schema version of a station's OCPP version. */
+export function responseSchemaVersion(ocppVersion: string): OcppSchemaVersion {
+  return ocppVersion === "OCPP-2.1"
+    ? "2.1"
+    : isOcpp2Version(ocppVersion)
+      ? "2.0.1"
+      : "1.6";
 }
 
 /**
@@ -32,9 +27,15 @@ export function responseProblems(
   ocppVersion: string,
   response: unknown,
 ): string[] {
-  const schema = responseSchema(action, ocppVersion);
-  if (schema === undefined) return [];
-  return validationErrors(schema, response);
+  const violation = payloadViolation(
+    responseSchemaVersion(ocppVersion),
+    action,
+    "response",
+    // What the frame carries: JSON drops an undefined member, the SDK
+    // validator refuses one.
+    withoutUndefinedMembers(response),
+  );
+  return violation ? violation.issues.map((issue) => issue.message) : [];
 }
 
 /**
@@ -53,8 +54,8 @@ export function cannedResponse(
     ? (V16_TO_V201_CSMS_ACTION[action] ?? action)
     : action;
   const helper = kind === "accepted" ? "ctx.accepted" : "ctx.rejected";
-  const schema = responseSchema(name, ocppVersion);
-  if (schema === undefined) {
+  const version = responseSchemaVersion(ocppVersion);
+  if (!hasPayloadSchema(version, name, "response")) {
     throw new Error(
       `${helper}("${action}"): no response schema is bundled for ${name} on ${ocppVersion}`,
     );
@@ -63,7 +64,8 @@ export function cannedResponse(
   const candidates: Array<Record<string, unknown>> = [{ status }];
   if (kind === "accepted") candidates.push({});
   for (const candidate of candidates) {
-    if (validationErrors(schema, candidate).length === 0) return candidate;
+    if (payloadViolation(version, name, "response", candidate) === null)
+      return candidate;
   }
   throw new Error(
     `${helper}("${action}"): the ${name} response on ${ocppVersion} has no ${status} answer; build the response by hand`,

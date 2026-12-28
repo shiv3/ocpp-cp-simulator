@@ -11,60 +11,26 @@ import {
   OCPPErrorCodeV201,
 } from "@ocpp-cp-simulator/ocpp/index";
 
-const issue = (keyword: string, instancePath = "/a") => ({
-  keyword,
-  instancePath,
-  message: keyword,
-});
-
 describe("violationKind", () => {
   it("an empty issue list is a format violation", () => {
     expect(violationKind([])).toBe("format");
   });
 
   it.each([
-    ["required", "occurrence"],
-    ["minItems", "occurrence"],
-    ["maxItems", "occurrence"],
+    ["structure", "format"],
+    ["occurrence", "occurrence"],
     ["type", "type"],
-    ["enum", "property"],
-    ["const", "property"],
-    ["minimum", "property"],
-    ["maximum", "property"],
-    ["exclusiveMinimum", "property"],
-    ["exclusiveMaximum", "property"],
-    ["multipleOf", "property"],
-    ["minLength", "property"],
-    ["maxLength", "property"],
-    ["pattern", "property"],
-    ["format", "property"],
-    ["additionalProperties", "format"],
-    ["somethingElse", "format"],
-  ])("keyword %s is a %s violation", (keyword, kind) => {
-    expect(violationKind([issue(keyword)])).toBe(kind);
+    ["value", "property"],
+    ["limit", "format"],
+    ["unknown-action", "format"],
+  ] as const)("category %s is a %s violation", (category, kind) => {
+    expect(violationKind([{ category }])).toBe(kind);
   });
 
-  it("a payload that is not an object at all (type error at the root) is a format violation", () => {
-    expect(violationKind([issue("type", "")])).toBe("format");
-  });
-
-  it("a type error below the root stays a type violation", () => {
-    expect(violationKind([issue("type", "/a")])).toBe("type");
-  });
-
-  it("the most structural issue wins, whatever the order", () => {
-    const all = [
-      issue("enum"),
-      issue("type"),
-      issue("required"),
-      issue("additionalProperties"),
-    ];
-    expect(violationKind(all)).toBe("format");
-    expect(violationKind([...all].reverse())).toBe("format");
-    expect(violationKind([issue("enum"), issue("type")])).toBe("type");
-    expect(violationKind([issue("enum"), issue("required")])).toBe(
-      "occurrence",
-    );
+  it("the first issue decides, as it decides the SDK's error code", () => {
+    expect(
+      violationKind([{ category: "value" }, { category: "structure" }]),
+    ).toBe("property");
   });
 });
 

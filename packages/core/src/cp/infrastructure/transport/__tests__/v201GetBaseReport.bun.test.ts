@@ -7,7 +7,7 @@ import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 
 function reportDatum(
-  reportData: ReportDataType[],
+  reportData: readonly ReportDataType[],
   componentName: string,
   variableName: string,
 ): ReportDataType {

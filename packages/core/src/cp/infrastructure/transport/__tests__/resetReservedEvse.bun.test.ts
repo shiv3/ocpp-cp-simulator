@@ -6,6 +6,7 @@ import {
   answerEverythingElse,
   bootedChargePoint,
   callOf,
+  askerFor,
 } from "./stationHarness";
 
 /**
@@ -29,11 +30,7 @@ const stations = {
   },
 } as const;
 
-async function ask(action: string, payload: object): Promise<unknown> {
-  const id = `ask-${action}-${JSON.stringify(payload)}`;
-  csms.send([2, id, action, payload]);
-  return (await csms.waitForFrame((f) => f[0] === 3 && f[1] === id))[2];
-}
+const ask = askerFor(() => csms);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 

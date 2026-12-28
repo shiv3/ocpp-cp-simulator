@@ -74,7 +74,7 @@ export interface ActiveChargingProfile {
   /** A 2.1 `Dynamic` profile (K28, #1159): one period that the CSMS updates.
    *  It is stored as an Absolute schedule that starts at `updateTime`. */
   dynamic?: { updateTime: string; updateInterval?: number };
-  chargingSchedulePeriods: ChargingSchedulePeriod[];
+  readonly chargingSchedulePeriods: readonly ChargingSchedulePeriod[];
 }
 
 export interface ConnectorEvents {

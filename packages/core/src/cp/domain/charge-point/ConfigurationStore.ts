@@ -202,7 +202,7 @@ export class ConfigurationStore {
   }
 
   /** Return entries for the requested keys; missing keys are listed in `unknown`. */
-  read(keys: string[]): { known: Configuration; unknown: string[] } {
+  read(keys: readonly string[]): { known: Configuration; unknown: string[] } {
     this.refreshLive();
     if (keys.length === 0) {
       return { known: this.all(), unknown: [] };
@@ -221,7 +221,10 @@ export class ConfigurationStore {
   }
 
   /** Read entries with write-only values blanked for OCPP/wire/debug output. */
-  readRedacted(keys: string[]): { known: Configuration; unknown: string[] } {
+  readRedacted(keys: readonly string[]): {
+    known: Configuration;
+    unknown: string[];
+  } {
     const { known, unknown } = this.read(keys);
     return { known: known.map(redactConfigurationValue), unknown };
   }

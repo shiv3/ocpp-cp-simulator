@@ -162,14 +162,14 @@ export class OCPPSoapServer {
         // #285: this path predates the shared dispatcher and would otherwise
         // be the one 1.6-S operation nobody checks -- the one that reboots
         // the station.
-        const { coerced, schema } = coerceAndSchemaForOperation(
+        const { coerced, action } = coerceAndSchemaForOperation(
           envelope.operation,
           envelope.payload,
         );
         assertValidInboundRequest(
           envelope.operation,
           coerced,
-          schema,
+          action,
           this.dialect,
         );
         const result = legacyHandler.handle(envelope.payload, {

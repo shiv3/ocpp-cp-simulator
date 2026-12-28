@@ -16,6 +16,7 @@ import type {
   V201InboundContext,
   V201InboundHandler,
 } from "../v201/inboundRegistryV201";
+import { isNonEmpty } from "@open-ocpp-stack/ocpp-ts/model";
 import { stationNow } from "../stationNow";
 
 /** Schema maxItems of every per-type array in ReportDERControlRequest. */
@@ -98,10 +99,11 @@ export function buildDerControlHandlersV21(
       payload as Parameters<typeof store.set>[0],
       stationNow(ctx.chargePoint).getTime(),
     );
-    const response: SetDERControlResponseV21 = { status: result.status };
-    if (result.supersededIds && result.supersededIds.length > 0) {
-      response.supersededIds = result.supersededIds as [string, ...string[]];
-    }
+    const superseded = result.supersededIds ?? [];
+    const response: SetDERControlResponseV21 = {
+      status: result.status,
+      ...(isNonEmpty(superseded) && { supersededIds: superseded }),
+    };
     return { response };
   };
 

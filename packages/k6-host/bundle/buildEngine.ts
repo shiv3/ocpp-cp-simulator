@@ -5,10 +5,11 @@
 // Lean on purpose: the bundle is evaluated once per VU, and every MB of source
 // costs ~2.7 MB of resident heap per VU on k6's engine (measured in #1126).
 // An OCPP 1.6J station over ws:// does not reach the OCPP 2.0.1 / 2.1 schema
-// registries (1.2 MB), X.509 / ASN.1 (0.5 MB), the SOAP transport and its XML
-// parser (0.1 MB) or the Node `ws` client, so they are replaced by stubs that
-// fail loudly if used. The same holds for the rest of the OCPP 2.x side (the
-// message handler, the 2.1 registry, both payload checks), for the SQLite
+// registries (1.2 MB) or the SDK's 2.x schema sets (0.9 MB), X.509 / ASN.1
+// (0.5 MB), the SOAP transport and its XML parser (0.1 MB) or the Node `ws`
+// client, so they are replaced by stubs that fail loudly if used, except the
+// schema sets, which are empty. The same holds for the rest of the OCPP 2.x side
+// (the message handler, the 2.1 registry, both payload checks), for the SQLite
 // repositories (a k6 VU has no database) and for zod's JSON Schema generation.
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -62,6 +63,20 @@ export async function buildEngine(
             : "v21Schemas";
           return {
             contents: `export const ${name} = new Proxy({}, { get: () => ({ definitions: {}, properties: {} }) });`,
+            loader: "js",
+          };
+        },
+      );
+      // The SDK's OCPP 2.0.1 / 2.1 schema sets, which the payload validators
+      // of `packages/ocpp/src/validate.ts` are built from: empty sets, so a
+      // 2.x action has no schema and is never validated here.
+      build.onLoad(
+        { filter: /ocpp-ts\/dist\/validation\/(v201|v21)\.js$/ },
+        (args) => {
+          stubbed.add(relative(repoRoot, args.path));
+          const version = args.path.endsWith("v201.js") ? "2.0.1" : "2.1";
+          return {
+            contents: `export const schemas = Object.freeze({ version: "${version}", request: {}, response: {}, send: {} });`,
             loader: "js",
           };
         },

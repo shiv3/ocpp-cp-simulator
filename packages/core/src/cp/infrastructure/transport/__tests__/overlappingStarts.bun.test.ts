@@ -6,6 +6,7 @@ import {
   answerEverythingElse,
   bootedChargePoint,
   callsOf,
+  askerFor,
 } from "./stationHarness";
 
 /**
@@ -23,11 +24,7 @@ async function station(version: string, connectors = 1): Promise<void> {
   });
 }
 
-async function ask(action: string, payload: object): Promise<unknown> {
-  const id = `ask-${action}-${JSON.stringify(payload)}`;
-  csms.send([2, id, action, payload]);
-  return (await csms.waitForFrame((f) => f[0] === 3 && f[1] === id))[2];
-}
+const ask = askerFor(() => csms);
 
 const accept = (messageId: string) =>
   csms.replyCallResult(

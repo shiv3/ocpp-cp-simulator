@@ -18,14 +18,12 @@ import {
   OCPPErrorCodeV16,
   OCPPErrorCodeV201,
 } from "@ocpp-cp-simulator/ocpp/enums";
-import { strictValidationIssues } from "@ocpp-cp-simulator/ocpp/validate";
+import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 import {
-  OCPP16_RPC_DIALECT,
-  OCPP2X_RPC_DIALECT,
   violationKind,
   type ViolationKind,
 } from "@ocpp-cp-simulator/ocpp-rpc/index";
-import { responseSchema } from "../engine/responseValidation";
+import { responseSchemaVersion } from "../engine/responseValidation";
 import {
   redactSensitiveText,
   redactSensitiveValue,
@@ -122,7 +120,6 @@ function isPlainObject(value: unknown): boolean {
 }
 
 function checkResult(
-  dialect: Dialect,
   ocppVersion: string,
   action: string,
   payload: unknown,
@@ -130,19 +127,18 @@ function checkResult(
   ResponseViolation,
   "violation" | "dialectCode" | "issues" | "excerpt"
 > | null {
-  const schema = responseSchema(action, ocppVersion);
-  if (schema === undefined) return null; // no schema bundled: cannot judge
-  const issues = strictValidationIssues(schema, payload);
-  if (issues.length === 0) return null;
-  const violation = violationKind(issues);
-  const codes =
-    dialect === "1.6"
-      ? OCPP16_RPC_DIALECT.violationCodes
-      : OCPP2X_RPC_DIALECT.violationCodes;
+  // null when valid, and when no schema is bundled: nothing to judge against.
+  const found = payloadViolation(
+    responseSchemaVersion(ocppVersion),
+    action,
+    "response",
+    payload,
+  );
+  if (found === null) return null;
   return {
-    violation,
-    dialectCode: codes[violation],
-    issues: issues.slice(0, MAX_ISSUES).map((i) => cap(i.message)),
+    violation: violationKind(found.issues),
+    dialectCode: found.code,
+    issues: found.issues.slice(0, MAX_ISSUES).map((i) => cap(i.message)),
     excerpt: excerptOf(payload),
   };
 }
@@ -221,12 +217,7 @@ export function validateCsmsResponses(
         callRef: call.seq,
       };
       if (frame.kind === "callresult") {
-        const found = checkResult(
-          dialect,
-          ocppVersion,
-          call.action,
-          frame.payload,
-        );
+        const found = checkResult(ocppVersion, call.action, frame.payload);
         if (found) violations.push({ kind: "schema", ...base, ...found });
       } else {
         const found = checkError(dialect, frame.errorCode, frame.errorDetails);

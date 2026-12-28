@@ -45,6 +45,14 @@ export interface AnswerOptions {
   readonly onEffectDropped?: EffectDroppedHandler;
   /** The `errorDetails` of a CALLERROR (default `{}`); ignored by a CALLRESULT. */
   readonly errorDetails?: Record<string, unknown>;
+  /**
+   * A CALLERROR whose code and texts a user chose (a scenario, a behavior, an
+   * inbound policy or override): written as given, with a code the version
+   * may not define (docs/analyses/ocpp-protocol-stack.md#the-sdk-codec).
+   * Absent, the CALLERROR is the station's own and the SDK refuses a code
+   * outside the version's table. Ignored by a CALLRESULT.
+   */
+  readonly expert?: boolean;
 }
 
 /** A default behavior's effect carries the hook that ends its scope when dropped. */
@@ -68,13 +76,15 @@ export interface CallExchangeDeps {
     generation: GenerationToken,
     onSettled: ((settlement: Settlement) => void) | undefined,
   ): void;
-  /** Hand a CALLERROR to the transport. */
+  /** Hand a CALLERROR to the transport: the station's own (`nominal`), or
+   *  one a user chose, written as given (`expert`, {@link AnswerOptions.expert}). */
   writeError(
     errorCode: string,
     errorDescription: string,
     generation: GenerationToken,
     onSettled: ((settlement: Settlement) => void) | undefined,
     errorDetails?: Record<string, unknown>,
+    encoding?: "nominal" | "expert",
   ): void;
   /** Hand an arbitrary text frame to the transport, as given. Absent where
    *  the transport cannot write one. */
@@ -252,6 +262,7 @@ export class CallExchange {
           this.deps.generation,
           onSettled,
           options.errorDetails,
+          options.expert ? "expert" : "nominal",
         ),
     );
   }

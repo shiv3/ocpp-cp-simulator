@@ -12,9 +12,7 @@ import {
   CRITICAL_SECURITY_EVENT_TYPES,
   isCriticalSecurityEvent,
 } from "../../../domain/security/securityEvents";
-import { strictValidationErrors } from "@ocpp-cp-simulator/ocpp/validate";
-import { v201Schemas } from "@ocpp-cp-simulator/ocpp/v201/schemas";
-import { v21Schemas } from "@ocpp-cp-simulator/ocpp/v21/schemas";
+import { validateRequest } from "../codec/requestValidation";
 import { StationTopology } from "../../../domain/topology/StationTopology";
 
 /**
@@ -97,9 +95,9 @@ const logger = {
   debug: vi.fn(),
 } as unknown as Logger;
 
-const SCHEMAS: Record<string, object> = {
-  "OCPP-2.0.1": v201Schemas.securityEventNotificationRequestV201,
-  "OCPP-2.1": v21Schemas.securityEventNotificationRequestV21,
+const SCHEMA_VERSIONS: Record<string, "2.0.1" | "2.1"> = {
+  "OCPP-2.0.1": "2.0.1",
+  "OCPP-2.1": "2.1",
 };
 
 const T0 = new Date("2026-11-08T10:00:00.000Z");
@@ -234,7 +232,13 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
           techInfo: "cover opened",
         },
       ]);
-      expect(strictValidationErrors(SCHEMAS[version], sent[0])).toEqual([]);
+      expect(
+        validateRequest(
+          SCHEMA_VERSIONS[version],
+          "SecurityEventNotification",
+          sent[0],
+        ).errors,
+      ).toEqual([]);
     });
 
     it("sends nothing queued twice", async () => {

@@ -2,7 +2,7 @@ import type {
   ClearedChargingLimitRequestV201,
   NotifyChargingLimitRequestV201,
 } from "@ocpp-cp-simulator/ocpp/index";
-import type { ChargingProfileType as ReportChargingProfileType } from "@ocpp-cp-simulator/ocpp/v201/types/report-charging-profiles-request";
+import type { ChargingProfileType as ReportChargingProfileType } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import {
   DEFAULT_LIMIT_KIND,

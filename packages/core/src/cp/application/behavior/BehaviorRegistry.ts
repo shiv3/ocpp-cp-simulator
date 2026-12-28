@@ -206,7 +206,10 @@ export class BehaviorRegistry implements ChargePointBehaviorRegistry {
     );
     if ("noResponse" in answer) exchange.suppress();
     else if ("error" in answer) {
-      exchange.replyError(answer.error.code, answer.error.description);
+      // The rule's onBusy chose the code: written as given, any code.
+      exchange.replyError(answer.error.code, answer.error.description, {
+        expert: true,
+      });
     } else exchange.reply(answer.response);
   }
 }

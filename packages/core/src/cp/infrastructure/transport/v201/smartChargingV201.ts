@@ -1,3 +1,4 @@
+import { isNonEmpty } from "@open-ocpp-stack/ocpp-ts/model";
 import { stationNow } from "../stationNow";
 import { resumeAfterEvseSuspension } from "../../../domain/charge-point/resumeAfterEvseSuspension";
 import { isCharging } from "../../../domain/connector/energyFlow";
@@ -8,13 +9,11 @@ import type {
   GetChargingProfilesResponseV201,
   GetCompositeScheduleRequestV201,
   GetCompositeScheduleResponseV201,
+  ReportChargingProfilesRequestV201,
   SetChargingProfileRequestV201,
   SetChargingProfileResponseV201,
 } from "@ocpp-cp-simulator/ocpp/index";
-import type {
-  ChargingProfileType as ReportChargingProfileType,
-  ReportChargingProfilesRequestV201,
-} from "@ocpp-cp-simulator/ocpp/v201/types/report-charging-profiles-request";
+import type { ChargingProfileType as ReportChargingProfileType } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type {
   ActiveChargingProfile,
   Connector,
@@ -87,9 +86,11 @@ function domainProfileToV201(
           !profile.dynamic && { startSchedule: profile.startSchedule }),
         ...(profile.duration !== undefined && { duration: profile.duration }),
         chargingRateUnit: profile.chargingRateUnit,
+        // A stored profile has the periods its SetChargingProfile carried,
+        // one at least, and wirePeriodOf gives them as the CSMS sent them.
         chargingSchedulePeriod: profile.chargingSchedulePeriods.map(
           wirePeriodOf,
-        ) as ReportChargingProfileType["chargingSchedule"][number]["chargingSchedulePeriod"],
+        ) as unknown as ReportChargingProfileType["chargingSchedule"][number]["chargingSchedulePeriod"],
       },
     ],
   };
@@ -533,7 +534,7 @@ export function handleGetCompositeScheduleV201(
       ...compositeLimitInUnit(period, unit),
     }));
 
-  if (finitePeriods.length === 0) {
+  if (!isNonEmpty(finitePeriods)) {
     return {
       response: {
         status: "Accepted",
@@ -549,9 +550,7 @@ export function handleGetCompositeScheduleV201(
         duration: req.duration,
         scheduleStart: anchor.toISOString(),
         chargingRateUnit: unit,
-        chargingSchedulePeriod: finitePeriods as NonNullable<
-          GetCompositeScheduleResponseV201["schedule"]
-        >["chargingSchedulePeriod"],
+        chargingSchedulePeriod: finitePeriods,
       },
     } satisfies GetCompositeScheduleResponseV201,
   };

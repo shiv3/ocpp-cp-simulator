@@ -24,7 +24,10 @@ sources:
   - "OCPP 2.0.1 Edition 4 and OCPP 2.1 Edition 2 Part 4 §4.1.3, §4.1.4, §4.2.3, §4.2.4, §4.3, §4.4, errata 2026-09"
   - packages/trace/src/logEntryToTrace.ts
   - packages/ocpp-rpc/src/typed.ts
-  - scripts/ocpp-action-directions.ts
+  - packages/core/src/cp/infrastructure/transport/codec/ocppWire.ts
+  - packages/core/src/cp/infrastructure/transport/soap/sdkSoapCodec.ts
+  - packages/core/src/cp/infrastructure/transport/soap/soapEnvelope.ts
+  - "open-ocpp-stack/ocpp-ts#34"
 related:
   - ../concepts/ocpp-versions-and-transports.md
   - ../sources/vendored-ocpp-schemas.md
@@ -32,7 +35,7 @@ related:
   - ../concepts/network-simulation.md
   - ../concepts/trace-format.md
   - ../concepts/charger-engine.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Reusable OCPP protocol stack
@@ -60,7 +63,7 @@ All paths below are under `packages/core/src/cp/` unless stated otherwise.
 | Correlation and timeouts | `CallWaiters` (now a `realClock` subclass of ocpp-rpc's) covers only DataTransfer and expert calls (`ExpertCalls.ts`, `RawFrameSender.ts`); the real correlation is `transport/v16/serialCallQueueV16.ts` + `RequestHistory` (`v16/outboundRequestsV16.ts`) and `transport/v201/callPipelineV201.ts` | Both `SerialCallQueueV16` and `CallPipelineV201` hold a `ChargePoint`                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | WebSocket transport      | `infrastructure/transport/OCPPWebSocket.ts` and `ws/` (opener, close handling, ping, `reconnectScheduler.ts`), `profile/subprotocols.ts`                                                                                                                                                             | `OCPPWebSocket` builds a `NetworkSimController` in its constructor; `domain/transport/ChargePointSocket.ts` mixes transport and fault control; `ws/reconnectScheduler.ts` arms raw `setTimeout` / `Date.now()`; the negotiated subprotocol (`ws/socketWrappers.ts`) is compared with the offered list after open ([#1061](https://github.com/shiv3/ocpp-cp-simulator/issues/1061), [WebSocket subprotocol check](../concepts/ocpp-versions-and-transports.md#subprotocol-the-csms-selected-1061)) |
 | Fault vocabulary         | `CloseCause` and the `GenerationToken` interface in `domain/transport/networkSim.ts`, `Settlement` in `transport/network-sim/NetworkSimPipeline.ts`, `GenerationTokenImpl` in `ws/closeClassification.ts`                                                                                            | The WebSocket close path (`ws/closeHandler.ts`, `ws/connectionOpener.ts`) imports them through the `network-sim` barrel                                                                                                                                                                                                                                                                                                                                                                           |
-| SOAP                     | `infrastructure/transport/soap/` (`soapEnvelope.ts`, `dialect.ts`, `OCPPSoapHandler.ts`, `OCPPSoapServer.ts`, `soapRequestQueue.ts`, `v16RegistryDispatch.ts`)                                                                                                                                       | Envelope and dialect code depend only on `fast-xml-parser` and `OcppVersion`, but that type lives in core's `domain/types/OcppVersion.ts`; the handler, server, queue and registry dispatch hold `ChargePoint`                                                                                                                                                                                                                                                                                    |
+| SOAP                     | `infrastructure/transport/soap/` (`soapEnvelope.ts`, `dialect.ts`, `OCPPSoapHandler.ts`, `OCPPSoapServer.ts`, `soapRequestQueue.ts`, `v16RegistryDispatch.ts`)                                                                                                                                       | Envelope and dialect code depend only on `@open-ocpp-stack/ocpp-ts-soap` (see [The SDK SOAP codec](#the-sdk-soap-codec)) and `OcppVersion`, but that type lives in core's `domain/types/OcppVersion.ts`; the handler, server, queue and registry dispatch hold `ChargePoint`                                                                                                                                                                                                                      |
 | Inbound dispatch         | `OCPPMessageHandler.ts`, `OCPPMessageHandlerV201.ts`, `inbound/InboundCallGate.ts`, `handlers/`                                                                                                                                                                                                      | Handlers receive the `ChargePoint`                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Observation              | `packages/trace/src/logEntryToTrace.ts` parses the `Sent: `, `Received: ` and `Inbound validation: ` log lines; `packages/trace/src/TraceCorrelator.ts` correlates the resulting records itself                                                                                                      | The protocol layer has to keep writing those exact log lines until a frame observer replaces them                                                                                                                                                                                                                                                                                                                                                                                                 |
 
@@ -211,19 +214,20 @@ manifest still exports `"./*"`, so every consumer imports
     `RpcInvalidResponseError` carries.
 - `close(reason)` rejects every pending call with `RpcClosedError`, and the endpoint
   then ignores frames and does not answer handlers that finish later.
-- `ocppSchemaValidator` admits a payload on the lenient check (no `format`
-  keywords), so a 1.6 `expiryDate: "not-a-date"` reaches the handler. Core mixes
-  the two today (strict for 1.6 requests since #285, lenient admission for 2.x
-  requests, warn-only for responses); the package's rule is settled with
-  [#1059](https://github.com/shiv3/ocpp-cp-simulator/issues/1059), when core's
-  inbound dispatch moves onto it.
+- `ocppSchemaValidator` is the SDK validator of its version, formats included
+  (lot 4, #1749): a 1.6 `expiryDate: "not-a-date"` is refused, as core refuses
+  it on every path. Its `RpcViolation.kind` comes from the SDK category of the
+  first issue (`violationKind`); the code is still the package's dialect table,
+  so its 2.x structure answer stays `FormatViolation` where core answers
+  `ProtocolError`. The package goes in lot 9 (#1750).
 
 **What core consumes today.** `transport/callFrame.ts` delegates to `encodeCall`;
 `ws/frameSender.ts` writes CALLRESULT and CALLERROR with `encodeCallResult` /
 `encodeCallError`; `domain/types/OcppTypes.ts` re-exports `OCPPMessageType`;
 `transport/CallWaiters.ts` subclasses ocpp-rpc's `CallWaiters` with `realClock`
-as its default `SimClock`; `codec/violationKind.ts` re-exports the classification
-and `codec/validateV16.ts` / `validateV2x.ts` read the dialects' code tables.
+as its default `SimClock`. Since lot 4 (#1749) `codec/validateV16.ts` /
+`validateV2x.ts` take the error code from the SDK validator, not from the
+dialects' code tables.
 Message ids and the three log lines are untouched, and the golden-wire suite
 passed without a re-recorded fixture.
 
@@ -242,7 +246,8 @@ endpoint. `scripts/generate-ocpp.ts` writes, per version,
 `packages/ocpp/src/<version>/actions.ts` (types only):
 
 - `ActionsV16` / `ActionsV201` / `ActionsV21`: every CALL action with
-  `{ request; response }`, the generated schema types;
+  `{ request; response }`, the SDK's payload types
+  ([the SDK model types](#the-sdk-model-types));
 - `SendsV21`: the OCPP 2.1 SEND actions (a request schema and no response;
   today only `NotifyPeriodicEventStream`), empty before 2.1;
 - per initiator, the action names (`ChargingStationCallActionV201`,
@@ -250,12 +255,13 @@ endpoint. `scripts/generate-ocpp.ts` writes, per version,
   `ChargingStationRole<V>` and `CsmsRole<V>`, each
   `{ calls; answers; sends; receives }`.
 
-The schemas do not say who sends an action, so the initiator comes from
-`scripts/ocpp-action-directions.ts` (OCPP 1.6 §4 and §5 and the 1.6 security
-extension; 2.0.1 and 2.1 Part 2). `DataTransfer` is sent by both sides;
-`PublishFirmware` goes to a Local Controller, which plays the station role. The
-generator stops when an action has a schema but no entry there, or the other way
-round.
+The schemas do not say who sends an action, so the initiator comes from the
+SDK's action catalog (`CallAction<V, Sender>` and `SendAction<V, Sender>` of
+`@open-ocpp-stack/ocpp-ts/model`), which replaced the simulator's own table,
+`scripts/ocpp-action-directions.ts`, with the same directions for every action
+of the three versions. `DataTransfer` is sent by both sides; `PublishFirmware`
+goes to a Local Controller, which plays the station role. The generator stops
+when an action has a schema but is not in the catalog, or the other way round.
 
 `TypedRpcClient<Role>` (`packages/ocpp-rpc/src/typed.ts`) wraps an
 `RpcEndpoint` and forwards every call to it unchanged; the factories pick the
@@ -291,11 +297,13 @@ Nothing in the simulator uses the typed clients yet.
 ## Malformed frames
 
 [#1060](https://github.com/shiv3/ocpp-cp-simulator/issues/1060): what a peer
-answers to an incoming text frame that is not OCPP-J for its version. Both
-`RpcEndpoint.receive` and the simulator's inbound path
-(`transport/ws/wsNetworkSim.ts`, `dispatchIncomingFrame`) apply the same rule,
-`malformedFrameReply` in `packages/ocpp-rpc/src/malformedFrames.ts`, with the
-version's dialect.
+answers to an incoming text frame that is not OCPP-J for its version.
+`RpcEndpoint.receive` applies `malformedFrameReply` in
+`packages/ocpp-rpc/src/malformedFrames.ts`, with the version's dialect, as
+described below. The simulator's inbound path no longer does: since
+[ocpp-ts#34](https://github.com/open-ocpp-stack/ocpp-ts/issues/34) it takes
+the SDK codec's verdicts, which differ on four rows ([The SDK
+codec](#the-sdk-codec)).
 
 ### What the specifications say
 
@@ -396,15 +404,278 @@ Decisions where the text is ambiguous or contradicts itself:
 **Simulator inbound path.** `dispatchIncomingFrame` still logs `Received:` first
 and still offers every array of 3 to 5 elements to the #393 interceptor
 (`RawFrameSender`) before checking it, so an expert raw send sees the same
-replies as before. A frame `decodeParsedFrame` rejects is then logged as
+replies as before. A frame the codec rejects is then logged as
 `Invalid message format: <reason>`, never reaches the version's message handler,
 and its CALLERROR, if due, goes out through `FrameSender.sendRaw`: the
 network-simulation pipeline and the `Sent:` log line, like any other frame. The
-dialect follows the station's version (`rpcDialectOf`). Before this change
+codec follows the station's version (since lot 1, the SDK's: see
+[The SDK codec](#the-sdk-codec)). Before this change
 every array of 3 to 5 elements reached the message handler, which ignored an
 unknown type and took a three-element CALL for a CALL of the action
 `CallResult`; the rest was logged and dropped. No golden wire fixture sends a
 malformed frame, so none changed.
+
+## The SDK codec
+
+[ocpp-ts#34](https://github.com/open-ocpp-stack/ocpp-ts/issues/34), lot 1 of
+the migration to `@open-ocpp-stack/ocpp-ts`: the station's production wire
+path encodes and decodes OCPP-J frames with the SDK's `/wire` entry point
+(`encodeFrame`, `decodeFrame`) through one adapter,
+`packages/core/src/cp/infrastructure/transport/codec/ocppWire.ts`. The rest of
+the stack (validation, model types, sessions, transport) is untouched by this
+lot.
+
+- **Outbound** (`ws/frameSender.ts`). Accepted frames are byte for byte what
+  `JSON.stringify` produced before: measured over the whole bun suite, no
+  golden wire fixture changed because of the encoder. The adapter builds the
+  SDK's typed frames (`CallFrame`, `CallResultFrame`, `CallErrorFrame` of the
+  version's codes) with no cast: a payload that is not an object or `null` is
+  refused before the SDK is called. A frame the SDK refuses (a message id
+  longer than 36 characters, a non-plain value, a cycle, a 2.x error
+  description longer than 255 characters) is not sent and is logged as `Frame
+not sent: <message> (<reason>)`. A refused CALL makes `sendAction` return
+  `false`. A refused CALLRESULT or CALLERROR throws `FrameRefusedError` before
+  the transport sees it, as `JSON.stringify` threw on a value it could not
+  write, so the CALL stays open and the station answers it `InternalError`.
+  An answer held back by a `delay` (or `delayMs`) override is encoded only
+  when it is written, after the CALL was answered: a refusal then is logged
+  and settles `write_failed`, with no `InternalError`, as a `JSON.stringify`
+  throw did there before. A `callResult` override is the exception: it is a
+  raw frame, encoded when the override is applied, before any delay, so only
+  the write itself is held back.
+- **One normalization, on purpose.** The station's payload builders set
+  optional members to `undefined`, which `JSON.stringify` drops and the SDK
+  refuses. `withoutUndefinedMembers` drops them before encoding, which changes
+  no byte JSON wrote, and nothing else: an `undefined` array element or a hole
+  (JSON writes `null`), a `Date`, a class instance, a `toJSON` and a cycle are
+  left for the SDK to refuse. It never throws: it does not walk past 256
+  levels, and it stops at the first cycle, returning the payload unwalked. `codec/__tests__/ocppWire.test.ts`
+  pins each case. Whether the SDK should offer this as an explicit encode
+  option, or the builders stop writing `undefined`, is a follow-up question.
+- **Two CALLERROR paths.** The station's own CALLERRORs (`NotImplemented`,
+  violations, `InternalError`, …) go through `encodeCallError`, which refuses a
+  code the version does not define (`unknown-error-code`), so a misspelt code
+  is not sent. A CALLERROR whose code a user chose (a scenario's
+  `callResponse`, a response override of mode `callError`, a behavior's error
+  or `onBusy` answer, an inbound policy) is marked `expert: true` at its call
+  site and goes through `FrameSender.sendExpertError`: written as given by
+  `ocpp-rpc`'s encoder, any code (`FormatViolation` on 1.6, for example), and a
+  code outside the version's table is logged. A response override of mode
+  `callResult` is the user's payload in the same way: written as given, any
+  JSON value (an array, a number), as the `raw` and `callResultError` modes
+  are, with the CALL's id.
+- **Inbound** (`ws/wsNetworkSim.ts`, `dispatchIncomingFrame`), in order: the
+  SDK decodes the frame, once; the #393 interceptor sees every array of 3 to 5
+  elements, malformed or not, and a frame it consumes goes no further (no
+  verdict, no policy: decoding comes first only so the text is parsed once);
+  a refused frame gets the reply the SDK's diagnostic says is due, encoded by
+  the SDK and sent through `FrameSender.sendRaw`, except a refused CALL whose
+  id and action can be read (a 2.x CALL whose payload is not an object): it
+  reaches the message handler with the SDK's reply as its default answer, so
+  the station's inbound policy, response override and capability profile
+  apply first, as before the SDK; a signed 2.x CALL
+  (`[2, id, {}, "X-Signed", {}]`), valid OCPP-J, is answered per the station's
+  `SIGNED_CALL_POLICY`: it supports no signed message, and answers as before,
+  `RpcFrameworkError` "CALL does not have 4 elements". The SDK's own sessions
+  drop such a CALL unanswered until signed messages land
+  ([ocpp-ts#54](https://github.com/open-ocpp-stack/ocpp-ts/issues/54)).
+
+Where the SDK's verdicts differ from the [decision table](#decision-table)
+above (the SDK's reasoning is its `docs/ocpp-j-codec.md`):
+
+| Frame received                                                | Before (#1060)                                  | Now (SDK)                                                              |
+| ------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------- |
+| 1.6, not JSON, or JSON that is not an array                   | `[4,"-1","GenericError",…,{}]`                  | ignored                                                                |
+| Any version, first element not a number (`["2","m1",…]`)      | CALLERROR under the id if readable, else `"-1"` | ignored                                                                |
+| 1.6, CALL whose id cannot be read                             | `[4,"-1","GenericError",…,{}]`                  | ignored                                                                |
+| 1.6, CALL whose action is missing or not a string             | `[4,"<id>","GenericError",…,{}]`                | `[4,"<id>","FormationViolation",…,{}]`                                 |
+| 1.6, CALL not of 4 elements                                   | `[4,"<id>","GenericError",…,{}]`                | `[4,"<id>","FormationViolation",…,{}]`                                 |
+| 2.1, CALLRESULT not of 3 elements, or whose id cannot be read | not answered                                    | `[5,"<id>" or "-1","RpcFrameworkError",…,{}]` (CALLRESULTERROR)        |
+| 2.x, CALL whose payload is not an object                      | `FormatViolation` (schema validation, #715)     | `[4,"<id>","ProtocolError","Payload is not a JSON object or null",{}]` |
+
+The descriptions are the SDK's (`Frame is not valid JSON`, `Message type 2
+expects 4 elements, got 3`, …). The golden fixture
+`201-violation-codes.jsonl` was re-recorded for the last row, and its only
+change is that line. `malformedFrames.bun.test.ts`,
+`v2xInboundViolation.bun.test.ts` and `ws/__tests__/wsNetworkSim.test.ts`
+assert the new verdicts.
+
+**Rollback.** Reverting the lot restores the `ocpp-rpc`
+codec on the production path, the #1060 verdicts and the old fixture line.
+Nothing is persisted in the new format.
+
+### Lot 1 scope, and the consolidation that follows
+
+Lot 1 is an integration milestone: the SDK is on the production wire path,
+and nothing else moved. It removes no protocol code: the adapter
+(`codec/ocppWire.ts`) is added beside `packages/ocpp-rpc` and `callFrame.ts`,
+which other paths still use. Deleting them is a separate milestone, with these
+targets (line counts at lot 1):
+
+| Local code                                                                                    | Still used by                                                                                                                                                | SDK replacement                                                | Deletion target                                                                            |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `ocpp-rpc/src/frames.ts` (291): CALL, CALLERROR, SEND, CALLRESULTERROR encoders and a decoder | expert frames only: `callFrame.ts` (`ExpertCalls`), `ocppWire.ts` (expert CALLERROR), `InboundCallGate.ts` and `StationMessaging.ts` (SEND, CALLRESULTERROR) | none for frames written as given; `encodeFrame` for valid ones | one local expert-frame writer in `codec/`, then delete `frames.ts` and `callFrame.ts` (11) |
+| `ocpp-rpc/src/malformedFrames.ts` (57)                                                        | `RpcEndpoint` only: production takes the SDK's verdicts                                                                                                      | `decodeFrame`'s diagnostic                                     | delete with `RpcEndpoint`                                                                  |
+| `ocpp-rpc/src/RpcEndpoint.ts` (463), `typed.ts` (191), `platformClock.ts` (21)                | the package's own tests: no production consumer                                                                                                              | `/rpc` sessions                                                | delete; nothing to migrate                                                                 |
+| `ocpp-rpc/src/CallWaiters.ts` (64)                                                            | `transport/CallWaiters.ts`                                                                                                                                   | the SDK session's pending calls                                | the session lot (an SDK session over the simulator's socket, as the M5 spike did)          |
+| `ocpp-rpc/src/dialects.ts` (65), `violationKind.ts` (57), `validation.ts` (76)                | `codec/validateV16.ts`, `validateV2x.ts`, `violationKind.ts`, `verification/csmsResponseValidation.ts`                                                       | `/validation` and `rpcErrorCodes`                              | the validation lot                                                                         |
+| `codec/validateV16.ts`, `validateV201.ts`, `validateV21.ts`, `validateV2x.ts` (259)           | inbound and outbound schema checks                                                                                                                           | `/validation`                                                  | the validation lot                                                                         |
+| `packages/ocpp` (`validate.ts` 231, `schemaSources.ts` 2,350, generated types and enums)      | 92 production files import it                                                                                                                                | `/model` types, `/validation` schemas                          | the types lot, last: it touches every handler                                              |
+| `OCPPMessageType` re-exported by `domain/types/OcppTypes.ts`                                  | the message handlers                                                                                                                                         | the SDK's frame types                                          | with the session lot                                                                       |
+
+The SOAP lot ([#1748](https://github.com/shiv3/ocpp-cp-simulator/pull/1748))
+is the one that deletes code at once (`soapXmlParser.ts`, the dialects' field
+orders).
+
+## The SDK SOAP codec
+
+Lot 2 of [ocpp-ts#34](https://github.com/open-ocpp-stack/ocpp-ts/issues/34):
+the OCPP-S envelopes of every SOAP version (1.2, 1.5, 1.6S) are written and
+read by `@open-ocpp-stack/ocpp-ts-soap`, whose dialects are generated from the
+pinned OCA WSDLs. One adapter,
+`packages/core/src/cp/infrastructure/transport/soap/sdkSoapCodec.ts`, maps the
+simulator's dialect to the SDK's and its payloads to the SDK's typed JSON;
+`soapEnvelope.ts` keeps its exported functions (`buildSoapEnvelope`,
+`parseSoapEnvelope`, `buildSoapFaultEnvelope`, `parseSoapFaultEnvelope`,
+`soapContentTypeForOperation`) over it, and the simulator's own XML reader
+(`soapXmlParser.ts`) is gone. The HTTP server, the request queue, the retries
+and the handlers are unchanged.
+
+What changes on the wire and in what the handlers see:
+
+| Aspect                                     | Before                                               | Now (SDK)                                                                                            |
+| ------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Prefix of the OCPP elements                | `cs:` or `cp:`                                       | `o:` (prefixes carry no meaning; both are read)                                                      |
+| WS-A `From` / `ReplyTo`                    | `s:mustUnderstand="true"`                            | no `mustUnderstand` (`Action`, `MessageID`, `To`, `RelatesTo` keep it)                               |
+| Empty body element                         | `<o:heartbeatRequest/>`                              | `<o:heartbeatRequest></o:heartbeatRequest>`                                                          |
+| `chargeBoxIdentity` in a response          | written                                              | not written: the WSDLs bind the header to requests only                                              |
+| 1.2 response action                        | `/ResetResponse`                                     | the WSDL binding's `urn://Ocpp/Cp/2010/08/:ChargePointService:ResetResponse`; SteVe's `/` form reads |
+| 1.5 / 1.6 response action, fully qualified | read by its trailing `/<Operation>Response`          | refused (`action-mismatch`); the 1.5 and 1.6 WSDLs declare `/<Operation>Response`                    |
+| Decoded values                             | strings (`connectorId: "1"`)                         | typed by the WSDL (`connectorId: 1`, `readonly: false`); 1.5 meter value attributes kept             |
+| Payload that does not fit the WSDL         | written as given                                     | refused before it is sent (`SoapEncodeError`, `SOAP <op> not encoded: <reason> at <path>`)           |
+| Required element missing in a request      | Sender Fault during dispatch, announced to scenarios | Sender Fault as it is parsed, never announced (like any parse refusal, #257)                         |
+| Undeclared entity (`&nbsp;`)               | left literal                                         | refused                                                                                              |
+| Fault text of a refused envelope           | the simulator's (`Unsupported SOAP body wrapper: …`) | `SOAP envelope refused: <reason>[ at <path>]`, e.g. `doctype`, `unknown-operation`                   |
+| Fault `Detail` of a CSMS Fault             | parsed (never used)                                  | not read: see below                                                                                  |
+| Fault of an Apache CXF CSMS (SteVe)        | read whatever its action                             | read when addressed with CXF's action of the operation called, or a WS-Addressing fault action       |
+| Refusal of a request to the CSMS's service | the station's (`unknown-operation`)                  | the CSMS's, which knows the operation (`invalid-body at <path>`)                                     |
+
+The adapter's `toWirePayload` bridges the payloads the simulator builds:
+numeric strings become numbers and `"true"` / `"false"` booleans where the WSDL
+says so, a number becomes a string for a string field, a `Date` its ISO form,
+`@_name` an attribute and `#text` the text of a simple-content type. Members
+the WSDL does not know are kept, for the SDK to refuse, and so are an `@_name`
+or a `#text` the type does not declare: a misspelt 1.5 attribute is refused
+(`invalid-payload at …/@_bogus`), not dropped. A refused outbound
+request is logged and fails like a transport error; the tests' fake CSMSes now
+answer with payloads the WSDLs accept (`interval` on 1.6, `heartbeatInterval`
+on 1.2 / 1.5, an `idTagInfo` in `StartTransaction`).
+
+**A CSMS Fault's `Detail` is a compatibility break, and a deliberate one.**
+`ParsedSoapFault` (the `fault` of a `SoapFaultError`) keeps `code` and
+`reason` and loses `detail`, because the SDK reports only whether a `Detail` is
+present. No consumer read it: no code in `packages/`, `apps/` or `e2e/` reads
+`fault.detail`, and `SoapFaultError`'s message never carried it. The Fault is
+still logged whole (`SOAP response <op>: <envelope>`) before the error is
+thrown, so the trace and the log keep the `Detail` of a non-standard CSMS for
+troubleshooting.
+
+**The Faults of an Apache CXF CSMS.** SteVe addresses a Fault with CXF's
+default fault action of the operation called
+(`<namespace>:CentralSystemService:<Operation>:Fault:SoapFault`), which the
+WSDLs do not declare. `OCPPSoapHandler` reads a Fault on any HTTP status with
+that one action allowed for the operation it posted (the SDK's
+`cxfFaultAction`, open-ocpp-stack/ocpp-ts#341), and no other: a Fault
+addressed with an arbitrary action is not a Fault, and a non-2xx answer is then
+a `SoapHttpStatusError`.
+
+The schema coercion of 1.6S dispatch (`coerceSoapPayloadWithSchema` in
+`v16RegistryDispatch.ts`) still runs; on payloads the SDK has already typed it
+changes nothing.
+
+**Rollback.** Reverting the lot restores the simulator's XML reader and
+writer. Nothing is persisted in the new format.
+
+## The SDK model types
+
+Lot 3 of the migration (open-ocpp-stack/ocpp-ts#111, #1053): the payload types
+of `packages/ocpp` are the SDK's. `scripts/generate-ocpp.ts` no longer compiles
+a TypeScript type per schema; each version index re-exports the types of
+`@open-ocpp-stack/ocpp-ts/model/<version>` under the simulator's names
+(`StartTransactionRequest` as `StartTransactionRequestV16`; a 2.1 SEND, which
+has no response, is named after its action in the SDK, `NotifyPeriodicEventStream`
+as `NotifyPeriodicEventStreamRequestV21`), and the validators narrow to them.
+Every name a consumer imported still exists, so no import changes; the few that
+reached into a generated type file now import the SDK's type. The names go when
+`packages/ocpp` does (lot 9, #1750).
+
+What changes for the code:
+
+- **Read-only payloads.** An SDK payload is `readonly` at every depth, and a
+  list whose schema has `minItems` 1 is `NonEmpty<T>`. A payload built in steps
+  is a `Draft<T>` or a spread; `isNonEmpty` narrows a list that `map` or
+  `filter` gave. Where the station sends a list it knows is non-empty (a stored
+  profile's periods, which its `SetChargingProfile` carried), the cast says so.
+- **Strict unions.** `OcppMessageRequestPayload` and `OcppMessageResponsePayload`
+  (`OCPPWebSocket.ts`) are the 1.6 station's requests and responses
+  (`ActionsV16[ChargingStationCallActionV16]["request"]`, ...), where they named
+  nine generated interfaces whose optional members let almost any object
+  through. The one payload sent off-schema on purpose, a 1.6
+  `LogStatusNotification` with the 2.0.1-only `AcceptedCanceled`, is cast where
+  it is built.
+- **No change on the wire.** The SDK types are generated from the same OCA
+  schemas, the payloads are built as before, and the report of a variable with
+  a Target is a copy with its attributes rather than the datum changed in place.
+
+What remains in `packages/ocpp` after this lot: the vendored schemas, the Ajv
+validators and their error lists (lot 4, #1749, below), the error-code and
+action-name enums, and `schemaSources.ts` for the MCP resources.
+
+## The SDK validators
+
+Lot 4 of the migration (open-ocpp-stack/ocpp-ts#111, #1749): every payload
+check of the station is the SDK's `createValidator`, one per version, over the
+SDK's copy of the OCA schemas. That copy is the same JSON as
+`packages/ocpp/vendor/ocpp-schemas/`: all 387 request and response schemas of
+1.6, 2.0.1 and 2.1 compare equal. `packages/ocpp/src/validate.ts` (generated)
+holds the three validators and `payloadViolation(version, action, direction,
+payload)`, which returns the SDK's error code and the issues, each with a
+message written from its diagnostic. The `isValid*` guards and
+`actionValidator*` maps call the same validators. Ajv is gone from
+`packages/ocpp`; the root still uses it for the scenario schema.
+
+Consumers moved onto it:
+
+- the inbound CALL checks: `codec/validateV16.ts` and `validateV2x.ts`;
+- the outgoing warnings: `codec/requestValidation.ts`, shared by the three
+  `validateV*.ts`;
+- the 1.6-S refusal gate: `soap/v16RegistryDispatch.ts`;
+- the behavior response check: `engine/responseValidation.ts`;
+- the CSMS answer check: `verification/csmsResponseValidation.ts`;
+- `ocpp-rpc`'s `ocppSchemaValidator`.
+
+A payload built in code is checked as the frame would carry it:
+`withoutUndefinedMembers` (now in `cp/shared/`) drops an `undefined` member
+first, which JSON drops and the SDK refuses.
+
+**Differential.** Before the switch, both validators judged every schema's
+valid payload and the mutations of it: null, an array, a string, an
+undeclared property, then for each property a missing value, a wrong type, a
+fraction, a bad enum, a bound, a length, a bad format, an impossible date, a
+wrong array size and `multipleOf` 0.3. That is more than 7,000 cases. Every
+verdict agrees, `multipleOf` 0.3 included. The differences:
+
+| Difference                                                         | Before (Ajv)                                                       | After (SDK)                                         | Class                                    |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------- | ---------------------------------------- |
+| Code of a broken `date-time` / `uri` format                        | `PropertyConstraintViolation`                                      | `TypeConstraintViolation`                           | accepted: the SDK's category             |
+| 2.x code of a non-object payload or an undeclared property         | `FormatViolation`                                                  | `ProtocolError` ("not conform the PDU structure")   | correction (Part 4 §4.3 Table 8)         |
+| Code of a payload with several issues                              | the most structural kind                                           | the first issue in the SDK's schema order           | accepted: the SDK's rule                 |
+| Formats on 2.x admission, outgoing warnings and behavior responses | not checked                                                        | checked                                             | correction                               |
+| Description text                                                   | Ajv's (`must be integer`, `must NOT have more than 20 characters`) | the pointer and the rule, no expected type or bound | known limit, open-ocpp-stack/ocpp-ts#475 |
+
+Wording that was Ajv's and stays: `must have required property '<name>'`,
+`must NOT have additional properties`, `must be equal to one of the allowed
+values`.
 
 ## What the proof proves
 
@@ -415,7 +686,8 @@ Tests in `packages/ocpp-rpc/src/__tests__/` import only the public entries of
   `BootNotification`, validated on both sides with `ocppSchemaValidator`; the CSMS
   can call the station too;
 - the CALLERROR paths: `NotImplemented`, `RpcHandlerError`, `InternalError`, a
-  schema violation (`FormationViolation` for 1.6, `FormatViolation` for 2.0.1) and
+  schema violation (`FormationViolation` for 1.6, `FormatViolation` for 2.0.1, the
+  package's own dialect) and
   an invalid CALLRESULT;
 - a timeout on an injected fake clock, a late answer reported as unmatched, close,
   and `send` failures on both sides;

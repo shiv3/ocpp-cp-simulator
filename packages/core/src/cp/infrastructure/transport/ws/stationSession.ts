@@ -162,8 +162,16 @@ function portsOf(clock: SimClock): { clock: Clock; scheduler: Scheduler } {
   };
 }
 
-/** The id of a CALL text: `[2,"<id>",...]`. */
+/**
+ * The type and the id at the start of a text without spaces, as JSON encoders
+ * write it. An id with an escape does not match: its text has to be parsed.
+ */
+const HEAD = /^\[([2-6]),"([^"\\]*)",/;
+
+/** The id of a CALL text that the session wrote: `[2,"<id>",...]`. */
 function callIdOf(text: string): string | undefined {
+  const head = HEAD.exec(text);
+  if (head !== null) return head[1] === "2" ? head[2] : undefined;
   try {
     const frame: unknown = JSON.parse(text);
     return Array.isArray(frame) &&
@@ -241,8 +249,9 @@ export function openStationSession(params: {
   const wroteNothing = () => ws.readyState !== WS_READY_STATE.OPEN;
 
   const write = (text: string, done: (error?: unknown) => void) => {
+    // Every CALL is in `calls` before the session writes its text.
+    const id = calls.size > 0 ? callIdOf(text) : undefined;
     const onSettled = (settlement: Settlement) => {
-      const id = calls.size > 0 ? callIdOf(text) : undefined;
       if (id !== undefined) calls.get(id)?.onSettled(settlement);
       done(completionOf(settlement, wroteNothing()));
     };
@@ -260,9 +269,8 @@ export function openStationSession(params: {
     }
     if (!accepted) {
       done(new NotTransmittedError("the network simulation refused the text"));
-    } else if (calls.size > 0) {
-      const id = callIdOf(text);
-      if (id !== undefined) calls.get(id)?.onHanded?.();
+    } else if (id !== undefined) {
+      calls.get(id)?.onHanded?.();
     }
   };
 

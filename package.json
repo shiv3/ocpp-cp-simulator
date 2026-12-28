@@ -67,8 +67,6 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "cli": "bun apps/cli/src/main.ts",
-    "fetch:ocpp": "bash scripts/fetch-ocpp-schemas.sh",
-    "gen:ocpp": "bun run scripts/generate-ocpp.ts",
     "gen:k6-engine": "bun run scripts/generate-k6-engine.ts"
   },
   "dependencies": {

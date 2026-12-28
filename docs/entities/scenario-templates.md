@@ -570,7 +570,7 @@ Heartbeat, and the close after the answer is shown in the detail without changin
 JSON. `reconnect-after-reboot` needs a CSMS that accepts the station at once: a `Pending` or `Rejected` BootNotification answer fails `boot-accepted`.
 The codes are spelled as each version spells them: 1.6 `FormationViolation` and `OccurenceConstraintViolation` (OCPP-J 1.6 Table 7,
 kept by errata 5.1 and 5.2), 2.0.1 `FormatViolation` and `OccurrenceConstraintViolation` (Part 4 Table 8); they match
-`packages/ocpp-rpc/src/dialects.ts`. (Part 2 writes `OccurenceConstraintViolation` in B06.FR.16, B08.FR.17 and N06.FR.06; Table 8 has the
+the SDK's `rpcErrorCodes` (`@open-ocpp-stack/ocpp-ts`). (Part 2 writes `OccurenceConstraintViolation` in B06.FR.16, B08.FR.17 and N06.FR.06; Table 8 has the
 double r.) The other version's spelling of the occurrence code fails: it is not a code of the dialect, and the check of the CSMS's answers (#1167) names it so.
 
 The templates provoke a lost connection on purpose (the CSMS may close the socket, the reboot template closes it itself). `suite run`

@@ -36,9 +36,7 @@ export const SCANNED_DIRS = [
 
 /**
  * Single files scanned as well: the two JSON message handlers and the helpers
- * that arm their timers, and the two `ocpp-rpc` files that arm timers until
- * the package goes (lot 9, #1750; its `platformClock` default is the one place
- * it may touch platform timers). The rest of `infrastructure/transport` (the
+ * that arm their timers. The rest of `infrastructure/transport` (the
  * WebSocket's handshake timeout and ping, the SOAP handler's HTTP timers)
  * still runs on the platform clock; see "What virtual time covers" in the design.
  */
@@ -59,8 +57,6 @@ export const SCANNED_FILES = [
   "packages/core/src/cp/infrastructure/transport/ExpertCalls.ts",
   "packages/core/src/cp/infrastructure/transport/RawFrameSender.ts",
   "packages/core/src/cp/infrastructure/transport/ws/reconnectScheduler.ts",
-  "packages/ocpp-rpc/src/CallWaiters.ts",
-  "packages/ocpp-rpc/src/RpcEndpoint.ts",
 ] as const;
 
 export type UseKind =

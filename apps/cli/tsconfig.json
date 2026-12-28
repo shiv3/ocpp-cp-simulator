@@ -22,9 +22,6 @@
       "path": "../../packages/k6-host"
     },
     {
-      "path": "../../packages/ocpp"
-    },
-    {
       "path": "../../packages/suite"
     },
     {

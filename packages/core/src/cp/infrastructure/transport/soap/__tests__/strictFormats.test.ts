@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 import { payloadViolation } from "../../../../shared/ocppPayloads";
 
 /**
- * #285 — the formats the refusal gate depends on.
- *
- * It lives here, beside the gate, rather than under `packages/ocpp/src/`: the schema
- * generator does `rm -r` on that whole directory, so a hand-written test
- * there survives exactly until the next `bun run gen:ocpp`.
+ * #285 — the formats the refusal gate depends on. It lives beside the gate.
  *
  * The formats are the SDK validator's (open-ocpp-stack/ocpp-ts#111, lot 4),
  * and every path checks them. What it accepts where a request is *refused*

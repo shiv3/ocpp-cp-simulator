@@ -5,7 +5,7 @@ summary: Master summary of the OCPP CP Simulator — what it is, how the pieces 
 sources:
   - scripts/check-package-boundaries.ts
   - "issue #578"
-updated: 2026-11-15
+updated: 2026-12-28
 ---
 
 # OCPP CP Simulator — overview
@@ -71,8 +71,9 @@ daemon with a Socket.IO control plane and an MCP endpoint, and a Docker image.
   reverse proxies), [network simulation](concepts/network-simulation.md)
   (seeded latency / disconnects).
 - **Protocol coverage** — [OCPP versions & transports](concepts/ocpp-versions-and-transports.md),
-  [OCPP 1.6 security profiles](concepts/security-profiles.md); message types
-  are generated from the [vendored OCA schemas](sources/vendored-ocpp-schemas.md).
+  [OCPP 1.6 security profiles](concepts/security-profiles.md); message types,
+  validators and the RPC sessions come from the ocpp-ts SDK, which ships the
+  [OCA schemas](sources/sdk-ocpp-schemas.md) they are built from.
 - **Verification** — unit / Bun tests, a gocpp e2e suite, the steve-verify
   harness and a Testcontainers example ([Testing strategy](analyses/testing-strategy.md),
   [CSMS peers](entities/csms-peers.md)).
@@ -110,29 +111,28 @@ only `packages/core/src/cp/application/engine/` may assign a connector's `status
 `vendorErrorCode`, `transaction`, `transactionId` or a transaction's fields ([Charger engine](concepts/charger-engine.md#the-engine)).
 Last, [`scripts/check-file-size.ts`](../scripts/check-file-size.ts) backs ESLint's `max-lines` ratchet: non-test files stay under 800 lines, and the files already over (listed in `scripts/file-size-allowlist.json`) may not grow; the script fails on an entry for a missing file, a file over 800 lines without an entry, or a file larger than its entry, and only warns (`slack: …`) when an entry is larger than its file or still lists a file that now fits, so a split PR need not touch the allowlist (`--update` lowers or drops those entries and never raises one).
 
-| Package (`@ocpp-cp-simulator/<dir>`) | Holds                                                                                                                                                                                                   | May depend on                             |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `packages/ocpp`                      | the generated OCPP message types and validators (`src/`) and the vendored OCA schemas (`vendor/ocpp-schemas/`)                                                                                          | nothing                                   |
-| `packages/ocpp-rpc`                  | the domain-free OCPP-J frame codec and RPC endpoint (`src/`; [protocol stack](analyses/ocpp-protocol-stack.md)), portable                                                                               | ocpp                                      |
-| `packages/contracts`                 | the wire contract of the daemon (`src/`; [control plane](concepts/control-plane.md))                                                                                                                    | nothing                                   |
-| `packages/trace`                     | the log-to-trace adapter (`src/`; [trace format](concepts/trace-format.md))                                                                                                                             | nothing                                   |
-| `packages/vehicle`                   | the protocol-independent [vehicle behavior](concepts/vehicle-behavior.md) domain (`src/`): what a vehicle asks for and when, a pure function of its inputs and the instant                              | nothing                                   |
-| `packages/core`                      | the charge point and the scenario engine (`src/cp/`, `src/scenario/`), scenario templates and blueprints (`src/utils/`), the shared test helpers (`src/test/`) and the scenario JSON Schema (`schema/`) | ocpp, ocpp-rpc, contracts, trace, vehicle |
-| `packages/k6-host`                   | runs the real engine inside k6 (#1126): host polyfills, the `k6/websockets` adapter, the fleet runner (`src/`) and the bundler that builds the `engine.js` of `export-k6` (`bundle/`)                   | core, contracts                           |
-| `packages/suite`                     | the CSMS suite runner (#1164): selection, setup gate, outcomes, exit codes, output; reaches a simulator only through the `StationDriver` port ([suite](entities/suite-driver.md))                       | nothing                                   |
-| `packages/client`                    | how a UI or tool talks to a daemon or to an in-process engine (`src/interfaces/`, `src/remote/`, `src/configPort.ts`, `src/RuntimeMode.ts`, `src/sqlite/SqliteConnectorSettingsRepository.ts`)          | core, contracts, ocpp, trace              |
-| `apps/cli`                           | the CLI, the daemon, the MCP endpoint, `export-k6` and `analyze` (`src/`), and the tests that build the CLI bundle and the Tauri sidecar (`src/build/`)                                                 | every package except `apps/web`           |
-| `apps/web`                           | the browser console: components, console pages, hooks and providers (`src/data/`), store, `lib`, assets, and the jsdom test setup                                                                       | every package except `apps/cli`           |
+| Package (`@ocpp-cp-simulator/<dir>`) | Holds                                                                                                                                                                                                   | May depend on                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `packages/contracts`                 | the wire contract of the daemon (`src/`; [control plane](concepts/control-plane.md))                                                                                                                    | nothing                         |
+| `packages/trace`                     | the log-to-trace adapter (`src/`; [trace format](concepts/trace-format.md))                                                                                                                             | nothing                         |
+| `packages/vehicle`                   | the protocol-independent [vehicle behavior](concepts/vehicle-behavior.md) domain (`src/`): what a vehicle asks for and when, a pure function of its inputs and the instant                              | nothing                         |
+| `packages/core`                      | the charge point and the scenario engine (`src/cp/`, `src/scenario/`), scenario templates and blueprints (`src/utils/`), the shared test helpers (`src/test/`) and the scenario JSON Schema (`schema/`) | contracts, trace, vehicle       |
+| `packages/k6-host`                   | runs the real engine inside k6 (#1126): host polyfills, the `k6/websockets` adapter, the fleet runner (`src/`) and the bundler that builds the `engine.js` of `export-k6` (`bundle/`)                   | core, contracts                 |
+| `packages/suite`                     | the CSMS suite runner (#1164): selection, setup gate, outcomes, exit codes, output; reaches a simulator only through the `StationDriver` port ([suite](entities/suite-driver.md))                       | nothing                         |
+| `packages/client`                    | how a UI or tool talks to a daemon or to an in-process engine (`src/interfaces/`, `src/remote/`, `src/configPort.ts`, `src/RuntimeMode.ts`, `src/sqlite/SqliteConnectorSettingsRepository.ts`)          | core, contracts, trace          |
+| `apps/cli`                           | the CLI, the daemon, the MCP endpoint, `export-k6` and `analyze` (`src/`), and the tests that build the CLI bundle and the Tauri sidecar (`src/build/`)                                                 | every package except `apps/web` |
+| `apps/web`                           | the browser console: components, console pages, hooks and providers (`src/data/`), store, `lib`, assets, and the jsdom test setup                                                                       | every package except `apps/cli` |
 
 Packages are private, versionless and have no build step: each `package.json`
 exposes its sources through `"exports": { "./*": "./src/*.ts" }` (plus explicit
 entries for the few JSON files other packages import), so a specifier mirrors
 the path under `src/` — `@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint`.
 Bun, Vite and `tsc` (`moduleResolution: bundler`) read the TypeScript directly
-through the workspace links. Only `packages/ocpp-rpc` has a curated entry
-point (`src/index.ts`), and only by convention: its manifest still exports
-`"./*"`. Publishable packages with curated exports are the plan of
-[Reusable OCPP protocol stack](analyses/ocpp-protocol-stack.md)
+through the workspace links. None has a curated entry point. The OCPP model,
+codec, validators and sessions are not a workspace package any more: they are
+the `@open-ocpp-stack/ocpp-ts` dependency, which replaced `packages/ocpp` and
+`packages/ocpp-rpc` in lot 9 (#1750, #1063; see
+[Reusable OCPP protocol stack](analyses/ocpp-protocol-stack.md))
 ([#978](https://github.com/shiv3/ocpp-cp-simulator/issues/978)).
 Third-party dependencies are still declared once, in the root `package.json`.
 Each package has a composite `tsconfig.json` that extends

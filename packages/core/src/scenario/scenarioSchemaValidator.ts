@@ -18,11 +18,11 @@
  * An opt-in `strict` option (ARCH-11) additionally reports `data` keys the
  * schema does not declare for the node's type. No caller sets it yet.
  *
- * Uses the same Ajv Draft 2020-12 build (`ajv/dist/2020`) already vendored
- * for this project's generated OCPP payload schemas, with the same
- * permissive compiler options as `packages/ocpp/src/validate.ts` (allErrors so a
+ * Uses the Ajv Draft 2020-12 build (`ajv/dist/2020`), with the permissive
+ * compiler options the generated OCPP payload validators used until lot 9
+ * (#1750; the SDK validates OCPP payloads now): allErrors so a
  * single warning can list every problem, strict/strictSchema/validateFormats
- * off to match the hand-authored, non-formats-heavy schema here).
+ * off to match the hand-authored, non-formats-heavy schema here.
  */
 import Ajv2020 from "ajv/dist/2020";
 import type { ValidateFunction } from "ajv";

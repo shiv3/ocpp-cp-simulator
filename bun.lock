@@ -109,9 +109,9 @@
         "@ocpp-cp-simulator/contracts": "workspace:*",
         "@ocpp-cp-simulator/core": "workspace:*",
         "@ocpp-cp-simulator/k6-host": "workspace:*",
-        "@ocpp-cp-simulator/ocpp": "workspace:*",
         "@ocpp-cp-simulator/suite": "workspace:*",
         "@ocpp-cp-simulator/trace": "workspace:*",
+        "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.9",
       },
       "devDependencies": {
         "fast-xml-parser": "^5.12.0",
@@ -144,10 +144,9 @@
       "version": "0.0.0",
       "dependencies": {
         "@ocpp-cp-simulator/contracts": "workspace:*",
-        "@ocpp-cp-simulator/ocpp-rpc": "workspace:*",
         "@ocpp-cp-simulator/vehicle": "workspace:*",
-        "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.8",
-        "@open-ocpp-stack/ocpp-ts-soap": "0.0.1-alpha.8",
+        "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.9",
+        "@open-ocpp-stack/ocpp-ts-soap": "0.0.1-alpha.9",
       },
     },
     "packages/k6-host": {
@@ -156,20 +155,6 @@
       "dependencies": {
         "@ocpp-cp-simulator/contracts": "workspace:*",
         "@ocpp-cp-simulator/core": "workspace:*",
-      },
-    },
-    "packages/ocpp": {
-      "name": "@ocpp-cp-simulator/ocpp",
-      "version": "0.0.0",
-      "dependencies": {
-        "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.8",
-      },
-    },
-    "packages/ocpp-rpc": {
-      "name": "@ocpp-cp-simulator/ocpp-rpc",
-      "version": "0.0.0",
-      "dependencies": {
-        "@ocpp-cp-simulator/ocpp": "workspace:*",
       },
     },
     "packages/suite": {
@@ -314,10 +299,6 @@
 
     "@ocpp-cp-simulator/k6-host": ["@ocpp-cp-simulator/k6-host@workspace:packages/k6-host"],
 
-    "@ocpp-cp-simulator/ocpp": ["@ocpp-cp-simulator/ocpp@workspace:packages/ocpp"],
-
-    "@ocpp-cp-simulator/ocpp-rpc": ["@ocpp-cp-simulator/ocpp-rpc@workspace:packages/ocpp-rpc"],
-
     "@ocpp-cp-simulator/suite": ["@ocpp-cp-simulator/suite@workspace:packages/suite"],
 
     "@ocpp-cp-simulator/trace": ["@ocpp-cp-simulator/trace@workspace:packages/trace"],
@@ -336,9 +317,9 @@
 
     "@oozcitak/util": ["@oozcitak/util@12.0.0", "", {}, "sha512-DuAesQc8X0LtEiKF6/rOozub1GZtV8Ml5rQ37TjwpnZHSYKMkIGonZZgCBMGWAxyxbGvtoaTMGmWhqUnqe1tsQ=="],
 
-    "@open-ocpp-stack/ocpp-ts": ["@open-ocpp-stack/ocpp-ts@0.0.1-alpha.8", "", {}, "sha512-PHwnlyboA69lQFZ4LsivOy5qJuLNlTwYDIJg1E0REmr7VJaY5EjmMTijdv8IuM6j406hA01lxx2rbNauqIdkRQ=="],
+    "@open-ocpp-stack/ocpp-ts": ["@open-ocpp-stack/ocpp-ts@0.0.1-alpha.9", "", {}, "sha512-TBROV0FLIxmg+vvbuPSEP8vh0lg61JJ6yaPVxpdBVIhbSheHPNSR44OqaGTOqhKCBBJ/xQoyscjkCSVEJKLe4g=="],
 
-    "@open-ocpp-stack/ocpp-ts-soap": ["@open-ocpp-stack/ocpp-ts-soap@0.0.1-alpha.8", "", { "dependencies": { "fast-xml-parser": "5.12.1" }, "peerDependencies": { "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.8" } }, "sha512-cmDQwz2njYzaglyHbdwuzY2SfGRwI8NRB5oCpiz9oRw0PNysn0nyJ0owubUbP/McDXElNtWdUf6BqMOOJG7x8g=="],
+    "@open-ocpp-stack/ocpp-ts-soap": ["@open-ocpp-stack/ocpp-ts-soap@0.0.1-alpha.9", "", { "dependencies": { "fast-xml-parser": "5.12.1" }, "peerDependencies": { "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.9" } }, "sha512-Zh8Oyh0flkDXnNN3go2R5Va5LyPMGv8DeHtrbfmZMxBA85IO83gyeAZ6+ssAVCrTLQfu0xF4hWx72UPTsRX3Yw=="],
 
     "@open-ocpp-trace/core": ["@open-ocpp-trace/core@0.1.0", "https://npm.pkg.github.com/download/@open-ocpp-trace/core/0.1.0/cad243682df917fdea1fcf29884f7947c2f02c35", {}, "sha512-US6bZlqZepowCAdf6XuuEoXeI1MKBkxxaPXqbkYh+xlRBkz+unBl15gEW5mbYEmh3AXUIqh6ROzwgm9DnknWiw=="],
 

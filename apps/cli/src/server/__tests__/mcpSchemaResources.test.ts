@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CPRegistry } from "../CPRegistry";
 import { EventBus } from "../eventBus";
@@ -10,11 +11,17 @@ import {
   OCPP_SCHEMA_NOTICE,
   listOcppSchemas,
 } from "../mcp/schemaResources";
+import { SCHEMA_FILES } from "../mcp/ocppSchemaFiles";
 import { tailLogEntries } from "../mcp/tools";
 
+// The SDK's schemas/ directory, read from disk to check what the bundle-safe
+// text imports of ocppSchemaFiles.ts hold.
 const vendorDir = join(
-  __dirname,
-  "../../../../../packages/ocpp/vendor/ocpp-schemas",
+  dirname(
+    createRequire(import.meta.url).resolve(
+      "@open-ocpp-stack/ocpp-ts/schemas/manifest.json",
+    ),
+  ),
 );
 
 interface Reply {
@@ -56,7 +63,17 @@ async function rpc(method: string, params: unknown = {}): Promise<Reply> {
 }
 
 describe("OCPP schema MCP resources (#613)", () => {
-  it("lists one resource per vendored schema file plus the notice", async () => {
+  it("imports exactly the files of the SDK's schema manifest", () => {
+    const manifest = JSON.parse(
+      readFileSync(join(vendorDir, "manifest.json"), "utf8"),
+    ) as { files: Array<{ path: string }> };
+    const paths = manifest.files.map((f) =>
+      f.path.replace(/^packages\/sdk\/schemas\//, ""),
+    );
+    expect(Object.keys(SCHEMA_FILES).sort()).toEqual([...paths].sort());
+  });
+
+  it("lists one resource per SDK schema file plus the notice", async () => {
     const files = ["v16", "v201", "v21"].flatMap((v) =>
       readdirSync(join(vendorDir, v)).filter((f) => f.endsWith(".json")),
     );
@@ -80,19 +97,21 @@ describe("OCPP schema MCP resources (#613)", () => {
       readFileSync(join(vendorDir, "v21/BootNotificationRequest.json"), "utf8"),
     );
     expect(notice.uri).toBe("ocpp-schema://NOTICE");
-    expect(notice.text).toBe(readFileSync(join(vendorDir, "NOTICE"), "utf8"));
+    expect(notice.text).toBe(
+      readFileSync(join(vendorDir, "NOTICE.md"), "utf8"),
+    );
     expect(notice.text).toContain(OCPP_SCHEMA_LICENSE_URL);
   });
 
-  it("serves the vendored NOTICE verbatim, and it names the license and links it", () => {
-    const onDisk = readFileSync(join(vendorDir, "NOTICE"), "utf8");
+  it("serves the SDK's NOTICE verbatim, and it names the license and links it", () => {
+    const onDisk = readFileSync(join(vendorDir, "NOTICE.md"), "utf8");
     expect(OCPP_SCHEMA_NOTICE).toBe(onDisk);
     expect(onDisk).toContain("Open Charge Alliance");
     expect(onDisk).toContain("CC BY-ND 4.0");
     expect(onDisk).toContain("https://creativecommons.org/licenses/by-nd/4.0/");
   });
 
-  it("links the license in the description of the notice and of every schema", async () => {
+  it("names the OCA and the notice in the description of every resource", async () => {
     const res = await rpc("resources/list");
     const resources = res.result.resources as Array<{
       uri: string;
@@ -101,7 +120,7 @@ describe("OCPP schema MCP resources (#613)", () => {
     expect(resources.length).toBeGreaterThan(300);
     for (const resource of resources) {
       expect(resource.description, resource.uri).toContain(
-        OCPP_SCHEMA_LICENSE_URL,
+        "ocpp-schema://NOTICE",
       );
       expect(resource.description, resource.uri).toContain(
         "Open Charge Alliance",
@@ -109,7 +128,7 @@ describe("OCPP schema MCP resources (#613)", () => {
     }
   });
 
-  it("serves every vendored file byte for byte under a URI built from its file name", () => {
+  it("serves every SDK schema file byte for byte under a URI built from its file name", () => {
     const listed = new Map(listOcppSchemas().map((e) => [e.uri, e.text]));
     let checked = 0;
     for (const version of ["v16", "v201", "v21"]) {

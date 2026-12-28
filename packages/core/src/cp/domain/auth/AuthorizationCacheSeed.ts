@@ -25,8 +25,8 @@ export { AUTHORIZATION_CACHE_SEED_MAX, AUTHORIZATION_STATUSES };
  * `idToken` and `parentId` alike: 1.6 Part 2 §7.28 IdToken is a
  * CiString20Type (1.2, 1.5 and 1.6S use the same type); 2.x
  * IdTokenType.idToken, which groupIdToken is too, is identifierString
- * [0..36] in 2.0.1 and [0..255] in 2.1 (packages/ocpp/vendor/ocpp-schemas
- * AuthorizeRequest.json).
+ * [0..36] in 2.0.1 and [0..255] in 2.1 (the ocpp-ts SDK's
+ * schemas/v201|v21/AuthorizeRequest.json).
  */
 export function idTokenMaxLength(ocppVersion: string): number {
   if (ocppVersion === OCPP_2_1) return 255;

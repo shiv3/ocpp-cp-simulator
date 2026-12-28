@@ -107,32 +107,34 @@ export function packageLicense(
   };
 }
 
-/** The vendored OCA schemas' attribution, reused verbatim (#1052). */
+/**
+ * The OCA schemas' attribution, reused verbatim (#1052): the notice the
+ * ocpp-ts SDK ships beside them (`schemas/NOTICE.md`, ocpp-ts#500).
+ */
 export const OCA_SCHEMA_NOTICE_FILE = path.resolve(
   __dirname,
   "..",
-  "packages",
-  "ocpp",
-  "vendor",
-  "ocpp-schemas",
-  "NOTICE",
+  "node_modules",
+  "@open-ocpp-stack",
+  "ocpp-ts",
+  "schemas",
+  "NOTICE.md",
 );
 
 /**
  * The section for the OCA JSON schemas. Both bundles redistribute them
- * (validators, MCP schema resources) under CC BY-ND 4.0, which asks for the
- * attribution and the licence reference; the text is the vendored NOTICE, not
- * a paraphrase. The workspace's own packages are skipped by
- * `bundledPackages`, so the schemas never show up as a dependency.
+ * (validators, MCP schema resources) unmodified; the notice states, per
+ * version, where each set comes from and which carry CC BY-ND 4.0, which
+ * asks for the attribution and the licence reference. The text is that
+ * notice, not a paraphrase, and no single licence is claimed for all sets.
  */
 export function ocaSchemaNoticeSection(
   noticeFile = OCA_SCHEMA_NOTICE_FILE,
 ): string {
   return [
     "=".repeat(78),
-    "Open Charge Alliance OCPP JSON Schemas (vendored)",
-    "License: CC-BY-ND-4.0",
-    "Repository: https://creativecommons.org/licenses/by-nd/4.0/",
+    "Open Charge Alliance OCPP JSON Schemas (shipped by @open-ocpp-stack/ocpp-ts)",
+    "License: per version, as the notice below states",
     "",
     readFileSync(noticeFile, "utf-8").trimEnd(),
     "",

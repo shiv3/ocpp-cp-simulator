@@ -21,11 +21,7 @@ const maxLines = (max) => [
   "error",
   { max, skipBlankLines: false, skipComments: false },
 ];
-const sizeIgnores = [
-  "packages/ocpp/src/**",
-  "**/__tests__/**",
-  "**/*.test.{ts,tsx}",
-];
+const sizeIgnores = ["**/__tests__/**", "**/*.test.{ts,tsx}"];
 
 // Flat config (ESLint 9). Port of the old .eslintrc.cjs: same recommended sets,
 // same custom rules, same per-path overrides.

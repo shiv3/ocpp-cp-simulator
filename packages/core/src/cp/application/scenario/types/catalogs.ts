@@ -38,8 +38,8 @@ export const RESPONSE_OVERRIDE_ACTIONS = [
 ] as const;
 
 /** Statuses valid for each responseOverride action's `{ status }`
- *  CALLRESULT, per this repo's generated OCPP 1.6 response types
- *  (packages/ocpp/src/v16/types/*-response.ts). Keeps editor UI from offering
+ *  CALLRESULT, per the OCPP 1.6 response types of the ocpp-ts SDK
+ *  (`@open-ocpp-stack/ocpp-ts/model/v16`). Keeps editor UI from offering
  *  schema-invalid action/status combinations. */
 export const RESPONSE_OVERRIDE_STATUSES: Record<
   (typeof RESPONSE_OVERRIDE_ACTIONS)[number],

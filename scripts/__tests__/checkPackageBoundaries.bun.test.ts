@@ -100,28 +100,6 @@ describe("package boundaries on synthetic input", () => {
     expect(hasFailures(r)).toBe(true);
   });
 
-  it("keeps ocpp-rpc free of the simulator: only ocpp may be imported (#978)", () => {
-    const r = checkBoundaries(
-      snapshot({
-        "packages/ocpp-rpc/src/a.ts": [
-          'import { x } from "@ocpp-cp-simulator/core/cp/b";',
-          'import { y } from "@ocpp-cp-simulator/ocpp/c";',
-          "export const z = x + y;",
-        ].join("\n"),
-        "packages/core/src/cp/b.ts": "export const x = 1;",
-        "packages/ocpp/src/c.ts": "export const y = 1;",
-      }),
-    );
-    expect(r.violations.map((v) => [v.group, v.file, v.target])).toEqual([
-      [
-        "ocpp-rpc → core",
-        "packages/ocpp-rpc/src/a.ts",
-        "packages/core/src/cp/b.ts",
-      ],
-    ]);
-    expect(hasFailures(r)).toBe(true);
-  });
-
   it("catches a type-only forbidden edge, in every spelling", () => {
     const r = checkBoundaries(
       snapshot({
@@ -527,9 +505,9 @@ describe("package manifests", () => {
       },
       trace: { name: "trace", private: false, exports: undefined },
     });
-    m.delete("ocpp");
+    m.delete("contracts");
     expect(run(m)).toEqual([
-      "packages/ocpp/package.json is missing",
+      "packages/contracts/package.json is missing",
       'packages/trace/package.json: name is "trace", expected "@ocpp-cp-simulator/trace"',
       'packages/trace/package.json: "private" must be true',
       'packages/trace/package.json: a package needs an "exports" map',
@@ -623,7 +601,7 @@ describe("layer direction inside src/cp (#571)", () => {
       ),
     ).toBeNull();
     expect(
-      layerViolationOf(`${cp}/domain/x.ts`, "packages/ocpp/src/y.ts"),
+      layerViolationOf(`${cp}/domain/x.ts`, "packages/contracts/src/y.ts"),
     ).toBeNull();
   });
 
@@ -634,7 +612,7 @@ describe("layer direction inside src/cp (#571)", () => {
       `${cp}/shared/x.ts`,
       `${kernel}/adapters/v16.ts`,
       "packages/core/src/utils/y.ts",
-      "packages/ocpp/src/y.ts",
+      "packages/contracts/src/y.ts",
     ]) {
       expect(layerViolationOf(`${kernel}/a.ts`, to)).not.toBeNull();
     }

@@ -7,8 +7,8 @@ sources:
   - "issue #611"
   - packages/core/src/cp/shared/ReconnectPolicy.ts
   - "issue #609"
-  - packages/ocpp/src/ (generated from packages/ocpp/vendor/ocpp-schemas)
-  - packages/ocpp/vendor/ocpp-schemas/NOTICE
+  - packages/core/src/cp/shared/ocppSchemaSets.ts (the SDK's schema sets)
+  - packages/core/src/cp/shared/ocppPayloads.ts (the SDK's validators)
   - README.md (SOAP section)
   - packages/core/src/cp/infrastructure/transport/soap/soapCallbackUrl.ts
   - packages/core/src/cp/infrastructure/transport/soap/soapRequestQueue.ts (SOAP transaction message retries)
@@ -29,7 +29,7 @@ sources:
   - docs/examples/scenarios/all-cases.json
   - e2e/README.md
 related:
-  - ../sources/vendored-ocpp-schemas.md
+  - ../sources/sdk-ocpp-schemas.md
   - ../analyses/ocpp-protocol-stack.md
   - ../entities/csms-peers.md
   - ../entities/cli.md
@@ -56,11 +56,13 @@ updated: 2026-12-28
 | OCPP 1.5   | OCPP-S                           | `OCPP-1.5`   | send-only            | ✅ bidirectional |                                                                             |
 | OCPP 1.6S  | OCPP-S                           | `OCPP-1.6S`  | send-only            | ✅ bidirectional | Full 1.6 message set incl. TriggerMessage and charging profiles             |
 
-Message types and validators for the JSON versions are generated from the
-[vendored OCA schemas](../sources/vendored-ocpp-schemas.md). The OCPP-J frame
-codec and the 1.6 / 2.x CALLERROR code tables come from the domain-free
-`packages/ocpp-rpc`; where the rest of the stack lives and how it is being
-extracted is in [Reusable OCPP protocol stack](../analyses/ocpp-protocol-stack.md).
+Message types, validators, the OCPP-J frame codec, the CALLERROR code tables
+and the RPC sessions of the JSON versions are the ocpp-ts SDK's
+(`@open-ocpp-stack/ocpp-ts`), built from the
+[OCA schemas it ships](../sources/sdk-ocpp-schemas.md); the simulator's own
+`packages/ocpp` and `packages/ocpp-rpc` were retired in lot 9 (#1750). How the
+station sits on the SDK is in
+[Reusable OCPP protocol stack](../analyses/ocpp-protocol-stack.md).
 
 On 2.0.1 and 2.1, `SetVariableMonitoring`, `ClearVariableMonitoring`,
 `GetMonitoringReport`, `SetMonitoringLevel` and `SetMonitoringBase` act on a
@@ -1662,7 +1664,7 @@ An inbound CALL on a 2.x charge point whose payload fails the request schema of 
 
 Before #1749 the first row answered `FormatViolation`, a format broken answered `PropertyConstraintViolation`, and a 2.x CALL with a malformed `date-time` reached its handler: admission did not check formats.
 
-The description names the action and the failing properties, cut to 255 characters (Part 4 §4.2.3). The check runs after the [inbound gate](call-precedence.md), so an inbound policy, response override or scenario rule still owns a malformed CALL. The code is classified against the request schema of the station's own version (the 2.1 schema on a 2.1 station, so a 2.1-only action gets the right code too, #750). Code: `codec/validateV2x.ts`, over `payloadViolation` of `packages/ocpp/src/validate.ts` (shared with 1.6J).
+The description names the action and the failing properties, cut to 255 characters (Part 4 §4.2.3). The check runs after the [inbound gate](call-precedence.md), so an inbound policy, response override or scenario rule still owns a malformed CALL. The code is classified against the request schema of the station's own version (the 2.1 schema on a 2.1 station, so a 2.1-only action gets the right code too, #750). Code: `codec/validateV2x.ts`, over `payloadViolation` of `packages/core/src/cp/shared/ocppPayloads.ts` (shared with 1.6J).
 
 ## Inbound CS→CP request validation
 

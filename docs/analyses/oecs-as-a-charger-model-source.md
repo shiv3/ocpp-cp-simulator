@@ -18,7 +18,7 @@ related:
   - ../concepts/charger-presets.md
   - fleet-load-and-observability-roadmap.md
   - ../sources/github-issues.md
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 # OECS as a charger model source
@@ -345,8 +345,8 @@ factor of 1000 on some real documents.
 
 ## Validation and licensing
 
-OECS is MIT, so unlike [`packages/ocpp/vendor/ocpp-schemas/`](../../packages/ocpp/vendor/ocpp-schemas/)
-(CC BY-ND, verbatim-only) the schema may be vendored and adapted — **provided the
+OECS is MIT, so unlike the [OCA JSON schemas](../sources/sdk-ocpp-schemas.md)
+(redistributed verbatim only) the schema may be vendored and adapted — **provided the
 copyright and permission notices travel with it.** MIT requires them in copies and
 in substantial portions, so vendoring the bundles is a two-file step: the schema
 files and OECS's own `LICENSE.md` beside them, with a `NOTICE` line naming the

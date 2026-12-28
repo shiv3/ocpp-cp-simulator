@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   MEASURANDS_V16,
@@ -12,10 +13,16 @@ import { SCHEMA_SETS, schemaOf, type SchemaSet } from "../ocppSchemaSets";
 /**
  * Lot 9d (#1750) reads the OCA schemas from the SDK's sets where it read the
  * records `packages/ocpp` generated from the vendored files. These rows hold
- * the two to the same bytes and the values derived from them to the ones the
- * generated records gave (measured on the lot 9c branch: identical).
+ * the sets to the schema files the SDK ships verbatim (`schemas/`, the files
+ * the simulator vendored until lot 9d, byte for byte), and the values derived
+ * from them to the ones the generated records gave (measured on the lot 9c
+ * branch: identical).
  */
-const VENDOR = join(__dirname, "../../../../../ocpp/vendor/ocpp-schemas");
+const VENDOR = dirname(
+  createRequire(import.meta.url).resolve(
+    "@open-ocpp-stack/ocpp-ts/schemas/manifest.json",
+  ),
+);
 
 const SETS: Array<[keyof typeof SCHEMA_SETS, string, string]> = [
   ["V16", "v16", "OCPP-1.6J"],
@@ -23,8 +30,8 @@ const SETS: Array<[keyof typeof SCHEMA_SETS, string, string]> = [
   ["V21", "v21", "OCPP-2.1"],
 ];
 
-/** The vendored file of `action`'s `kind` payload, by the OCA's names. */
-function vendored(dir: string, kind: keyof SchemaSet, action: string): string {
+/** The shipped file of `action`'s `kind` payload, by the OCA's names. */
+function shipped(dir: string, kind: keyof SchemaSet, action: string): string {
   if (dir === "v16") {
     return kind === "request" ? `${action}.json` : `${action}Response.json`;
   }
@@ -34,7 +41,7 @@ function vendored(dir: string, kind: keyof SchemaSet, action: string): string {
 
 describe("the SDK's schema sets", () => {
   for (const [key, dir] of SETS) {
-    it(`hold every vendored ${dir} schema, and only those, as parsed`, () => {
+    it(`hold every shipped ${dir} schema, and only those, as parsed`, () => {
       const set = SCHEMA_SETS[key];
       const files = new Set(
         readdirSync(join(VENDOR, dir)).filter((f) => f.endsWith(".json")),
@@ -42,7 +49,7 @@ describe("the SDK's schema sets", () => {
       const seen = new Set<string>();
       for (const kind of ["request", "response", "send"] as const) {
         for (const action of Object.keys(set[kind])) {
-          const file = vendored(dir, kind, action);
+          const file = shipped(dir, kind, action);
           seen.add(file);
           expect(
             schemaOf(set, kind, action),

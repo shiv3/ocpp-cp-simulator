@@ -29,8 +29,7 @@
   "references": [
     { "path": "../../packages/contracts" },
     { "path": "../../packages/core" },
-    { "path": "../../packages/k6-host" },
-    { "path": "../../packages/ocpp" }
+    { "path": "../../packages/k6-host" }
   ],
   "include": [
     "**/*.ts",

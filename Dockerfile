@@ -60,8 +60,6 @@ WORKDIR /app
 # package.json to match bun.lock, so the manifests come first and the install
 # layer stays cached until one of them (or the lockfile) changes.
 COPY package.json bun.lock bunfig.toml ./
-COPY packages/ocpp/package.json ./packages/ocpp/package.json
-COPY packages/ocpp-rpc/package.json ./packages/ocpp-rpc/package.json
 COPY packages/contracts/package.json ./packages/contracts/package.json
 COPY packages/trace/package.json ./packages/trace/package.json
 COPY packages/k6-host/package.json ./packages/k6-host/package.json
@@ -104,9 +102,10 @@ RUN --mount=type=secret,id=github_token \
 # resolves each reference at build time, so the files must be present or
 # `bun run build` fails with "Tsconfig not found" — which is how the v0.7.11
 # image never built. Only that tsconfig is needed from scripts/, not the bench
-# code. Everything a package imports (the vendored OCA schemas under
-# packages/ocpp/vendor, the scenario schema under packages/core/schema) lives
-# inside its package, so copying the two directories is the whole list; the
+# code. Everything a package imports (the scenario schema under
+# packages/core/schema; the OCA schemas come with the ocpp-ts SDK in
+# node_modules) lives inside its package, so copying the two directories is
+# the whole list; the
 # hand-maintained per-directory COPY lines of the source-based image are gone.
 COPY index.html ./
 COPY vite.config.ts tsconfig.json tsconfig.base.json tsconfig.node.json ./

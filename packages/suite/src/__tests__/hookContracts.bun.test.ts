@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { HOOK_CONTRACTS, hookAction } from "../hookContracts";
 import { HOOK_NAMES, parseProfile, profilePrerequisite } from "../profile";
 import { template } from "./fakeDriver";
@@ -60,7 +60,12 @@ describe("hook contracts", () => {
   });
 
   it("name fields the call's schema has", () => {
-    const dir = join(import.meta.dir, "../../../ocpp/vendor/ocpp-schemas");
+    const dir = dirname(
+      Bun.resolveSync(
+        "@open-ocpp-stack/ocpp-ts/schemas/manifest.json",
+        import.meta.dir,
+      ),
+    );
     for (const [name, c] of Object.entries(HOOK_CONTRACTS)) {
       const fields = [...(c.templateChooses ?? []), ...(c.csmsChooses ?? [])];
       if (fields.length === 0) continue;

@@ -21,7 +21,7 @@ related:
   - open-ev-directory.md
   - ../concepts/operational-timeline.md
   - ../concepts/charging-sessions.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Web console (browser UI)
@@ -1817,8 +1817,8 @@ Rules:
   [desktop app](desktop-app.md) (`frontendDist` and the `web-console/`
   resource) carry it with no extra step; `scripts/verify-cli-tarball.sh` fails
   a tarball whose `dist/` lacks it (#857). The file ends with the attribution
-  of the vendored OCA JSON schemas (CC BY-ND 4.0), the text of
-  `packages/ocpp/vendor/ocpp-schemas/NOTICE` verbatim, which the same script
+  of the OCA JSON schemas, the text of the ocpp-ts SDK's
+  `schemas/NOTICE.md` verbatim (it states the license of each set), which the same script
   checks in `dist/` and in `dist-cli/` (#1052).
 - The package is pinned exactly in `package.json` (`0.8.0`, as `@noble/curves`
   is): it is young, so bump it on purpose.

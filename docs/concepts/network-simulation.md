@@ -345,13 +345,20 @@ next connection back is the caller's, not the link's.
 
 On OCPP 1.6, `OCPPWebSocket` runs an ocpp-ts session on each open socket
 (`ws/stationSession.ts`, #1054). The session sits above the station's
-controller: the controller releases each inbound frame to the session, which
-claims it and hands it to the station a few microtasks later; what the session
-writes goes through the same controller (`writeThroughSim` in
-`ws/connectionOpener.ts`), so the rules, faults and caps apply to both. The
-station's own frames still go to the controller directly, synchronously, with
-their settlements. Until each action moves to the session, the station
-correlates every 1.6 action. 2.0.1 and 2.1 have no session yet (lot 6).
+controller: the controller releases each inbound frame to the session, and
+what the session writes goes through the same controller (the opener's
+`write` hook), so the rules, faults and caps apply to both. The station's own
+frames still go to the controller directly, synchronously, with their
+settlements.
+
+The session correlates the actions in `SESSION_ACTIONS_V16`
+(`v16/sessionCallsV16.ts`), Heartbeat first. Their CALLs still leave through
+the station's serial queue, one at a time, but the session correlates the
+reply and times the CALL out after 30 s of the station's clock. The reply is
+logged, observed and offered to the interceptor before the session reads it
+(`ws/sessionCalls.ts`). Every other frame the session claims and hands to the
+station a few microtasks later, for the station's own correlation. 2.0.1 and
+2.1 have no session yet (lot 6).
 
 ## Documented limitations
 

@@ -659,11 +659,14 @@ Three OCPP 2.0.1 templates that use the `stationOption` node to set a [station o
 length of the run, tagged `station-option` and left out of the default set: `suite run --tag station-option --ocpp-version
 OCPP-2.0.1` runs them. Each one fails when the option was not in force, so a pass shows the option took effect.
 
-| Template id                                   | Option                      | Fails when                                                                  | `specRefs`               |
-| --------------------------------------------- | --------------------------- | --------------------------------------------------------------------------- | ------------------------ |
-| `station-option-boot-every-reconnect-201`     | `boot.onReconnect: always`  | no BootNotification follows the reconnect                                   | `B01.FR.01`              |
-| `station-option-switch-mid-run-201`           | `boot.onReconnect: always`  | no BootNotification follows the switch made in the middle of the run        | `B01.FR.01`              |
-| `station-option-reservation-lost-on-boot-201` | `reservations.lostOn: boot` | the connector does not return to Available after the reboot (kept Reserved) | `B01.FR.13`, `B11.FR.05` |
+| Template id                                   | Option                      | Fails when                                                                                        |
+| --------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------- |
+| `station-option-boot-every-reconnect-201`     | `boot.onReconnect: always`  | no BootNotification follows the reconnect                                                         |
+| `station-option-switch-mid-run-201`           | `boot.onReconnect: always`  | no BootNotification follows the switch made in the middle of the run                              |
+| `station-option-reservation-lost-on-boot-201` | `reservations.lostOn: boot` | the wait for Available after the reboot times out (the reservation was kept), which fails the run |
+
+They carry no `specRefs`: the requirements they exercise (`B01.FR.01`, `B01.FR.13`, `B11.FR.05`) bind the station, not the
+CSMS, and the spec coverage table counts CSMS-side requirements only.
 
 The first two need the connection to drop and come back (cut it from the CSMS side or with a manual-disconnect rule); the
 third needs the CSMS to send a ReserveNow for EVSE 1.

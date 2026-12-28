@@ -286,11 +286,13 @@ export const SIDE_STEPS: Readonly<Record<string, (rig: Rig) => Promise<void>>> =
     "station-option-switch-mid-run-201": async (rig) => {
       await new Promise((r) => setTimeout(r, 600));
       rig.csms.dropConnection();
-      const deadline = Date.now() + 20_000;
+      // Without the option in force (the run negative) the wait ends at the
+      // deadline and the drop comes anyway: the template judges what follows.
+      const deadline = Date.now() + 8_000;
       while (
-        rig.cp.stationOptions.view().options.boot.onReconnect !== "always"
+        rig.cp.stationOptions.view().options.boot.onReconnect !== "always" &&
+        Date.now() < deadline
       ) {
-        if (Date.now() > deadline) throw new Error("the option was not set");
         await new Promise((r) => setTimeout(r, 20));
       }
       await new Promise((r) => setTimeout(r, 600));

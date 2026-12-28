@@ -13,7 +13,6 @@
   "maxDurationSeconds": 400,
   "ocppVersions": ["2.0.1"],
   "tags": ["station-option"],
-  "specRefs": ["B01.FR.13", "B11.FR.05"],
   "csmsExpectations": {
     "tokens": {
       "CERT-RES03": "valid"

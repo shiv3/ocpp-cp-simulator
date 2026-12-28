@@ -92,8 +92,9 @@ function failClaimed(exchange: ClosableExchange, error: unknown): void {
   try {
     exchange.fail(error);
   } catch {
-    // The CALLERROR could not be written either: abandoned below.
-  } finally {
-    if (exchange.state === "open") exchange.abandon();
+    // Not an answer either: abandoned below.
   }
+  // `CallExchange.fail` closes it; anything else that left it open is
+  // abandoned here, so the CALL is never held with nobody to answer it.
+  if (exchange.state === "open") exchange.abandon();
 }

@@ -226,14 +226,9 @@ export class InboundCallsV201 {
       // follow-up CALLs other code sends meanwhile. `Promise.resolve`
       // adopts any thenable, including one whose `then` returns nothing.
       if (isThenable(handled)) {
-        Promise.resolve(handled)
-          .then(finish, fail)
-          .catch((error: unknown) =>
-            this._logger.error(
-              `[v2.0.1] Error answering ${action}: ${error}`,
-              LogType.OCPP,
-            ),
-          );
+        // An answer that could not be written (`finish` threw) leaves the
+        // exchange open: it fails as a handler would, so it always closes.
+        Promise.resolve(handled).then(finish, fail).catch(fail);
         return;
       }
       finish(handled);

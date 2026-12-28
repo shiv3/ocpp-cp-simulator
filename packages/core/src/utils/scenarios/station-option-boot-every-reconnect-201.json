@@ -1,0 +1,151 @@
+{
+  "schemaVersion": "1.18",
+  "id": "station-option-boot-every-reconnect-201",
+  "name": "Station option (2.0.1): boots at every reconnect",
+  "description": "Sets the station option boot.onReconnect to always for the length of the run, waits for the connection to drop (cut it from the CSMS side, or with a manual-disconnect rule of the network simulation) and to come back, then waits for Available. Passes when the station sends a BootNotification after the reconnect: a station of the default setting resumes without one (OCPP-J Part 4 5.4), so a run that sees none shows the option was not in force. Opt-in: tag station-option, not part of the default suite set.",
+  "targetType": "connector",
+  "targetId": 1,
+  "trigger": {
+    "type": "manual"
+  },
+  "defaultExecutionMode": "oneshot",
+  "enabled": true,
+  "maxDurationSeconds": 200,
+  "ocppVersions": ["2.0.1"],
+  "tags": ["station-option"],
+  "csmsExpectations": {
+    "calls": [],
+    "simulatorSteps": [
+      {
+        "command": "disconnect",
+        "node": "wait-down",
+        "note": "or drop the WebSocket from the CSMS side"
+      },
+      {
+        "command": "connect",
+        "node": "wait-up"
+      }
+    ],
+    "note": "No CSMS call; the connection must drop and come back, and the CSMS must accept the BootNotification that follows."
+  },
+  "nodes": [
+    {
+      "id": "start-1",
+      "type": "start",
+      "data": {
+        "label": "Start",
+        "triggerOn": "connect"
+      },
+      "position": {
+        "x": 400,
+        "y": 50
+      }
+    },
+    {
+      "id": "set-boot",
+      "type": "stationOption",
+      "data": {
+        "label": "Boot at every reconnect",
+        "option": "boot.onReconnect",
+        "value": "always"
+      },
+      "position": {
+        "x": 400,
+        "y": 150
+      }
+    },
+    {
+      "id": "wait-down",
+      "type": "connectionTrigger",
+      "data": {
+        "label": "Wait for the connection to drop",
+        "event": "disconnected",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 250
+      }
+    },
+    {
+      "id": "wait-up",
+      "type": "connectionTrigger",
+      "data": {
+        "label": "Wait for the reconnect",
+        "event": "connected",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 350
+      }
+    },
+    {
+      "id": "wait-available",
+      "type": "statusTrigger",
+      "data": {
+        "label": "Wait for Available again",
+        "targetStatus": "Available",
+        "timeout": 60
+      },
+      "position": {
+        "x": 400,
+        "y": 450
+      }
+    },
+    {
+      "id": "end-1",
+      "type": "end",
+      "data": {
+        "label": "End"
+      },
+      "position": {
+        "x": 400,
+        "y": 550
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "start-1",
+      "target": "set-boot"
+    },
+    {
+      "id": "e2",
+      "source": "set-boot",
+      "target": "wait-down"
+    },
+    {
+      "id": "e3",
+      "source": "wait-down",
+      "target": "wait-up"
+    },
+    {
+      "id": "e4",
+      "source": "wait-up",
+      "target": "wait-available"
+    },
+    {
+      "id": "e5",
+      "source": "wait-available",
+      "target": "end-1"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "boot-after-reconnect",
+      "type": "ocpp_sent",
+      "action": "BootNotification",
+      "description": "A BootNotification is sent after the reconnect (boot.onReconnect: always); the station of the default setting resumes without one"
+    },
+    {
+      "id": "boot-accepted",
+      "type": "response_status",
+      "action": "BootNotification",
+      "direction": "sent",
+      "status": "Accepted",
+      "description": "The CSMS accepts the BootNotification of the reconnect"
+    }
+  ]
+}

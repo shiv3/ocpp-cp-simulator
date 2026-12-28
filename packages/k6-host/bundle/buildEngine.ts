@@ -8,7 +8,10 @@
 // registries (1.2 MB) or the SDK's 2.x schema sets (0.9 MB), X.509 / ASN.1
 // (0.5 MB), the SOAP transport and its XML parser (0.1 MB) or the Node `ws`
 // client, so they are replaced by stubs that fail loudly if used, except the
-// schema sets, which are empty.
+// schema sets, which are empty. The same holds for the rest of the OCPP 2.x side
+// (the message handler, the 2.1 registry, both payload checks), for the SQLite
+// repositories (a k6 VU has no database) and for zod's JSON Schema generation.
+import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -78,38 +81,70 @@ export async function buildEngine(
           };
         },
       );
-      // Wire rules (`chargerCapabilities.faults`, the frameRule node) are not
-      // part of the k6 engine: a station that asks for them is refused.
-      build.onLoad(
-        {
-          filter:
-            /packages\/core\/src\/cp\/domain\/charge-point\/wireFaults\.ts$/,
-        },
-        (args) => {
-          stubbed.add(relative(repoRoot, args.path));
-          return {
-            contents: `
-const NO = "wire rules are not available in the k6 engine";
-export class WireFaultsError extends Error {
-  constructor(message) { super("chargerCapabilities.faults: " + message); this.name = "WireFaultsError"; }
-}
-export const wireFaultsProblem = (faults) => (Array.isArray(faults) && faults.length === 0 ? null : NO);
-export class WireFaults {
-  constructor(faults) { if (faults.length > 0) throw new WireFaultsError(NO); }
-  get armedCount() { return 0; }
-  install() {}
-  arm() { throw new WireFaultsError(NO); }
-  disarm() { return 0; }
-  release() { return 0; }
-}`,
-            loader: "js",
-          };
-        },
-      );
       build.onResolve({ filter: leanRe }, (args) => {
         stubbed.add(args.path);
         return { path: join(here, "stubs/lean.js") };
       });
+      // The OCPP 2.x handler, registry and payload checks: a k6 VU is 1.6J.
+      build.onLoad(
+        {
+          filter:
+            /packages\/core\/src\/cp\/infrastructure\/transport\/(OCPPMessageHandlerV201|v21\/inboundRegistryV21|codec\/validateV201|codec\/validateV21)\.ts$/,
+        },
+        (args) => {
+          stubbed.add(relative(repoRoot, args.path));
+          return {
+            contents: readFileSync(join(here, "stubs/ocpp2.js"), "utf8"),
+            loader: "js",
+          };
+        },
+      );
+      // No database in k6 (`createChargePoint` gets none, so every repository
+      // is a no-op): the SQLite repositories are only built for a database.
+      build.onLoad(
+        {
+          filter:
+            /packages\/core\/src\/cp\/infrastructure\/persistence\/Sqlite(AuthorizationCache|Certificate|ConfigurationOverride|ConnectorRuntime|ConnectorSettings|DisplayMessage|EngineState|LocalAuthList|Modem|PendingMessage|VariableMonitor)Repository\.ts$/,
+        },
+        (args) => {
+          stubbed.add(relative(repoRoot, args.path));
+          const name = args.path.replace(/^.*\/([^/]+)\.ts$/, "$1");
+          return {
+            contents: `export class ${name} { constructor() { throw new Error("${name}: the k6 engine has no database"); } }`,
+            loader: "js",
+          };
+        },
+      );
+      // zod's JSON Schema generation (`z.toJSONSchema`, `~standard.jsonSchema`)
+      // is for the control-plane schema build, not for a station. The two
+      // factories only create the method; calling it fails.
+      build.onLoad(
+        {
+          filter:
+            /node_modules\/zod\/v4\/core\/(to-json-schema|json-schema-processors)\.js$/,
+        },
+        (args) => {
+          stubbed.add(relative(repoRoot, args.path));
+          const names = new Bun.Transpiler({ loader: "js" }).scan(
+            readFileSync(args.path, "utf8"),
+          ).exports;
+          const factories = new Set([
+            "createToJSONSchemaMethod",
+            "createStandardJSONSchemaMethod",
+          ]);
+          const fail = `(() => { throw new Error("JSON Schema generation is not available in the k6 engine"); })`;
+          return {
+            contents: names
+              .map((n) =>
+                factories.has(n)
+                  ? `export const ${n} = () => ${fail};`
+                  : `export const ${n} = ${fail};`,
+              )
+              .join("\n"),
+            loader: "js",
+          };
+        },
+      );
       build.onResolve({ filter: /\/transport\/soap$/ }, (args) => {
         stubbed.add(args.path);
         return { path: join(here, "stubs/soap.js") };

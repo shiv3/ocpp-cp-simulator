@@ -13,6 +13,7 @@
   "scenarioNodes.title.rawFrame": "Trame brute (expert)",
   "scenarioNodes.title.stationReboot": "Redémarrer la borne",
   "scenarioNodes.title.frameRule": "Règle de trame",
+  "scenarioNodes.title.stationOption": "Option de la borne",
   "scenarioNodes.title.externalLimit": "Limite externe",
   "scenarioNodes.title.remoteStartTrigger": "Déclencheur de démarrage à distance",
   "scenarioNodes.title.remoteStopTrigger": "Déclencheur d’arrêt à distance",

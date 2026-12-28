@@ -1,11 +1,18 @@
 // Split out of OCPPWebSocket (#877): reaches the socket only through `host`.
 import { LogType } from "../../../shared/Logger";
 import { nextReconnectDelayMs } from "../../../shared/ReconnectPolicy";
-import type { DisconnectRuleType } from "../network-sim";
+import type { CloseCause, DisconnectRuleType } from "../network-sim";
+import type {
+  ReconnectControl,
+  SocketClose,
+} from "../../../domain/transport/ChargePointSocket";
 import { realClock, type SimClock } from "../../../shared/clock";
 import type { OcppWebSocketHost } from "./socketHost";
 
-export class ReconnectScheduler {
+export class ReconnectScheduler implements ReconnectControl {
+  /** When the armed timer is due. */
+  private dueAt = 0;
+
   constructor(private readonly host: OcppWebSocketHost) {}
 
   /** The station's clock; the platform's for a host that carries none. */
@@ -109,6 +116,52 @@ export class ReconnectScheduler {
       delayMs: actualDelay,
     };
 
+    this.arm(actualDelay);
+  }
+
+  /** Go on with the attempts of a station of a snapshot. */
+  public reconnectIn(
+    attempts: number,
+    delayMs: number,
+    onopen: () => void,
+    onclose: (ev: SocketClose, cause: CloseCause) => void,
+  ): void {
+    if (this.host.disposed) return;
+    this.host.onOpenCallback = onopen;
+    this.host.onCloseCallback = onclose;
+    this.host.isManualDisconnect = false;
+    this.host.reconnectAttempts = attempts;
+    if (this.host.linkBlockedReason !== null) {
+      this.host.resumeOnLinkRestore = true;
+      return;
+    }
+    if (this.host.reconnectTimer) {
+      this.clock.clearTimeout(this.host.reconnectTimer);
+    }
+    this.host.logger.info(
+      `Reconnecting in ${delayMs / 1000}s, from a snapshot`,
+      LogType.WEBSOCKET,
+    );
+    this.arm(delayMs);
+  }
+
+  public linkState(): ReturnType<ReconnectControl["linkState"]> {
+    const { host } = this;
+    const now = this.clock.now();
+    const state = { attempts: host.reconnectAttempts, dueAt: now };
+    if (host.reconnectTimer) {
+      return { ...state, link: "waiting", dueAt: this.dueAt };
+    }
+    if (host.isConnected()) return { ...state, link: "open" };
+    const wanted =
+      host.linkBlockedReason !== null
+        ? host.resumeOnLinkRestore
+        : host.ws !== null && !host.isManualDisconnect;
+    return { ...state, link: wanted ? "waiting" : "off" };
+  }
+
+  private arm(actualDelay: number): void {
+    this.dueAt = this.clock.now() + actualDelay;
     this.host.reconnectTimer = this.clock.setTimeout(() => {
       this.host.reconnectTimer = null;
 

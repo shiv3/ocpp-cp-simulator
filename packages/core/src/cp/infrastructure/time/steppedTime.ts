@@ -26,7 +26,10 @@ export type SteppedStation = Pick<
   | "isWebSocketConnected"
   | "callsAwaitingAnswer"
   | "onWireFrame"
->;
+> & {
+  /** Tells when the station decided what becomes of a CALL it received. */
+  readonly events?: Pick<ChargePoint["events"], "on">;
+};
 
 export interface SteppedAdvance {
   /** Milliseconds of simulated time, 0 or more (0: run what is due now). */
@@ -60,7 +63,7 @@ export interface SteppedAdvanceOptions {
 /** What a station is still busy with. */
 export interface SteppedOutstanding {
   readonly cpId: string;
-  /** `outbound`: a CALL the station sent; `inbound`: a CALL it received and has not answered; `connect`: a handshake. */
+  /** `outbound`: a CALL the station sent; `inbound`: a CALL it received and has not decided how to answer; `connect`: a handshake. */
   readonly direction: "outbound" | "inbound" | "connect";
   readonly messageId: string;
   readonly action: string;
@@ -116,7 +119,7 @@ interface Entry extends SteppedOutstanding {
 export class SteppedTime {
   readonly clock: VirtualClock;
   private readonly stations = new Map<string, SteppedStation>();
-  /** Unanswered inbound CALLs per station, by message id. */
+  /** Undecided inbound CALLs per station, by message id. */
   private readonly inbound = new Map<string, Map<string, Tracked>>();
   /** Sent CALLs' actions and times per station, by message id. */
   private readonly outbound = new Map<string, Map<string, Tracked>>();
@@ -131,6 +134,7 @@ export class SteppedTime {
   private readonly active = new Set<string>();
   /** Budgets each outstanding item has used up, by key. */
   private readonly strikes = new Map<string, number>();
+  private readonly listening = new WeakMap<SteppedStation, () => void>();
   private giveUpAfter = GIVE_UP_AFTER;
   private ignored: ReadonlySet<string> = new Set();
   private sentFrames = 0;
@@ -163,9 +167,11 @@ export class SteppedTime {
     return this.clock.scoped(cpId);
   }
 
-  /** Track a station's frames for the quiet check. Returns the way to stop. */
+  /** Track a station's frames for the quiet check. Returns the way to stop.
+   *  Again for the same station: it takes its id back from a newer one. */
   attach(station: SteppedStation): () => void {
     const id = station.id;
+    this.listening.get(station)?.();
     this.stations.set(id, station);
     this.active.add(id);
     const inbound = new Map<string, Tracked>();
@@ -194,8 +200,21 @@ export class SteppedTime {
       }
       this.notify();
     });
-    return () => {
+    // Decided is settled: a CALL left unanswered on purpose gets no frame, and
+    // an answer held back goes out by a timer of this clock.
+    const offDecided = station.events?.on(
+      "incomingCallCompleted",
+      ({ messageId }) => {
+        if (inbound.delete(messageId ?? "")) this.notify();
+      },
+    );
+    const stopListening = (): void => {
       off();
+      offDecided?.();
+    };
+    this.listening.set(station, stopListening);
+    return () => {
+      stopListening();
       // A newer station under the same id owns the entries now.
       if (this.stations.get(id) === station) {
         this.stations.delete(id);

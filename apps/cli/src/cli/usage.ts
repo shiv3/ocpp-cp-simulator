@@ -318,6 +318,12 @@ Options:
   --rpc-rate-limit <n>     Control-plane calls per second one Socket.IO
                            connection may make (default 100). For a program
                            that drives many stations with --time-mode stepped.
+  --log-max-lines-per-cp <n>
+                           Keep the newest <n> log lines of a charge point in
+                           memory (default 10000; 0 = no limit).
+  --log-max-lines <n>      The same for all charge points together (default
+                           1000000; 0 = no limit): over it, the one with the
+                           most lines loses its oldest.
   --log-db-max-rows-per-cp <n>
                            Keep at most <n> persisted log rows per charge point
                            in --state-db (default 10000; 0 or less than 100 means
@@ -392,10 +398,13 @@ Options:
   cp snapshot export --cp-id <id> [--out <file>] [--include-secrets]
           [--http-url <url>]
   cp snapshot import --cp-id <id> --file <file> [--replace]
-          [--keep-open-session] [--keep-waiting-messages] [--http-url <url>]
+          [--keep-open-session] [--keep-waiting-messages]
+          [--keep-reservations] [--keep-charging-profiles] [--keep-connection]
+          [--http-url <url>]
                            Move a charge point's state as one versioned JSON
-                           file (#1085), through a daemon started with
-                           --state-db. export takes it from the live station
+                           file (#1085), through a running daemon (without
+                           --state-db an imported state lives in memory, like
+                           the rest). export takes it from the live station
                            (connected or not); secrets (AuthorizationKey, SIM
                            iccid/imsi) are left out unless --include-secrets,
                            and the file lists them. idTags (cache, local list,
@@ -408,7 +417,16 @@ Options:
                            replaces everything the file covers. An open
                            transaction and waiting messages in the file are
                            dropped unless --keep-open-session /
-                           --keep-waiting-messages. Not in the file: private
+                           --keep-waiting-messages. Reservations and charging
+                           profiles are not restored (as after a restart)
+                           unless --keep-reservations / --keep-charging-profiles
+                           (a TxProfile only with --keep-open-session, on a
+                           connector whose session is restored). The charge
+                           point stays disconnected and boots at its next
+                           connect unless --keep-connection: then it connects
+                           as after a loss of the network, at once or when the
+                           next attempt in the file was due.
+                           Not in the file: private
                            keys, network profile passwords, the SIM PIN.
   suite run --cp-id <id> --ws-url <url> [--ocpp 1.6|2.0.1|2.1] [suite options]
                            Run the bundled templates against one CSMS and

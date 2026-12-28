@@ -13,6 +13,7 @@
   "scenarioNodes.title.rawFrame": "生フレーム (上級者向け)",
   "scenarioNodes.title.stationReboot": "ステーションを再起動",
   "scenarioNodes.title.frameRule": "フレームルール",
+  "scenarioNodes.title.stationOption": "ステーションオプション",
   "scenarioNodes.title.externalLimit": "外部制限",
   "scenarioNodes.title.remoteStartTrigger": "リモート開始トリガー",
   "scenarioNodes.title.remoteStopTrigger": "リモート停止トリガー",

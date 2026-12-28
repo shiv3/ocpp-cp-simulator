@@ -23,7 +23,7 @@ related:
   - state-persistence.md
   - simulated-time.md
   - ocpp-versions-and-transports.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Meter realism
@@ -78,9 +78,10 @@ calculation is the same one, so when it runs does not show in a frame, an event 
 A timer is armed only for a second at which something happens that nobody asks for: a profile period, a lease or a
 vehicle's gate ends, the `MaxEnergyOnInvalidId` allowance runs out, the target SoC stops the session. A listener on
 `meterValueChange` or `socChange` hears every change, so while there is one every second is computed as it passes. On a
-daemon those are the clients that follow the station (`events.subscribe` with its id or `*`), a scenario that waits for
-a register value, a monitor on `EVSE.Power` and the JSON mode of a single station. `energyMoved` tells that the register
-moved, once for all the seconds computed together; prefer it to the two others.
+daemon those are the clients that follow the station (`events.subscribe` with its id or `*`; a client that lists its
+`events` only when `meter_value` or `connector_soc` is in the list), a scenario that waits for a register value, a
+monitor on `EVSE.Power` and the JSON mode of a single station. `energyMoved` tells that the register moved, once for all
+the seconds computed together; prefer it to the two others.
 
 A connection loss ends the integration, as above. On a clock whose timers fire late (the platform clock), the seconds
 stay on the grid that began with the session and do not drift with the timers.

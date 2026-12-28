@@ -10,7 +10,9 @@ import type { ResolvedNetworkSimConfig } from "../config";
 import { simulatedLink } from "../simulatedLink";
 
 /** An inner adapter whose sockets record what reaches them. */
-function fakeAdapter() {
+function fakeAdapter(
+  options: { completes?: boolean; bufferedAmount?: number } = {},
+) {
   const sockets: Array<{
     sent: string[];
     readyState: number;
@@ -18,6 +20,8 @@ function fakeAdapter() {
     terminated: boolean;
     closed?: { code: number; reason?: string };
     refuse: boolean;
+    /** With `completes`: the completions the socket has not given yet. */
+    writes: Array<(error?: unknown) => void>;
   }> = [];
   const adapter: ClientAdapter = {
     open(_url, _protocols, _limits, done: (outcome: ClientOutcome) => void) {
@@ -28,6 +32,7 @@ function fakeAdapter() {
         terminated: false,
         closed: undefined as { code: number; reason?: string } | undefined,
         refuse: false,
+        writes: [] as Array<(error?: unknown) => void>,
       };
       sockets.push(state);
       const socket: ClientSocket = {
@@ -35,10 +40,17 @@ function fakeAdapter() {
         get readyState() {
           return state.readyState;
         },
+        bufferedAmount: options.bufferedAmount,
         send(text) {
           if (state.refuse) throw new Error("refused by the runtime");
           state.sent.push(text);
         },
+        ...(options.completes === true && {
+          sendWithCompletion(text: string, done: (error?: unknown) => void) {
+            state.sent.push(text);
+            state.writes.push(done);
+          },
+        }),
         close(code, reason) {
           state.closed = { code, reason };
         },
@@ -334,5 +346,120 @@ describe("simulatedLink (#1056)", () => {
 
     expect(inner.sockets[1]?.sent).toEqual([heartbeat]);
     expect(outcomes).toEqual([undefined]);
+  });
+
+  it("completes a text an inner socket takes with completion only when it says so", () => {
+    const inner = fakeAdapter({ completes: true });
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    const socket = open(link.adapter);
+    const first = completion();
+    const second = completion();
+
+    socket.sendWithCompletion?.(heartbeat, first.done);
+    expect(first.outcomes).toEqual([]);
+    inner.sockets[0]?.writes[0]?.();
+    expect(first.outcomes).toEqual([undefined]);
+
+    link.controller.applyConfig(latency(100));
+    socket.sendWithCompletion?.(heartbeat, second.done);
+    vi.advanceTimersByTime(100);
+    expect(second.outcomes).toEqual([]);
+    inner.sockets[0]?.writes[1]?.(new Error("EPIPE"));
+
+    expect(second.outcomes).toHaveLength(1);
+    expect(second.outcomes[0]).toBeInstanceOf(Error);
+    expect(second.outcomes[0]).not.toBeInstanceOf(NotTransmittedError);
+  });
+
+  it("refuses a text over maxBufferedBytes of an inner socket without completion", () => {
+    const inner = fakeAdapter({ bufferedAmount: 64 });
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+      maxBufferedBytes: 64,
+    });
+    const socket = open(link.adapter);
+    const { outcomes, done } = completion();
+
+    socket.sendWithCompletion?.(heartbeat, done);
+
+    expect(inner.sockets[0]?.sent).toEqual([]);
+    expect(outcomes[0]).toBeInstanceOf(NotTransmittedError);
+  });
+
+  it("settles a held text before it terminates the connection", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    link.controller.applyConfig(latency(100));
+    const socket = open(link.adapter);
+    socket.listen(listener());
+    const held = completion();
+    const closing = completion();
+
+    socket.sendWithCompletion?.(heartbeat, held.done);
+    socket.terminate?.();
+    expect(held.outcomes[0]).toBeInstanceOf(NotTransmittedError);
+    socket.sendWithCompletion?.(heartbeat, closing.done);
+    socket.close(1000);
+    vi.advanceTimersByTime(100);
+
+    expect(closing.outcomes[0]).toBeInstanceOf(NotTransmittedError);
+    expect(inner.sockets[0]?.sent).toEqual([]);
+  });
+
+  it("throws a refusal the enabled pipeline settles before send returns", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    link.controller.applyConfig({ enabled: true, seed: 1, rules: {} });
+    const socket = open(link.adapter);
+    const state = inner.sockets[0];
+    if (state) state.refuse = true;
+
+    expect(() => socket.send(heartbeat)).toThrow();
+  });
+
+  it("refuses a text from a connection a later one replaced", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    const first = open(link.adapter);
+    first.listen(listener());
+    inner.sockets[0]?.listener?.close(1006, false);
+    open(link.adapter);
+    const { outcomes, done } = completion();
+
+    first.sendWithCompletion?.(heartbeat, done);
+
+    expect(() => first.send(heartbeat)).toThrow(NotTransmittedError);
+    expect(outcomes[0]).toBeInstanceOf(NotTransmittedError);
+    expect(inner.sockets[1]?.sent).toEqual([]);
+  });
+
+  it("refuses every text once disposed, the simulation off too", () => {
+    const inner = fakeAdapter();
+    const link = simulatedLink(inner.adapter, {
+      chargePointId: "CP",
+      log: () => {},
+    });
+    const socket = open(link.adapter);
+    link.dispose();
+    const { outcomes, done } = completion();
+
+    socket.sendWithCompletion?.(heartbeat, done);
+
+    expect(() => socket.send(heartbeat)).toThrow(NotTransmittedError);
+    expect(outcomes[0]).toBeInstanceOf(NotTransmittedError);
+    expect(inner.sockets[0]?.sent).toEqual([]);
   });
 });

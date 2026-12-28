@@ -17,7 +17,7 @@ related:
   - operational-timeline.md
   - power-loss.md
   - cellular-modem.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Network simulation
@@ -327,18 +327,26 @@ migration to ocpp-ts move the station onto it.
 
 What the link tells the session about each text it sends:
 
-| What became of the text                                                                                                                                                                                        | Completion                                              | The session's verdict on a CALL                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
-| Written to the inner socket                                                                                                                                                                                    | `done()`                                                | sent, waits for the reply                                    |
-| Lost on the simulated wire (a frame fault drops it)                                                                                                                                                            | `done()`, as a real network gives no proof of loss      | sent, times out                                              |
-| Held, then dropped before the inner socket: the connection closed (`socket_closed`), the link was disposed (`disposed`), the queue was over its budget (`queue_overflow`), or its release found no open socket | `NotTransmittedError` (ocpp-ts#471, in `0.0.1-alpha.7`) | `transport`, not handed over: its sender keeps custody of it |
-| Refused by the inner socket                                                                                                                                                                                    | another error                                           | `outcome-unknown`                                            |
+| What became of the text                                                                                                                                                                                                                               | Completion                                              | The session's verdict on a CALL                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| Written to the inner socket (one with `sendWithCompletion`: once it reports the write)                                                                                                                                                                | `done()`                                                | sent, waits for the reply                                    |
+| Lost on the simulated wire (a frame fault drops it)                                                                                                                                                                                                   | `done()`, as a real network gives no proof of loss      | sent, times out                                              |
+| Held, then dropped before the inner socket: the connection closed or the session closed or terminated it (`socket_closed`), the link was disposed (`disposed`), the queue was over its budget (`queue_overflow`), or its release found no open socket | `NotTransmittedError` (ocpp-ts#471, in `0.0.1-alpha.7`) | `transport`, not handed over: its sender keeps custody of it |
+| Sent on a connection that is closed, replaced by a later one or disposed, or over `maxBufferedBytes` of an inner socket without `sendWithCompletion`                                                                                                  | `NotTransmittedError`; `send` throws it                 | `transport`, not handed over                                 |
+| Refused by the inner socket, at once or through its own completion                                                                                                                                                                                    | another error                                           | `outcome-unknown`                                            |
 
 One controller serves every connection the adapter opens, so rules, their seeded
 draws and the bandwidth caps outlive a reconnection, and a text held at a close
 never reaches the next connection. A disconnect rule drops the connection and
 calls `onSimulatedDisconnect(reconnectDelayMs, ruleId, ruleType)`: holding the
 next connection back is the caller's, not the link's.
+
+ocpp-ts checks `maxBufferedBytes` only on a socket without
+`sendWithCompletion`, which the wrapped socket always has, and does not hand
+the limit to `ClientAdapter.open`. So the caller gives the link the value it
+gives `connectWebSocket` (`options.maxBufferedBytes`, 4 MiB by default, the
+SDK's default), and the link checks it before a text reaches an inner socket
+that reports no completion.
 
 ## Documented limitations
 

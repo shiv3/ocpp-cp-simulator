@@ -366,8 +366,11 @@ send, TransactionEvent included. The station's call pipeline still sends
 them one at a time (OCPP-J Part 4 §4.1.1); the session times each one out
 after `MessageTimeout` of the station's clock, and a late answer still
 reaches the station (lot 6). A TransactionEvent that timed out is a failed
-transmission: the station's delivery resends it under a new message id after
-`MessageAttemptInterval`, up to `MessageAttempts` (E13, #528, #529).
+transmission: the station's delivery resends it under a new message id,
+waiting `MessageAttemptInterval × n` seconds before attempt `n + 1` (60 s,
+then 120 s with the default interval), and discards it once
+`MessageAttempts` transmissions, the first one included, have failed (E13,
+#528, #529).
 
 On 2.0.1 and 2.1 the session applies the identity rule of OCPP 2.x: no `:`
 and at most 48 characters. A station whose id breaks it is refused at its

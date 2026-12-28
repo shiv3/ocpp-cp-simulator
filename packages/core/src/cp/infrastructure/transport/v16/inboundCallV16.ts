@@ -1,6 +1,5 @@
 // Inbound CALL handling of OCPPMessageHandler (#877): the gate, the registry
 // lookup, validation and the answer through the exchange.
-import { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
 import { behaviorTapOf } from "../behaviorTap";
 import type { OCPPWebSocket } from "../OCPPWebSocket";
 import { normalizeHandlerResult, type HandlerResult } from "../network-sim";
@@ -153,10 +152,7 @@ export class InboundCallsV16 {
 
     if (!handler) {
       this._logger.error(`Unsupported action: ${action}`, LogType.OCPP);
-      exchange.replyError(
-        OCPPErrorCodeV16.NotImplemented,
-        "This action is not supported",
-      );
+      exchange.replyError("NotImplemented", "This action is not supported");
       return;
     }
 
@@ -219,7 +215,7 @@ export class InboundCallsV16 {
       }
       this._logger.error(`Error handling ${action}: ${error}`, LogType.OCPP);
       if (exchange.state === "open") {
-        exchange.replyError(OCPPErrorCodeV16.InternalError, String(error));
+        exchange.replyError("InternalError", String(error));
       }
     }
   }

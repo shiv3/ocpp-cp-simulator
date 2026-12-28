@@ -14,10 +14,6 @@
  * frames and the vendored schemas.
  */
 
-import {
-  OCPPErrorCodeV16,
-  OCPPErrorCodeV201,
-} from "@ocpp-cp-simulator/ocpp/enums";
 import { violationKind, type ViolationKind } from "./violationKind";
 import { responseSchemaVersion } from "../engine/responseValidation";
 import {
@@ -27,6 +23,7 @@ import {
 import type { AssertionResult } from "../scenario/ScenarioTypes";
 import type { Frame } from "./ocpp";
 import { payloadViolation } from "../../shared/ocppPayloads";
+import { rpcErrorCodes } from "@open-ocpp-stack/ocpp-ts/wire";
 
 /**
  * What a run does with the violations it finds.
@@ -79,10 +76,8 @@ const MAX_ISSUE_LENGTH = 200;
 const MAX_EXCERPT_LENGTH = 200;
 const MAX_LISTED_IN_DETAIL = 5;
 
-const CODES_V16: ReadonlySet<string> = new Set(Object.values(OCPPErrorCodeV16));
-const CODES_V2X: ReadonlySet<string> = new Set(
-  Object.values(OCPPErrorCodeV201),
-);
+const CODES_V16: ReadonlySet<string> = new Set(rpcErrorCodes["1.6"]);
+const CODES_V2X: ReadonlySet<string> = new Set(rpcErrorCodes["2.0.1"]);
 
 type Dialect = "1.6" | "2.x";
 

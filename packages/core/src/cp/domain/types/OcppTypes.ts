@@ -1,4 +1,3 @@
-import type { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
 import type {
   BootNotificationRequest as BootNotificationRequestV16,
   ReserveNowRequest as ReserveNowRequestV16,
@@ -8,6 +7,7 @@ import type {
 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { LogLevel, LogType } from "../../shared/Logger";
 import { OCPPStatus } from "@ocpp-cp-simulator/contracts/connectorStatus";
+import type { RpcErrorCode } from "@open-ocpp-stack/ocpp-ts/wire";
 
 // Defined in `packages/contracts/src` (#578); re-exported for the existing import sites.
 export { OCPPStatus };
@@ -214,7 +214,7 @@ export type OcppConfigurationKey = {
   value?: string;
 };
 
-export type OCPPErrorCode = OCPPErrorCodeV16;
+export type OCPPErrorCode = RpcErrorCode<"1.6">;
 
 export type BootNotification = BootNotificationRequestV16;
 

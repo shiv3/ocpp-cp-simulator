@@ -9,12 +9,7 @@ import type {
   OcppTlsOptions,
   OcppWebSocketConnectOptions,
 } from "./wsUrlWithBasic";
-import type { OCPPErrorCode } from "../../domain/types/OcppTypes";
-import type {
-  ActionsV16,
-  ChargingStationCallActionV16,
-  CsmsCallActionV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+import type { OcppMessageErrorPayload } from "./v16/messagePayloadsV16";
 import type { StationSession } from "./ws/stationSession";
 import {
   NetworkSimController,
@@ -69,24 +64,12 @@ export { neverReachedCsms } from "./ws/closeClassification";
  */
 export type IncomingFrameInterceptor = (frame: unknown[]) => boolean;
 
-export type OcppMessagePayload =
-  | OcppMessageRequestPayload
-  | OcppMessageResponsePayload
-  | OcppMessageErrorPayload;
-
-/** A request the station sends on OCPP 1.6, any action. */
-export type OcppMessageRequestPayload =
-  ActionsV16[ChargingStationCallActionV16]["request"];
-
-/** A response the station gives on OCPP 1.6, to any CSMS action. */
-export type OcppMessageResponsePayload =
-  ActionsV16[CsmsCallActionV16]["response"];
-
-export type OcppMessageErrorPayload = {
-  readonly errorCode: OCPPErrorCode;
-  readonly errorDescription: string;
-  readonly errorDetails?: object;
-};
+export type {
+  OcppMessageErrorPayload,
+  OcppMessagePayload,
+  OcppMessageRequestPayload,
+  OcppMessageResponsePayload,
+} from "./v16/messagePayloadsV16";
 
 export type { MessageHandler };
 

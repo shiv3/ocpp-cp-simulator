@@ -149,7 +149,7 @@ export const ALLOWED_DEPENDENCIES: Readonly<
   trace: [],
   vehicle: [],
   suite: [],
-  core: ["ocpp", "ocpp-rpc", "contracts", "trace", "vehicle"],
+  core: ["ocpp-rpc", "contracts", "trace", "vehicle"],
   "k6-host": ["contracts", "core"],
   client: ["core", "contracts", "ocpp", "trace"],
   "apps/cli": [

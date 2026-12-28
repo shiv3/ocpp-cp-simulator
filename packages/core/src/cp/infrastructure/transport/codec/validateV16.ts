@@ -1,10 +1,10 @@
-import type { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/enums";
 import {
   outgoingRequestWarning,
   validateRequest,
   type RequestValidationResult,
 } from "./requestValidation";
 import { payloadViolation } from "../../../shared/ocppPayloads";
+import type { RpcErrorCode } from "@open-ocpp-stack/ocpp-ts/wire";
 
 export type V16ValidationResult = RequestValidationResult;
 
@@ -26,7 +26,7 @@ export function outgoingV16Warning(
 
 /** What an inbound 1.6J CALL is answered with when its payload is invalid. */
 export interface InboundV16Violation {
-  readonly errorCode: OCPPErrorCodeV16;
+  readonly errorCode: RpcErrorCode<"1.6">;
   readonly description: string;
 }
 
@@ -52,5 +52,5 @@ export function inboundV16Violation(
   const description = `Invalid ${action} payload: ${violation.issues
     .map((issue) => issue.message)
     .join("; ")}`.slice(0, 255);
-  return { errorCode: violation.code as OCPPErrorCodeV16, description };
+  return { errorCode: violation.code as RpcErrorCode<"1.6">, description };
 }

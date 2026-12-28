@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ActionNameV16 } from "@ocpp-cp-simulator/ocpp/index";
 
 import { scenarioTemplates } from "./scenarioTemplates";
 import {
@@ -8,6 +7,7 @@ import {
   ScenarioNodeType,
   type ScenarioDefinition,
 } from "../cp/application/scenario/ScenarioTypes";
+import { actionCatalog } from "@open-ocpp-stack/ocpp-ts/model";
 
 const KNOWN_NODE_TYPES = new Set<string>([
   ...Object.values(ScenarioNodeType),
@@ -115,7 +115,7 @@ describe("scenarioTemplates registry", () => {
   });
 
   it("names only OCPP 1.6 actions in cert16 descriptions (#807)", () => {
-    const actions = new Set<string>(Object.values(ActionNameV16));
+    const actions = new Set<string>(Object.keys(actionCatalog["1.6"]));
     const unknown = scenarioTemplates
       .filter((t) => t.id.startsWith("cert16-"))
       .flatMap((t) =>

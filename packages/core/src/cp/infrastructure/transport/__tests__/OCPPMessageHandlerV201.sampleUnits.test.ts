@@ -4,7 +4,7 @@ import type { OCPPWebSocket } from "../OCPPWebSocket";
 import type { Logger } from "../../../shared/Logger";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { MeterValuesRequest as MeterValuesRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
-import { schemas } from "@ocpp-cp-simulator/ocpp/index";
+import { SCHEMA_SETS } from "../../../shared/ocppSchemaSets";
 import { unitOfMeasurandV2x } from "../../../domain/connector/MeterValueBuilder";
 import { stubOperatingPoint } from "../../../domain/connector/__tests__/operatingPointStub";
 import { StationTopology } from "../../../domain/topology/StationTopology";
@@ -41,8 +41,7 @@ const APPENDIX_UNIT: Record<string, string | undefined> = {
 };
 
 function measurandEnum(): string[] {
-  const schema = (schemas.v201 as Record<string, unknown>)
-    .meterValuesRequestV201 as {
+  const schema = SCHEMA_SETS.V201.request.MeterValues as {
     definitions: { MeasurandEnumType: { enum: string[] } };
   };
   return schema.definitions.MeasurandEnumType.enum;
@@ -85,8 +84,7 @@ const APPENDIX_UNIT_V21: Record<string, string | undefined> = {
 };
 
 function measurandEnumV21(): string[] {
-  const schema = (schemas.v21 as Record<string, unknown>)
-    .meterValuesRequestV21 as {
+  const schema = SCHEMA_SETS.V21.request.MeterValues as {
     definitions: { MeasurandEnumType: { enum: string[] } };
   };
   return schema.definitions.MeasurandEnumType.enum;

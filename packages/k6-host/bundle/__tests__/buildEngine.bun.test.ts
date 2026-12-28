@@ -9,8 +9,13 @@ describe("k6 engine bundle (#1126)", () => {
     expect(code.length).toBeLessThan(1_300_000);
     expect(stubbed).toContain("ws");
     expect(stubbed).toContain("../transport/soap");
-    expect(stubbed).toContain("packages/ocpp/src/v201/schemas.ts");
-    expect(stubbed).toContain("packages/ocpp/src/v21/schemas.ts");
+    for (const set of ["v201", "v21"]) {
+      expect(
+        stubbed.some((path) =>
+          path.endsWith(`ocpp-ts/dist/validation/${set}.js`),
+        ),
+      ).toBe(true);
+    }
     // The OCPP 2.x handler and checks, the SQLite repositories and zod's JSON
     // Schema generation: unused by a 1.6J station without a database, and
     // each fails loudly if reached.

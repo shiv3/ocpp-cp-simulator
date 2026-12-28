@@ -1,7 +1,10 @@
-import { schemas } from "@ocpp-cp-simulator/ocpp/index";
 import { parseOcppVersion } from "../../../domain/types/OcppVersion";
 import { defaultPayloadFromSchema } from "./defaultPayload";
-import { requestSchemaKey } from "./requestSchemaKey";
+import {
+  SCHEMA_SETS,
+  schemaOf,
+  type SchemaSet,
+} from "../../../shared/ocppSchemaSets";
 import { outgoingV16Warning } from "./validateV16";
 import { outgoingV201Warning } from "./validateV201";
 import { outgoingV21Warning } from "./validateV21";
@@ -100,12 +103,15 @@ const V21_SEND_ACTIONS = ["NotifyPeriodicEventStream"] as const;
 function buildCatalog(
   actions: readonly string[],
   sendActions: readonly string[],
-  schemaMap: Record<string, object>,
-  version: "V16" | "V201" | "V21",
+  set: SchemaSet,
   outgoingWarning: (action: string, payload: unknown) => string | null,
 ): OcppCallCatalog {
   const supported = new Set(actions);
   const sendSupported = new Set(sendActions);
+  const schema = (action: string): object | null =>
+    sendSupported.has(action)
+      ? schemaOf(set, "send", action)
+      : schemaOf(set, "request", action);
   return {
     actions,
     sendActions,
@@ -114,12 +120,12 @@ function buildCatalog(
     validate: outgoingWarning,
     requestSchema: (action) =>
       sendSupported.has(action) || supported.has(action)
-        ? (schemaMap[requestSchemaKey(action, version)] ?? null)
+        ? schema(action)
         : null,
     defaultPayload: (action) => {
-      const schema = schemaMap[requestSchemaKey(action, version)];
-      return schema
-        ? (defaultPayloadFromSchema(schema) as Record<string, unknown>)
+      const found = schema(action);
+      return found
+        ? (defaultPayloadFromSchema(found) as Record<string, unknown>)
         : {};
     },
   };
@@ -128,22 +134,19 @@ function buildCatalog(
 const V16_CATALOG = buildCatalog(
   V16_ACTIONS,
   [],
-  schemas.v16,
-  "V16",
+  SCHEMA_SETS.V16,
   outgoingV16Warning,
 );
 const V201_CATALOG = buildCatalog(
   V201_ACTIONS,
   [],
-  schemas.v201,
-  "V201",
+  SCHEMA_SETS.V201,
   outgoingV201Warning,
 );
 const V21_CATALOG = buildCatalog(
   V21_ACTIONS,
   V21_SEND_ACTIONS,
-  schemas.v21,
-  "V21",
+  SCHEMA_SETS.V21,
   outgoingV21Warning,
 );
 

@@ -71,6 +71,11 @@ export class ChargingProfileStore {
     return countProfiles(this.state.get("chargingProfiles"));
   }
 
+  /** No layer holds a profile: the slice is absent then (`withProfiles`). */
+  isEmpty(): boolean {
+    return this.state.get("chargingProfiles") === undefined;
+  }
+
   /** @returns whether a profile with the same id was replaced. */
   add(
     profile: ActiveChargingProfile,
@@ -100,6 +105,7 @@ export class ChargingProfileStore {
     now: Date = new Date(),
     transactionStart: Date | null = null,
   ): ActiveChargingProfile | null {
+    if (this.isEmpty()) return null;
     const candidates = this.all().filter((p) => {
       if (p.chargingProfilePurpose !== purpose) return false;
       if (p.validFrom && new Date(p.validFrom) > now) return false;

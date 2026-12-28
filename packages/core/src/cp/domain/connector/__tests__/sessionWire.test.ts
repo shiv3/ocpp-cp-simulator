@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { TransactionRecord } from "../TransactionRecord";
+import {
+  reduceTransactionPatch,
+  type TransactionPatch,
+  type TransactionRecord,
+} from "../TransactionRecord";
 import {
   joinedTransactionOf,
+  patchSession,
   reduceSessionWire,
   splitTransaction,
   type SessionWire,
@@ -85,5 +90,57 @@ describe("what the protocol adapter keeps about a session", () => {
     expect(
       reduceSessionWire(failed, { type: "startAnswered", transactionId: 7 }).v1,
     ).toEqual({ transactionId: 7 });
+  });
+});
+
+describe("a patch of a session", () => {
+  const wires: Array<[string, SessionWire | null]> = [
+    ["none", null],
+    ["no id", { sessionId: "s-1" }],
+    ["an id", { sessionId: "s-1", v1: { transactionId: 41 } }],
+    ["the id 0", { sessionId: "s-1", v1: { transactionId: 0 } }],
+    [
+      "a start that failed",
+      { sessionId: "s-1", v1: { transactionId: 0, start: "failed" } },
+    ],
+    [
+      "2.x",
+      {
+        sessionId: "s-1",
+        v2: { transactionId: "s-1", nextSeqNo: 3, chargingState: "Charging" },
+      },
+    ],
+    ["another session's", { sessionId: "s-0", v2: {} }],
+  ];
+  const patches: TransactionPatch[] = [
+    {},
+    { meterSent: true },
+    { stopTime: "2026-01-01T01:00:00.000Z", meterStop: 7 },
+    { tagId: undefined },
+    { sessionId: "s-2" },
+    { id: 42, startUnanswered: undefined, meterSent: true },
+    { cpNextSeqNo: 9 },
+    { startCallError: true },
+  ];
+  it.each(wires)(
+    "is the same as a patch of the joined transaction, wire: %s",
+    (_name, sessionWire) => {
+      const { transaction } = splitTransaction(record());
+      const kept = { transaction, sessionWire };
+      for (const patch of patches) {
+        const joined = joinedTransactionOf(kept)!;
+        expect(JSON.stringify(patchSession(kept, patch))).toBe(
+          JSON.stringify(
+            splitTransaction(reduceTransactionPatch(joined, patch)),
+          ),
+        );
+      }
+    },
+  );
+
+  it("does nothing without a transaction", () => {
+    expect(
+      patchSession({ transaction: null, sessionWire: null }, { id: 1 }),
+    ).toBeNull();
   });
 });

@@ -22,9 +22,10 @@
   },
   // `composite` (this project is referenced from the root tsconfig, so it is
   // built rather than orphaned) requires every file in the program to be
-  // listed. The two files borrowed from src/ are CP_CREATE_MANY_MAX (the
-  // batch size `cp.create_many` accepts) and the OCPP version list
-  // `--ocpp-version` validates against — both dependency-free constants.
+  // listed. The files borrowed from elsewhere are the log sink behind
+  // `--log-level`, CP_CREATE_MANY_MAX (the batch size `cp.create_many`
+  // accepts) and the OCPP version list `--ocpp-version` validates against:
+  // the last two dependency-free constants.
   "references": [
     { "path": "../../packages/contracts" },
     { "path": "../../packages/core" },
@@ -33,6 +34,7 @@
   ],
   "include": [
     "**/*.ts",
+    "../../apps/cli/src/logSink.ts",
     "../../packages/contracts/src/limits.ts",
     "../../packages/core/src/cp/domain/types/OcppVersion.ts"
   ]

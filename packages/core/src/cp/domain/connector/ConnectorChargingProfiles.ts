@@ -38,10 +38,14 @@ export class ConnectorChargingProfiles {
 
   constructor(private readonly host: ConnectorChargingProfilesHost) {}
 
+  private get store(): ChargingProfileStore {
+    return (
+      this.host.stationProfiles() ?? (this.bare ??= new ChargingProfileStore())
+    );
+  }
+
   private get layer(): ChargingProfileLayer {
-    const store =
-      this.host.stationProfiles() ?? (this.bare ??= new ChargingProfileStore());
-    return store.layer(this.host.connectorId());
+    return this.store.layer(this.host.connectorId());
   }
 
   /**
@@ -70,6 +74,7 @@ export class ConnectorChargingProfiles {
   getActiveChargingProfile(
     now: Date = this.host.nowDate(),
   ): ActiveChargingProfile | null {
+    if (this.store.isEmpty()) return null;
     const txStart = this.host.transaction()?.startTime ?? null;
     const isValid = (profile: ActiveChargingProfile) => {
       if (profile.validFrom && new Date(profile.validFrom) > now) return false;

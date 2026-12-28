@@ -1,5 +1,9 @@
 import type { Transaction, TransactionChargingState } from "./Transaction";
-import type { TransactionPatch, TransactionRecord } from "./TransactionRecord";
+import {
+  reduceTransactionPatch,
+  type TransactionPatch,
+  type TransactionRecord,
+} from "./TransactionRecord";
 
 /**
  * What the protocol adapter keeps about the session of a connector: the ids
@@ -79,6 +83,30 @@ export function splitTransaction(record: TransactionRecord): {
     cpLastTransactionEventChargingState: chargingState,
     ...transaction
   } = record;
+  return {
+    transaction,
+    sessionWire: sessionWireOf(transaction.sessionId, {
+      id,
+      startCallError,
+      startUnanswered,
+      cpTransactionId,
+      cpNextSeqNo,
+      cpLastTransactionEventChargingState: chargingState,
+    }),
+  };
+}
+
+function sessionWireOf(
+  sessionId: string,
+  {
+    id,
+    startCallError,
+    startUnanswered,
+    cpTransactionId,
+    cpNextSeqNo,
+    cpLastTransactionEventChargingState: chargingState,
+  }: WireFields,
+): SessionWire {
   const start: StartState | undefined = startCallError
     ? startUnanswered
       ? "failed"
@@ -92,19 +120,57 @@ export function splitTransaction(record: TransactionRecord): {
     ...(chargingState !== undefined && { chargingState }),
   };
   return {
+    sessionId,
+    ...((id !== 0 || start) && {
+      v1: { transactionId: id, ...(start && { start }) },
+    }),
+    ...(Object.keys(v2).length > 0 && { v2 }),
+  };
+}
+
+/** Every wire field; `undefined`: not there. */
+type WireFields = {
+  readonly [K in WireField]: TransactionRecord[K] | undefined;
+} & { readonly id: number };
+
+const WIRE_FIELDS: ReadonlySet<string> = new Set<WireField>([
+  "id",
+  "startCallError",
+  "startUnanswered",
+  "cpTransactionId",
+  "cpNextSeqNo",
+  "cpLastTransactionEventChargingState",
+]);
+
+/** `record` after `patch`, as {@link splitTransaction} keeps it; `null` without
+ *  a transaction. */
+export function patchSession(
+  record: {
+    readonly transaction: SessionRecord | null;
+    readonly sessionWire: SessionWire | null;
+  },
+  patch: TransactionPatch,
+): { transaction: SessionRecord; sessionWire: SessionWire } | null {
+  if (!record.transaction) return null;
+  if (Object.keys(patch).some((key) => WIRE_FIELDS.has(key))) {
+    return splitTransaction(
+      reduceTransactionPatch(joinedTransactionOf(record)!, patch),
+    );
+  }
+  // The usual patch leaves the wire fields alone, so they need not be joined
+  // with the session and taken out of it again.
+  const transaction = reduceTransactionPatch(record.transaction, patch);
+  return {
     transaction,
-    sessionWire: {
-      sessionId: transaction.sessionId,
-      ...((id !== 0 || start) && {
-        v1: { transactionId: id, ...(start && { start }) },
-      }),
-      ...(Object.keys(v2).length > 0 && { v2 }),
-    },
+    sessionWire: sessionWireOf(
+      transaction.sessionId,
+      wireFieldsOf(record.sessionWire),
+    ),
   };
 }
 
 /** The wire fields as `Transaction` shows them; `undefined`: not there. */
-export function wireFieldsOf(wire: SessionWire | null): TransactionPatch {
+export function wireFieldsOf(wire: SessionWire | null): WireFields {
   const start = wire?.v1?.start;
   return {
     id: wire?.v1?.transactionId ?? 0,

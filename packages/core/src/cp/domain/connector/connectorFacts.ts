@@ -193,6 +193,8 @@ export function reduceFactsOfWrite(
       }),
     };
   }
+  // The most frequent write by far, and one that moves no fact.
+  if (write.kind === "transaction.patch") return record.facts;
   const phase = connectorPhaseOf(connectorViewOf(record));
   return inputsOf(write, next, phase).reduce(
     reduceConnectorFacts,

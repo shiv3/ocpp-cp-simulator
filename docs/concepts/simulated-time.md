@@ -89,7 +89,8 @@ A charging session with `meter.energyFromPower` arms no timer for each second it
 ([When the register is computed](meter-realism.md#when-the-register-is-computed)). To step to the next event of a
 fleet, use `nextDueAt`; to read a register at an instant, advance to it and read. The number of timers is what an
 advance costs: an hour of charging with a sample a minute fires about 200 per connector, and one per second more for
-each station a client follows.
+each station a client follows. A client that needs no register changes says so with `events`
+([Event push and rooms](control-plane.md#event-push-and-rooms)) and does not cost them.
 
 What a call waits for, per online station: CALLs it sent and has no answer to (or
 timeout of its own `MessageTimeout`), CALLs it **received** and has not decided how to answer (a

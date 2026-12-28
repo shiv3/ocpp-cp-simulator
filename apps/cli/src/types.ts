@@ -10,6 +10,7 @@ import type {
   OcppSecurityProfile,
   OcppTlsOptions,
 } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/wsUrlWithBasic";
+import type { LogLimits } from "@ocpp-cp-simulator/core/cp/shared/Logger";
 import type { TransportConfig } from "@ocpp-cp-simulator/core/cp/infrastructure/transport/TransportConfig";
 import type { UrlDistribution } from "@ocpp-cp-simulator/core/cp/domain/transport/UrlDistribution";
 import type { InboundValidationMode } from "@ocpp-cp-simulator/core/cp/domain/charge-point/ChargePoint";
@@ -265,6 +266,9 @@ export interface CLIOptions {
    *  `null`, the daemon runs entirely in memory (lost on exit) — useful
    *  for tests and one-off CSMS probes. */
   readonly stateDb: string | null;
+  /** `--log-max-lines-per-cp` and `--log-max-lines`: the log lines kept in
+   *  memory, per charge point and of all together. 0 is no limit. */
+  readonly logLimits: LogLimits;
   /** `--log-db-max-rows-per-cp` / `OCPP_CP_LOG_DB_MAX_ROWS_PER_CP`: per-charge-
    *  point cap of persisted log rows. Unset keeps the 10,000 default; values
    *  below 100 are raised to 100. */

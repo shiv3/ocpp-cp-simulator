@@ -216,6 +216,15 @@ filters.**; with no charge point at all it keeps **No charge points** and the
 add action. The filter logic is a pure module,
 [`cpListFilters.ts`](../../apps/web/src/console/pages/dashboard/cpListFilters.ts).
 
+The list shows 100 charge points at a time, with **Previous** / **Next** under it
+when there are more (`?page=`). The filters, their suggestions and the counters
+always cover all charge points, and a change of filter or view goes back to the
+first page. In Remote mode the rows come from one subscription, the daemon's
+[station summaries](../concepts/control-plane.md#event-push-and-rooms), so an
+open console costs the same few messages a second whatever the number of
+charge points. With an older daemon, and in Local mode, each charge point is
+followed on its own.
+
 Clicking a charge point — its row, its id, a table row or a connector cell —
 opens it in a **side panel** beside the list, without leaving the page. The
 panel holds the [charge point page](#charge-point-page)'s content, with
@@ -794,6 +803,11 @@ with the console's tokens: the `LogViewer`
 under a header that keeps **Pause** / **Resume** (it stops the console's log
 buffer from taking new lines, so it belongs to the page, not to the view).
 The viewer has three parts:
+
+With a daemon that has more than 100 charge points the page follows only the
+selected ones (`?cp=`), and a line above the viewer says so and has a box to
+add one. A charge point's own page and panel always follow it. The lines from
+before a charge point was selected are in the stored log (**Download**).
 
 - **Filter sidebar.** Groups with a checkbox and a count per value, a
   _Filter values_ box in each, folded by their uppercase heading: **Charge

@@ -11,11 +11,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // factory is hoisted above these imports, so a normal module-scope const
 // would be read before its own initializer runs.
 const clientMockState = vi.hoisted(() => {
-  return { fetchStoredLogs: vi.fn(), fetchCpTraceOcppVersion: vi.fn() };
+  return {
+    fetchStoredLogs: vi.fn(),
+    fetchStoredLogsInfo: vi.fn(),
+    fetchCpTraceOcppVersion: vi.fn(),
+  };
 });
 
 vi.mock("../../client", () => ({
   fetchStoredLogs: clientMockState.fetchStoredLogs,
+  fetchStoredLogsInfo: clientMockState.fetchStoredLogsInfo,
   fetchCpTraceOcppVersion: clientMockState.fetchCpTraceOcppVersion,
 }));
 
@@ -93,6 +98,8 @@ describe("runAnalyze --from-daemon", () => {
     clientMockState.fetchStoredLogs.mockReset();
     clientMockState.fetchCpTraceOcppVersion.mockReset();
     clientMockState.fetchCpTraceOcppVersion.mockResolvedValue(undefined);
+    clientMockState.fetchStoredLogsInfo.mockReset();
+    clientMockState.fetchStoredLogsInfo.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -130,6 +137,75 @@ describe("runAnalyze --from-daemon", () => {
       `**Source:** daemon ${DEFAULT_DAEMON_URL} (cp CP001)`,
     );
     expect(content).toContain(ANALYZE_DISCLAIMER);
+  });
+
+  describe("a log whose beginning is missing", () => {
+    // The end of one session: a value, then the StopTransaction 5 s later.
+    const cutSession = [
+      wireLogLine(
+        "sent",
+        [2, "1", "MeterValues", { connectorId: 1, transactionId: 9 }],
+        "2026-01-01T00:00:00.000Z",
+      ),
+      wireLogLine(
+        "sent",
+        [2, "2", "StopTransaction", { transactionId: 9, meterStop: 5 }],
+        "2026-01-01T00:00:05.000Z",
+      ),
+      wireLogLine("received", [3, "2", {}], "2026-01-01T00:00:05.100Z"),
+    ];
+    const run = async (info: unknown, format: "html" | "markdown") => {
+      clientMockState.fetchStoredLogs.mockResolvedValue(cutSession);
+      clientMockState.fetchStoredLogsInfo.mockResolvedValue(info);
+      return withCapturedIo(() =>
+        runAnalyze({ fromDaemon: true, cpId: "CP001", format }),
+      );
+    };
+
+    it.each(["markdown", "html"] as const)(
+      "is reported above the %s findings, which are marked, and does not fail the run",
+      async (format) => {
+        const { result, stdout, stderr } = await run(
+          { kept: 3, dropped: 1234, cleared: false, oldestTimestamp: null },
+          format,
+        );
+        expect(result).toBe(0);
+        const notice = stdout.indexOf("dropped 1234 older log lines");
+        const finding = stdout.indexOf(
+          "Uncertain, older log lines are missing: Session session-0",
+        );
+        expect(notice).toBeGreaterThan(-1);
+        expect(finding).toBeGreaterThan(notice);
+        expect(stdout).toContain(
+          "session-0 (transaction 9) began before the first line kept",
+        );
+        expect(stdout).toContain("--trace-output");
+        expect(stderr).toMatch(/\d failures \(1 uncertain\)/);
+        expect(stderr).toContain("Note: the daemon has dropped 1234");
+      },
+    );
+
+    it("asks for the count after the lines", async () => {
+      await run(null, "markdown");
+      const [lines] = clientMockState.fetchStoredLogs.mock.invocationCallOrder;
+      const [info] =
+        clientMockState.fetchStoredLogsInfo.mock.invocationCallOrder;
+      expect(info).toBeGreaterThan(lines!);
+    });
+
+    it("cleared: says so", async () => {
+      const { stdout } = await run(
+        { kept: 3, dropped: 0, cleared: true, oldestTimestamp: null },
+        "markdown",
+      );
+      expect(stdout).toContain("the log of this charge point was cleared");
+      expect(stdout).toContain("Uncertain, ");
+    });
+
+    it("an older daemon does not know: the report is as before", async () => {
+      const { stdout, stderr } = await run(null, "markdown");
+      expect(stdout + stderr).not.toMatch(/ncertain|Incomplete/);
+    });
   });
 
   it("passes --http-url and --http-basic-auth-* through to fetchStoredLogs", async () => {

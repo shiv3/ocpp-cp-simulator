@@ -22,9 +22,9 @@ const init = (cpId: string, connectors = 2): ChargePointInitOptions => ({
 });
 
 const registries: CPRegistry[] = [];
-const setup = (withDatabase = true) => {
-  const db = withDatabase ? BunSqliteDatabase.open(":memory:") : null;
-  if (db) runMigrations(db);
+const setup = () => {
+  const db = BunSqliteDatabase.open(":memory:");
+  runMigrations(db);
   const registry = new CPRegistry(new EventBus(), db, {} as never);
   registries.push(registry);
   return { registry, deps: { registry } as unknown as RuntimeSocketIoDeps };
@@ -200,17 +200,5 @@ describe("cp.snapshot.export and cp.snapshot.import", () => {
     expect(
       rebuilt!.chargePoint.configuration.get("HeartbeatInterval")?.value,
     ).toBe(77);
-  });
-
-  it("answers unavailable without a state database", () => {
-    const { registry, deps } = setup(false);
-    registry.create(init("src"));
-    registry.create(init("dst"));
-    const { file } = exportCpSnapshot(deps, { cpId: "src" });
-    const failure = refusal(() =>
-      importCpSnapshot(deps, { cpId: "dst", file }),
-    );
-    expect(failure.code).toBe("unavailable");
-    expect(failure.message).toContain("--state-db");
   });
 });

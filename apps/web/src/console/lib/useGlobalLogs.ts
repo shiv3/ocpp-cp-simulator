@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useEffect, useMemo } from "react";
 
 import { GlobalLogsContext } from "./globalLogsContext";
 import type { UseGlobalLogsResult } from "./globalLogsContext";
@@ -37,4 +37,16 @@ export function useGlobalLogs(): UseGlobalLogsResult {
     );
   }
   return ctx;
+}
+
+/** {@link useGlobalLogs} for a view of certain charge points: their logs are
+ *  collected while it is shown, however many charge points there are. */
+export function useFollowedLogs(cpIds: readonly string[]): UseGlobalLogsResult {
+  const logs = useGlobalLogs();
+  const { follow } = logs;
+  // Callers build the list anew at every render; its content decides.
+  const key = JSON.stringify(cpIds);
+  const ids = useMemo(() => JSON.parse(key) as string[], [key]);
+  useEffect(() => follow(ids), [follow, ids]);
+  return logs;
 }

@@ -221,6 +221,20 @@ export function parseServerFlag(
       cur.i++;
       break;
     }
+    case "--log-max-lines-per-cp":
+    case "--log-max-lines": {
+      const lines = parseLogDbMaxRows(next);
+      if (lines === null) {
+        process.stderr.write(
+          `Error: ${arg} requires a whole number >= 0 (0 means no limit)\n`,
+        );
+        process.exit(1);
+      }
+      const which = arg === "--log-max-lines" ? "total" : "perStation";
+      s.logLimits = { ...s.logLimits, [which]: lines };
+      cur.i++;
+      break;
+    }
     case "--log-db-max-rows-per-cp": {
       const rows = parseLogDbMaxRows(next);
       if (rows === null) {

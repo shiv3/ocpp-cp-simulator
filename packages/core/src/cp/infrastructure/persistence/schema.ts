@@ -137,6 +137,9 @@ CREATE TABLE IF NOT EXISTS logs (
 CREATE INDEX IF NOT EXISTS logs_by_cp_ts
   ON logs (cp_id, id);
 
+-- What is missing before the oldest row of \`logs\` (#1741).
+${LOG_GAPS_TABLE_SQL}
+
 -- Daemon-mode charge point registry. Persists the CP-creation params so a
 -- daemon restart with --state-db restores every CP that was registered
 -- (via CLI bootstrap or POST /v1/cp) before the previous shutdown. The
@@ -417,6 +420,7 @@ import { LOCAL_AUTH_LIST_TABLE_SQL } from "./migrations/0035-local-auth-list";
 import { TX_ENDED_SAMPLES_TABLE_SQL } from "./migrations/0033-tx-ended-samples";
 import { DISPLAY_MESSAGES_TABLE_SQL } from "./migrations/0040-display-messages";
 import { TLS_ROOTS_TABLE_SQL } from "./migrations/0041-tls-roots";
+import { LOG_GAPS_TABLE_SQL } from "./migrations/0045-log-gaps";
 import {
   LEGACY_STARTUP_SOURCE_PREFIX,
   legacyGeneratedBaseId,

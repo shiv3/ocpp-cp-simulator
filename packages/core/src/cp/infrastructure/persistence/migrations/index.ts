@@ -18,6 +18,7 @@ import { migration0040DisplayMessages } from "./0040-display-messages";
 import { migration0041TlsRoots } from "./0041-tls-roots";
 import { migration0042TlsTrust } from "./0042-tls-trust";
 import { migration0044BootOnReconnect } from "./0044-boot-on-reconnect";
+import { migration0045LogGaps } from "./0045-log-gaps";
 
 /**
  * Forward migrations 26 and later, one file per version.
@@ -66,6 +67,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration0042TlsTrust,
   migration0043OcppIdentity,
   migration0044BootOnReconnect,
+  migration0045LogGaps,
 ];
 
 /** Problems with a migration list; empty when it is well formed. */

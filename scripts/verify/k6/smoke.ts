@@ -7,7 +7,12 @@
 //   bun scripts/verify/k6/smoke.ts --k6 /path/to/k6 [--chargers 10]
 //     [--chargers-per-vu 5] [--segments 1|2] [--scenario <file>] [--keep]
 //
-// Exit code 0 when every assertion holds. Takes ~15 s.
+// A second run exports wire-rule-cycle.json (a frameRule node arms a
+// `duplicate` and a `delay` rule, #1716) and asserts that the rules are in
+// force at the CSMS: the extra frame arrives and the delayed one comes late.
+// A bundle that stubs the rule engine out fails there.
+//
+// Exit code 0 when every assertion holds. Takes ~30 s.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -30,6 +35,10 @@ const scenario = resolve(
 );
 const keep = process.argv.includes("--keep");
 
+const wireScenario = resolve(
+  repoRoot,
+  "scripts/verify/k6/wire-rule-cycle.json",
+);
 const failures: string[] = [];
 function expect(ok: boolean, what: string): void {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -51,6 +60,71 @@ async function run(
     new Response(proc.stderr).text(),
   ]);
   return { code: await proc.exited, out: out + err };
+}
+
+/** The frameRule scenario on k6: the rules show at the CSMS. */
+async function wireRules(): Promise<void> {
+  const n = 4;
+  const csmsRules = startFakeCsms({ port: 0, keepFrames: true });
+  try {
+    const dir = join(work, "export-wire");
+    const exported = await run([
+      "bun",
+      "apps/cli/src/main.ts",
+      "export-k6",
+      "--scenario",
+      wireScenario,
+      "-o",
+      dir,
+      "--chargers-per-vu",
+      "2",
+    ]);
+    expect(
+      exported.code === 0,
+      `export-k6 exits 0 for the frameRule scenario (${exported.out.trim().split("\n")[0]})`,
+    );
+    if (exported.code !== 0) throw new Error(exported.out);
+    const result = await run([k6, "run", "--quiet", join(dir, "script.js")], {
+      CSMS_URL: `ws://127.0.0.1:${csmsRules.port}/ocpp`,
+      CHARGERS: String(n),
+      PROFILE: "once",
+      DURATION: "30s",
+      RAMP_DURATION: "2s",
+      METER_VALUE_SAMPLE_INTERVAL: "2",
+    });
+    if (result.code !== 0) console.log(result.out);
+    expect(result.code === 0, "k6 exits 0 for the frameRule scenario");
+    const calls = new Map<
+      string,
+      { id: string; action: string; t: number }[]
+    >();
+    for (const r of csmsRules.frames) {
+      const f = r.frame as unknown[];
+      if (r.dir !== "in" || f[0] !== 2) continue;
+      const list = calls.get(r.cp) ?? [];
+      list.push({ id: String(f[1]), action: String(f[2]), t: r.t });
+      calls.set(r.cp, list);
+    }
+    expect(calls.size === n, `${n} chargers ran the frameRule scenario`);
+    for (const [cp, list] of calls) {
+      const auth = list.filter((c) => c.action === "Authorize");
+      // duplicate: the extra copy has the message id of the first.
+      expect(
+        auth.length === 2 && auth[0].id === auth[1].id,
+        `${cp}: Authorize arrives twice with one message id (got ${auth.length})`,
+      );
+      // delay: StartTransaction leaves 1500 ms after its Authorize (without
+      // the rule the two follow each other within milliseconds).
+      const start = list.find((c) => c.action === "StartTransaction");
+      const gap = start && auth[0] ? start.t - auth[0].t : -1;
+      expect(
+        gap >= 1400,
+        `${cp}: StartTransaction held back by the delay rule (gap ${gap} ms)`,
+      );
+    }
+  } finally {
+    csmsRules.stop();
+  }
 }
 
 const work = mkdtempSync(join(tmpdir(), "k6-smoke-"));
@@ -157,6 +231,7 @@ try {
     sent === received,
     `k6 frame metrics match the CSMS: ocpp_calls ${sent} = ${received} CALLs received`,
   );
+  await wireRules();
 } finally {
   csms.stop();
   if (!keep) rmSync(work, { recursive: true, force: true });

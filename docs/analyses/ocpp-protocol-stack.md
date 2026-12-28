@@ -35,7 +35,7 @@ related:
   - ../concepts/network-simulation.md
   - ../concepts/trace-format.md
   - ../concepts/charger-engine.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Reusable OCPP protocol stack
@@ -260,8 +260,13 @@ SDK's action catalog (`CallAction<V, Sender>` and `SendAction<V, Sender>` of
 `@open-ocpp-stack/ocpp-ts/model`), which replaced the simulator's own table,
 `scripts/ocpp-action-directions.ts`, with the same directions for every action
 of the three versions. `DataTransfer` is sent by both sides; `PublishFirmware`
-goes to a Local Controller, which plays the station role. The generator stops
-when an action has a schema but is not in the catalog, or the other way round.
+goes to a Local Controller, which plays the station role. The generator stops,
+before it touches the output tree, when the vendored schemas and the catalog do
+not hold the same (action, kind) pairs in both directions: a CALL action of the
+catalog has a request and a response schema, a SEND action one `send` schema,
+the kind always read from the catalog, never from a missing file (review of
+#1774). `--vendor <dir>` reads another copy of the vendored tree, for the
+generator's own refusal tests.
 
 `TypedRpcClient<Role>` (`packages/ocpp-rpc/src/typed.ts`) wraps an
 `RpcEndpoint` and forwards every call to it unchanged; the factories pick the
@@ -566,7 +571,11 @@ says so, a number becomes a string for a string field, a `Date` its ISO form,
 `@_name` an attribute and `#text` the text of a simple-content type. Members
 the WSDL does not know are kept, for the SDK to refuse, and so are an `@_name`
 or a `#text` the type does not declare: a misspelt 1.5 attribute is refused
-(`invalid-payload at …/@_bogus`), not dropped. A refused outbound
+(`invalid-payload at …/@_bogus`), not dropped. Only the payload's own
+members count: an own `constructor`, `toString` or `__proto__` is kept as the
+member it is, and a payload that gives both `@_name` and `name` (or `#text` and
+the text field's name) is refused with a `TypeError` rather than one of the two
+dropped (review of #1748). A refused outbound
 request is logged and fails like a transport error; the tests' fake CSMSes now
 answer with payloads the WSDLs accept (`interval` on 1.6, `heartbeatInterval`
 on 1.2 / 1.5, an `idTagInfo` in `StartTransaction`).

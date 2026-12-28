@@ -94,19 +94,21 @@ describe("SessionInbound", () => {
     expect(await settled(done)).toBe(true);
   });
 
-  it("passes a throw of the dispatch on, and keeps no state of that CALL", async () => {
+  it("passes a throw of the dispatch on as its rejection, and keeps no state of that CALL", async () => {
     const inbound = new SessionInbound();
     const session = {};
-    expect(() =>
-      inbound.handle(
+    let failed: Promise<void> | undefined;
+    expect(() => {
+      failed = inbound.handle(
         "raw",
         "a",
         () => {
           throw new Error("boom");
         },
         session,
-      ),
-    ).toThrow("boom");
+      );
+    }).not.toThrow();
+    await expect(failed).rejects.toThrow("boom");
     const ex = exchange();
     const next = inbound.handle(
       "raw",

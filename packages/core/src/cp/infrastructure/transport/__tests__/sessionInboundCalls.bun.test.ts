@@ -120,6 +120,84 @@ describe("the CSMS's CALLs on an ocpp-ts session", () => {
     expect(ids.filter((id) => repliesTo(csms, id).length !== 1)).toEqual([]);
   }, 10_000);
 
+  it("answers a CALL whose dispatch throws, then the next CALLs, that id included", async () => {
+    const { csms, cp } = await booted();
+    const socket = (cp as unknown as { _webSocket: Record<string, unknown> })
+      ._webSocket;
+    // The station's own dispatch throws, synchronously, for one CALL.
+    const dispatch = (socket.dispatchClaimed as (raw: string) => void).bind(
+      socket,
+    );
+    socket.dispatchClaimed = (raw: string) => {
+      if (raw.includes('"throws"')) throw new Error("the dispatch failed");
+      dispatch(raw);
+    };
+    csms.send([
+      2,
+      "throws",
+      "GetConfiguration",
+      { key: ["HeartbeatInterval"] },
+    ]);
+    await until(() => repliesTo(csms, "throws").length === 1);
+    // The SDK answers it, since the station could not: never left pending.
+    expect(repliesTo(csms, "throws")).toHaveLength(1);
+    expect(repliesTo(csms, "throws")[0]![0]).toBe(4);
+    socket.dispatchClaimed = dispatch;
+    csms.send([2, "next", "GetConfiguration", { key: ["HeartbeatInterval"] }]);
+    // Its id is free again: the station answers a later CALL of it.
+    csms.send([
+      2,
+      "throws",
+      "GetConfiguration",
+      { key: ["HeartbeatInterval"] },
+    ]);
+    await until(
+      () =>
+        repliesTo(csms, "next").length === 1 &&
+        repliesTo(csms, "throws").length === 2,
+    );
+    expect(repliesTo(csms, "next").map((f) => f[0])).toEqual([3]);
+    expect(repliesTo(csms, "throws").map((f) => f[0])).toEqual([4, 3]);
+  }, 10_000);
+
+  it("answers an id the dropped connection still held, on the next one", async () => {
+    const { csms, cp } = await booted();
+    // The station never answers the first DataTransfer: its id stays held.
+    let handled = 0;
+    cp.loadBehavior({
+      api: 1,
+      id: "hold-forever",
+      onCall: {
+        DataTransfer: {
+          mode: "replace",
+          handle: async () => {
+            if (handled++ === 0) await new Promise(() => {});
+            return { response: { status: "Accepted" } };
+          },
+        },
+      },
+    });
+    csms.send([2, "kept", "DataTransfer", { vendorId: "hold" }]);
+    await until(() => handled === 1);
+    csms.closeCurrentConnection(1011);
+    const boots = () =>
+      csms.received.filter((f) => f[0] === 2 && f[2] === "BootNotification");
+    await until(() => boots().length === 2, 8_000);
+    csms.replyCallResult(boots()[1]![1] as string, {
+      status: "Accepted",
+      currentTime: "2026-09-17T00:00:00.000Z",
+      interval: 300,
+    });
+    await pause(200);
+    // The new connection holds nothing of the old one's.
+    csms.send([2, "kept", "DataTransfer", { vendorId: "again" }]);
+    await until(() => repliesTo(csms, "kept").length === 1);
+    expect(handled).toBe(2);
+    expect(repliesTo(csms, "kept").map((f) => [f[0], f[2]])).toEqual([
+      [3, { status: "Accepted" }],
+    ]);
+  }, 15_000);
+
   it("answers the CALLs of the connection that replaced a dropped one", async () => {
     const { csms } = await booted();
     csms.closeCurrentConnection(1011);

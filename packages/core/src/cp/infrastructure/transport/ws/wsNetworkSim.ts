@@ -54,6 +54,12 @@ export interface IncomingDispatchContext {
   handler(): MessageHandler | null;
   /** Writes the CALLERROR answering a malformed frame (#1060). */
   reply(frame: string): void;
+  /**
+   * Lot 8: the caller answers a frame whose handler threw (the ocpp-ts
+   * session, for a CALL it admitted): the throw is passed on once logged,
+   * rather than read as a CALL the station chose to leave unanswered.
+   */
+  readonly rethrow?: boolean;
 }
 
 /**
@@ -164,6 +170,7 @@ export function dispatchIncomingFrame(
       // As for a valid CALL: a throwing handler is logged and goes no
       // further than the socket's onmessage.
       ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
+      if (ctx.rethrow) throw error;
       return;
     }
     ctx.reply(incoming.reply);
@@ -225,5 +232,6 @@ export function dispatchIncomingFrame(
     }
   } catch (error) {
     ctx.logger.error(`Error parsing message: ${error}`, LogType.WEBSOCKET);
+    if (ctx.rethrow) throw error;
   }
 }

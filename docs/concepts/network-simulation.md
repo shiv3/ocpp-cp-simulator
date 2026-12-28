@@ -409,7 +409,10 @@ and at most 48 characters. The opener asks the SDK's verdict
 (`encodeStationIdentity`, ocpp-ts#485, in `0.0.1-alpha.8`) before any socket:
 a station whose id breaks it opens no connection, logs an error that names
 the rule, and does not retry, since every attempt would be refused alike. No
-frame reaches the CSMS. 1.6 has no such rule.
+frame reaches the CSMS. The caller hears of it as of a failed attempt, one
+clock turn later: a close `1006` "Invalid station identity" with cause
+`internal` (`disconnected` on the charge point), so `connect()` fails at once
+rather than at its timeout. 1.6 has no such rule.
 
 The session writes asynchronously: a CALL it took reaches the controller a
 few microtasks later. A Hard reset that waits for the answer of a

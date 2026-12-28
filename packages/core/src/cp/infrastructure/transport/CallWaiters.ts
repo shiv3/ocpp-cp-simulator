@@ -28,7 +28,17 @@ export class CallWaiters<T> {
     private readonly _clock: () => SimClock = () => realClock,
   ) {}
 
+  /**
+   * Waits for the answer to `id`. An id that already has a waiter is
+   * refused: the promise rejects at once, and the first waiter, its timer
+   * included, is left as it was.
+   */
   register(id: string): Promise<T> {
+    if (this._waiters.has(id)) {
+      return Promise.reject(
+        new Error(`a caller already waits for the answer to "${id}"`),
+      );
+    }
     return new Promise<T>((resolve, reject) => {
       const clock = this._clock();
       const timer = clock.setTimeout(() => {

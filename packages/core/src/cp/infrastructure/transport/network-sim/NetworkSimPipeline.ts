@@ -19,6 +19,7 @@ type QueuedFrame = {
   byteSize: number;
   dueAt: number;
   onSettled?: (settlement: Settlement) => void;
+  transmission?: object;
 };
 
 type PipelineOptions = {
@@ -40,7 +41,7 @@ export class NetworkSimPipeline {
   private stopped = false;
 
   public constructor(
-    private readonly sink: (raw: string) => void,
+    private readonly sink: (raw: string, transmission?: object) => void,
     private readonly opts: PipelineOptions = {},
   ) {}
 
@@ -52,10 +53,13 @@ export class NetworkSimPipeline {
   // a stopped pipeline. Rejected frames never settle and do not invoke onDiscard;
   // the transport boundary owns protocol-specific rejection handling, including
   // constructing queue_overflow settlements and logging downstream discards.
+  // `transmission` is an opaque token handed back to the sink with the frame:
+  // the send a frame (or a duplicate of it) belongs to.
   public enqueue(
     raw: string,
     delayMs: number,
     onSettled?: (settlement: Settlement) => void,
+    transmission?: object,
   ): boolean {
     if (this.stopped) {
       return false;
@@ -70,7 +74,7 @@ export class NetworkSimPipeline {
     }
 
     if (delayMs === 0 && this.queue.length === 0) {
-      this.write(raw, onSettled);
+      this.write(raw, onSettled, transmission);
       return true;
     }
 
@@ -79,6 +83,7 @@ export class NetworkSimPipeline {
       byteSize,
       dueAt: Date.now() + delayMs,
       onSettled,
+      transmission,
     };
     this.queue.push(frame);
     this.queuedBytes += byteSize;
@@ -160,17 +165,20 @@ export class NetworkSimPipeline {
       return;
     }
     this.queuedBytes -= frame.byteSize;
-    this.write(frame.raw, frame.onSettled);
+    this.write(frame.raw, frame.onSettled, frame.transmission);
     this.scheduleHead();
   }
 
   private write(
     raw: string,
     onSettled?: (settlement: Settlement) => void,
+    transmission?: object,
   ): void {
     let settlement: Settlement;
     try {
-      this.sink(raw);
+      // A frame without a transmission reaches the sink as it always did.
+      if (transmission === undefined) this.sink(raw);
+      else this.sink(raw, transmission);
       settlement = { outcome: "written" };
     } catch {
       settlement = { outcome: "write_failed" };

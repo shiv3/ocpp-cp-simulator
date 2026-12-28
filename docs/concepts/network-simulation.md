@@ -334,16 +334,19 @@ What the link tells the session about each text it sends:
 | Lost on the simulated wire (a frame fault drops it)                                                                                                                                                                                                                                                                                          | `done()`, as a real network gives no proof of loss      | sent, times out                                              |
 | Held, then dropped before the inner socket: the connection closed, the session closed or terminated it, a disconnect rule dropped it or a later connection opened before its close was reported (`socket_closed`), the link was disposed (`disposed`), the queue was over its budget (`queue_overflow`), or its release found no open socket | `NotTransmittedError` (ocpp-ts#471, in `0.0.1-alpha.7`) | `transport`, not handed over: its sender keeps custody of it |
 | Sent on a connection that is closed, replaced by a later one or disposed (from the `close` or `terminate` call on, before the inner socket reports its close), or over `maxBufferedBytes` of an inner socket without `sendWithCompletion`                                                                                                    | `NotTransmittedError`; `send` throws it                 | `transport`, not handed over                                 |
-| Refused by the inner socket with a `NotTransmittedError`, at once or through its own completion: the inner socket proves it sent nothing                                                                                                                                                                                                     | that `NotTransmittedError`                              | `transport`, not handed over                                 |
+| Refused by the inner socket with a `NotTransmittedError`, at once or through its own completion: the inner socket proves it sent nothing (a `duplicate` rule's copies of that send still held are then refused too; a retry or another send of the same text is a send of its own, and releases none of them)                                | that `NotTransmittedError`                              | `transport`, not handed over                                 |
 | Refused by the inner socket otherwise, at once or through its own completion                                                                                                                                                                                                                                                                 | another error                                           | `outcome-unknown`                                            |
 
 One controller serves every connection the adapter opens, so rules, their seeded
 draws and the bandwidth caps outlive a reconnection, and a text held at a close
 never reaches the next connection. A disconnect rule drops the connection and
-calls `onSimulatedDisconnect(reconnectDelayMs, ruleId, ruleType)`: holding the
-next connection back is the caller's, not the link's. What the link holds
-settles before the rule drops the socket. An open that succeeds after
-`dispose()` is closed at once and reported as a `network` failure.
+then calls `onSimulatedDisconnect(reconnectDelayMs, ruleId, ruleType)`: holding
+the next connection back is the caller's, not the link's. What the link holds
+settles, and the socket is dropped, before that callback runs, so a text the
+callback sends finds the connection ended and a callback that throws still
+drops it. An open that succeeds after `dispose()`, including a dispose that the
+settlement of the previous connection ran, is closed at once and reported as a
+`network` failure.
 
 ocpp-ts checks `maxBufferedBytes` only on a socket without
 `sendWithCompletion`, which the wrapped socket always has, and does not hand

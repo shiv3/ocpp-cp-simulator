@@ -454,23 +454,28 @@ export class TransactionEventDeliveryV201 {
   ): TimerHandle {
     const seconds = this._chargePoint.configuration.messageTimeout();
     const timer = this.clock.setTimeout(
-      () => {
-        this._logger.warn(
-          callTimeoutLineV201(messageId, "TransactionEvent", seconds),
-          LogType.OCPP,
-        );
-        // Part 4 §4.1.1: a CALL that timed out frees the slot (#708).
-        this.releaseCall(messageId, false);
-        this.onTransactionEventFailure(delivery, {
-          reason: "timeout",
-          seconds,
-        });
-        this.pumpCalls();
-      },
+      () => this.transactionEventTimedOut(delivery, messageId, seconds),
       Math.min(Math.max(1, seconds) * 1000, MAX_TIMER_MS),
     );
     unrefTimerHandle(timer);
     return timer;
+  }
+
+  /** No answer within `seconds`: the timer above, or the ocpp-ts session
+   *  for a transmission it took (lot 6). */
+  public transactionEventTimedOut(
+    delivery: TransactionEventDelivery,
+    messageId: string,
+    seconds: number,
+  ): void {
+    this._logger.warn(
+      callTimeoutLineV201(messageId, "TransactionEvent", seconds),
+      LogType.OCPP,
+    );
+    // Part 4 §4.1.1: a CALL that timed out frees the slot (#708).
+    this.releaseCall(messageId, false);
+    this.onTransactionEventFailure(delivery, { reason: "timeout", seconds });
+    this.pumpCalls();
   }
 
   /** A transmission got its answer: its timeout no longer applies. */

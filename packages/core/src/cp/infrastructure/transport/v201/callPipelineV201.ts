@@ -64,7 +64,7 @@ export interface CallPipelineContext {
   readonly pendingRequests: Map<string, PendingRequest>;
   readonly transactionEvents: Pick<
     TransactionEventDeliveryV201,
-    "active" | "armTransactionEventTimeout"
+    "active" | "armTransactionEventTimeout" | "transactionEventTimedOut"
   >;
   /** A CALL was written: the outage is over (#528). */
   markOutageOver(): void;
@@ -254,7 +254,14 @@ export class CallPipelineV201 {
       gen,
       {
         responseMs: timerMs(seconds),
-        timedOut: () => this.callTimedOut(messageId, seconds),
+        timedOut: () =>
+          transactionEvent
+            ? this.transactionEventTimedOut(
+                transactionEvent,
+                messageId,
+                seconds,
+              )
+            : this.callTimedOut(messageId, seconds),
         took: () => (viaSession = true),
       },
       (settlement) => {
@@ -273,10 +280,13 @@ export class CallPipelineV201 {
             ...(transactionEvent
               ? {
                   transactionEvent,
-                  timeout: this._transactionEvents.armTransactionEventTimeout(
-                    transactionEvent,
-                    messageId,
-                  ),
+                  // The session times a transmission it took.
+                  timeout: viaSession
+                    ? undefined
+                    : this._transactionEvents.armTransactionEventTimeout(
+                        transactionEvent,
+                        messageId,
+                      ),
                 }
               : {}),
           });
@@ -331,6 +341,21 @@ export class CallPipelineV201 {
     );
     unrefTimerHandle(timer);
     this._callSlot = { phase: "written", id: messageId, timer };
+  }
+
+  /** As the timer of `armTransactionEventTimeout`, which a transmission
+   *  answered, forgotten or lost to a close no longer has. */
+  private transactionEventTimedOut(
+    delivery: TransactionEventDelivery,
+    messageId: string,
+    seconds: number,
+  ): void {
+    if (delivery.message.done || !this._pendingRequests.has(messageId)) return;
+    this._transactionEvents.transactionEventTimedOut(
+      delivery,
+      messageId,
+      seconds,
+    );
   }
 
   /** `MessageTimeout`, in seconds (30 when the configuration has none). */

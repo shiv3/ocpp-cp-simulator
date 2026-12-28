@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
+import type { ChargePointEvents } from "../../../domain/charge-point/ChargePointEvents";
 import { VirtualClock } from "../../../shared/clock";
 import { startMockCsms, type MockCsms } from "./mockCsms";
 import type { OCPPWebSocket } from "../OCPPWebSocket";
@@ -7,10 +8,11 @@ import { answerEverythingElse, stationFor } from "./stationHarness";
 
 /**
  * Lot 6 of the migration to ocpp-ts: on 2.0.1 and 2.1 the ocpp-ts session
- * correlates every CALL of the station but TransactionEvent
- * (`SESSION_ACTIONS_V2`), and the station's call pipeline still decides when
- * each one goes (OCPP-J Part 4 §4.1.1, one CALL at a time). The session times
- * a CALL out after `MessageTimeout` of the station's clock.
+ * correlates every CALL of the station (`SESSION_ACTIONS_V2`), and the
+ * station's call pipeline still decides when each one goes (OCPP-J Part 4
+ * §4.1.1, one CALL at a time). The session times a CALL out after
+ * `MessageTimeout` of the station's clock; a TransactionEvent that timed out
+ * is then a failed transmission the station resends (E13, #529).
  */
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
@@ -26,6 +28,7 @@ let viaSession: string[] = [];
 async function booted(
   version: string,
   clock?: VirtualClock,
+  unanswered: string[] = [],
 ): Promise<{ csms: MockCsms; cp: ChargePoint }> {
   viaSession = [];
   const csms = startMockCsms();
@@ -42,7 +45,13 @@ async function booted(
     if (taken) viaSession.push(messageId);
     return taken;
   };
-  cleanups.push(answerEverythingElse(csms, ["BootNotification", "Heartbeat"]));
+  cleanups.push(
+    answerEverythingElse(csms, [
+      "BootNotification",
+      "Heartbeat",
+      ...unanswered,
+    ]),
+  );
   cp.connect();
   const boot = await csms.waitForCall("BootNotification");
   csms.replyCallResult(boot.messageId, {
@@ -105,6 +114,34 @@ describe.each(["OCPP-2.0.1", "OCPP-2.1"])(
       expect(viaSession).toEqual(
         expect.arrayContaining(heartbeats(csms).map((f) => f[1])),
       );
+    }, 20_000);
+
+    it("a TransactionEvent unanswered times out at MessageTimeout through the session", async () => {
+      const clock = new VirtualClock();
+      const { csms, cp } = await booted(version, clock, ["TransactionEvent"]);
+      const rejected: Array<ChargePointEvents["transactionMessageRejected"]> =
+        [];
+      cp.events.on("transactionMessageRejected", (e) => rejected.push(e));
+      cp.configuration.applyChange("AuthorizeBeforeLocalStart", "false");
+      cp.evPlugIn(1);
+      void cp.startTransaction("TAG-LOT6", 1);
+      const first = await csms.waitForFrame(
+        (f) => f[0] === 2 && f[2] === "TransactionEvent",
+      );
+      expect(viaSession).toContain(first[1] as string);
+      await clock.advanceBy(29_000);
+      await settle();
+      expect(rejected).toEqual([]);
+      await clock.advanceBy(1_000);
+      await settle();
+      expect(rejected).toEqual([
+        expect.objectContaining({
+          action: "TransactionEvent",
+          eventType: "Started",
+          reason: "timeout",
+          attempt: 1,
+        }),
+      ]);
     }, 20_000);
   },
 );

@@ -11,14 +11,13 @@ const stationCalls = (version: "2.0.1" | "2.1") =>
 
 /**
  * The 2.x actions whose CALLs the ocpp-ts session correlates: every CALL the
- * SDK's catalog has a 2.0.1 or 2.1 station send, but TransactionEvent, whose
- * delivery keeps its own MessageTimeout and retries (#528) for now.
+ * SDK's catalog has a 2.0.1 or 2.1 station send. TransactionEvent keeps its
+ * retries (E13, #528); the session times each transmission.
  */
-export const SESSION_ACTIONS_V2: ReadonlySet<string> = new Set(
-  [...stationCalls("2.0.1"), ...stationCalls("2.1")].filter(
-    (action) => action !== "TransactionEvent",
-  ),
-);
+export const SESSION_ACTIONS_V2: ReadonlySet<string> = new Set([
+  ...stationCalls("2.0.1"),
+  ...stationCalls("2.1"),
+]);
 
 /** What the call pipeline writes its CALLs with. `callThroughSession` is
  *  absent from a socket that runs no session. */

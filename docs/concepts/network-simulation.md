@@ -362,11 +362,12 @@ station a few microtasks later, for the station's own correlation.
 
 On 2.0.1 and 2.1 the session correlates the actions in `SESSION_ACTIONS_V2`
 (`v201/sessionCallsV201.ts`): every CALL the SDK's catalog has a 2.x station
-send, but TransactionEvent, whose delivery keeps its own `MessageTimeout`
-timer and retries (#528). The station's call pipeline still sends them one
-at a time (OCPP-J Part 4 §4.1.1); the session times each one out after
-`MessageTimeout` of the station's clock, and a late answer still reaches the
-station (lot 6).
+send, TransactionEvent included. The station's call pipeline still sends
+them one at a time (OCPP-J Part 4 §4.1.1); the session times each one out
+after `MessageTimeout` of the station's clock, and a late answer still
+reaches the station (lot 6). A TransactionEvent that timed out is a failed
+transmission: the station's delivery resends it under a new message id after
+`MessageAttemptInterval`, up to `MessageAttempts` (E13, #528, #529).
 
 On 2.0.1 and 2.1 the session applies the identity rule of OCPP 2.x: no `:`
 and at most 48 characters. A station whose id breaks it is refused at its

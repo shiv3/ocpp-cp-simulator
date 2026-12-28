@@ -244,6 +244,12 @@ export function payloadGuard<
   action: A,
   kind: K,
 ): (data: unknown) => data is PayloadOf<V, A, K> {
+  // Fail closed: with no schema bundled for the payload (the lean k6 bundle
+  // stubs the 2.x sets empty), nothing is narrowed, whatever the validator
+  // would answer for it.
+  if (!hasSchema(version, action, kind)) {
+    return (_data: unknown): _data is PayloadOf<V, A, K> => false;
+  }
   const validator = VALIDATORS.check[version];
   return (data: unknown): data is PayloadOf<V, A, K> =>
     validator.validate(action, kind, data).ok;
@@ -256,8 +262,11 @@ const REQUEST_GUARDS = new Map<
 
 /**
  * By action, the guard of its request (or 2.1 SEND) payload, for every action
- * of `version` that has a schema for it. Built once per version: the same
- * guard is handed to every caller, as the generated maps were.
+ * of `version` that has a schema for it. An action without one is left out on
+ * purpose, as the generated maps left it out: its caller finds no guard and
+ * treats the payload as unchecked (in the lean k6 bundle, every 2.x action).
+ * Built once per version: the same guard is handed to every caller, as the
+ * generated maps were.
  */
 export function requestGuards(
   version: OcppSchemaVersion,

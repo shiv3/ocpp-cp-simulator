@@ -23,6 +23,25 @@ describe("ExpertCalls", () => {
     expect(calls.claimResult("m1", {})).toBe(false);
   });
 
+  it("refuses a second call under an id in flight, and keeps the first one's frame and settings", async () => {
+    const calls = new ExpertCalls(() => false);
+    const first = calls.start("m1", { action: "Heartbeat", payload: {} });
+    await expect(
+      calls.start("m1", {
+        action: "DataTransfer",
+        payload: { vendorId: "v" },
+        applyResponse: true,
+      }),
+    ).rejects.toThrow('a caller already waits for the answer to "m1"');
+    // The first call's answer still stops here (no applyResponse), with its
+    // own frame.
+    expect(calls.claimResult("m1", { status: "ok" })).toBe(true);
+    await expect(first).resolves.toMatchObject({
+      kind: "callResult",
+      sentFrame: '[2,"m1","Heartbeat",{}]',
+    });
+  });
+
   it("lets the answer through when the caller asked to applyResponse", () => {
     const calls = new ExpertCalls(() => false);
     void calls.start("m1", {

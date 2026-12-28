@@ -25,7 +25,8 @@ export class SessionInbound {
   /**
    * Dispatches `raw`, a CALL with the id `messageId` that `session` admitted,
    * and settles once done. A throw of `dispatch` settles the CALL and is
-   * passed on.
+   * passed on as the rejection, never thrown: the endpoint middleware sees
+   * every failure the same way, and the SDK answers the CALL InternalError.
    */
   handle(
     raw: string,
@@ -51,6 +52,8 @@ export class SessionInbound {
     this.dispatching = current;
     try {
       dispatch(raw);
+    } catch (error) {
+      return Promise.reject(error);
     } finally {
       this.dispatching = outer;
       if (!current.claimed) done();

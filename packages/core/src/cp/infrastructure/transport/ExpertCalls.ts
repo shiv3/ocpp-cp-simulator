@@ -58,6 +58,8 @@ export class ExpertCalls {
     messageId: string,
     request: ResolvedOcppCallRequest,
   ): Promise<OcppCallOutcome> {
+    // An id still in flight keeps its call: the second one is refused.
+    if (this._waiters.has(messageId)) return this._waiters.register(messageId);
     const sentFrame = expertCall(messageId, request.action, request.payload);
     this._calls.set(messageId, {
       sentFrame,

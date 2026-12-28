@@ -11,6 +11,7 @@ import { OCPPAction } from "../../../domain/types/OcppTypes";
  */
 export const SESSION_ACTIONS_V16: ReadonlySet<OCPPAction> = new Set([
   OCPPAction.Heartbeat,
+  OCPPAction.StatusNotification,
 ]);
 
 /** What the serial queue writes its CALLs with. `callThroughSession` is

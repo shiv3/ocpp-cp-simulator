@@ -7,7 +7,7 @@ import { answerEverythingElse, stationFor } from "./stationHarness";
 
 /**
  * Lot 5 of the migration to ocpp-ts: on 1.6 the ocpp-ts session correlates
- * the Heartbeat CALLs (`SESSION_ACTIONS_V16`), and the station's serial queue
+ * the CALLs of `SESSION_ACTIONS_V16` (Heartbeat, StatusNotification), and the station's serial queue
  * still decides when each one goes (OCPP-J 1.6 §4.1.1, one CALL at a time).
  * What changes owner is the answer and the timeout; what the CSMS sees must
  * not change.
@@ -65,7 +65,22 @@ async function booted(clock?: VirtualClock): Promise<{
 
 const settle = () => Bun.sleep(150);
 
-describe("1.6 Heartbeat through the ocpp-ts session", () => {
+describe("1.6 CALLs through the ocpp-ts session", () => {
+  it("the boot's StatusNotifications go through the session, and are answered", async () => {
+    const { csms, cp } = await booted();
+    const statuses = csms.received.filter(
+      (f) => f[0] === 2 && f[2] === "StatusNotification",
+    );
+    expect(statuses.length).toBeGreaterThan(0);
+    expect(viaSession).toEqual(
+      expect.arrayContaining(statuses.map((f) => f[1])),
+    );
+    // Answered: the serial queue moved on, so a Heartbeat goes out at once.
+    cp.sendHeartbeat();
+    await settle();
+    expect(heartbeats(csms)).toHaveLength(1);
+  }, 20_000);
+
   it("one Heartbeat in flight: the next goes once the CSMS answered", async () => {
     const { csms, cp } = await booted();
     cp.sendHeartbeat();

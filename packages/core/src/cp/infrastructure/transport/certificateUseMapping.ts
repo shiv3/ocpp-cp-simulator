@@ -1,12 +1,14 @@
+import type { InstallCertificateRequest as InstallCertificateRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type {
-  CertificateSignedRequestV201,
-  CertificateSignedRequestV21,
-  GetInstalledCertificateIdsRequestV201,
-  GetInstalledCertificateIdsRequestV21,
-  InstallCertificateRequestV16,
-  InstallCertificateRequestV201,
-  InstallCertificateRequestV21,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CertificateSignedRequest as CertificateSignedRequestV201,
+  GetInstalledCertificateIdsRequest as GetInstalledCertificateIdsRequestV201,
+  InstallCertificateRequest as InstallCertificateRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
+import type {
+  CertificateSignedRequest as CertificateSignedRequestV21,
+  GetInstalledCertificateIdsRequest as GetInstalledCertificateIdsRequestV21,
+  InstallCertificateRequest as InstallCertificateRequestV21,
+} from "@open-ocpp-stack/ocpp-ts/model/v21";
 import type {
   InstalledCertificateQuery,
   RootCertificateUse,

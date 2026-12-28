@@ -3,11 +3,11 @@ import type {
   HandlerContext,
 } from "../MessageHandlerRegistry";
 import type {
-  AuthorizeResponseV16,
-  StartTransactionResponseV16,
-  StopTransactionResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
-import type { AuthorizeRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
+  AuthorizeResponse as AuthorizeResponseV16,
+  StartTransactionResponse as StartTransactionResponseV16,
+  StopTransactionResponse as StopTransactionResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
+import type { AuthorizeRequest as AuthorizeRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { OCPPStatus } from "../../../../domain/types/OcppTypes";
 import { LogType } from "../../../../shared/Logger";
 import type { CsmsAuthorizationResult } from "../../../../domain/auth/StationAuthorization";

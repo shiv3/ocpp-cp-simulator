@@ -1,9 +1,9 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type { HandlerOutcome } from "../HandlerOutcome";
 import type {
-  ResetRequestV16,
-  ResetResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ResetRequest as ResetRequestV16,
+  ResetResponse as ResetResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { defaultBehavior16 } from "./defaultBehavior";
 
 /**

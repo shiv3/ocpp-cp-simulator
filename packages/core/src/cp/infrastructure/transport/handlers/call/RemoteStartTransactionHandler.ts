@@ -1,8 +1,8 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  RemoteStartTransactionRequestV16,
-  RemoteStartTransactionResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  RemoteStartTransactionRequest as RemoteStartTransactionRequestV16,
+  RemoteStartTransactionResponse as RemoteStartTransactionResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { defaultBehavior16 } from "./defaultBehavior";
 
 /**

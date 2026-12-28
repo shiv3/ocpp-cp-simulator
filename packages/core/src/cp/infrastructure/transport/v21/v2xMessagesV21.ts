@@ -1,8 +1,8 @@
 import type {
-  AFRRSignalResponseV21,
-  NotifyAllowedEnergyTransferRequestV21,
-  NotifyAllowedEnergyTransferResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
+  AFRRSignalResponse as AFRRSignalResponseV21,
+  NotifyAllowedEnergyTransferRequest as NotifyAllowedEnergyTransferRequestV21,
+  NotifyAllowedEnergyTransferResponse as NotifyAllowedEnergyTransferResponseV21,
+} from "@open-ocpp-stack/ocpp-ts/model/v21";
 import type {
   V201HandlerResult,
   V201InboundContext,

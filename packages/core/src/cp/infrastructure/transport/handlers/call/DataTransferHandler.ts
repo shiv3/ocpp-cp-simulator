@@ -1,8 +1,8 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  DataTransferRequestV16,
-  DataTransferResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  DataTransferRequest as DataTransferRequestV16,
+  DataTransferResponse as DataTransferResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { DataTransferResponder } from "../../../../domain/types/DataTransfer";
 import type { DataTransferVendorRegistry } from "../../../../domain/transport/IChargePointMessageHandler";
 import { LogType } from "../../../../shared/Logger";

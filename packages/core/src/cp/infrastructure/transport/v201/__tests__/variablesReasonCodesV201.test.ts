@@ -1,7 +1,7 @@
 import type {
-  GetVariablesRequestV201,
-  SetVariablesRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  GetVariablesRequest as GetVariablesRequestV201,
+  SetVariablesRequest as SetVariablesRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { describe, expect, it } from "vitest";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import { defaultConfiguration } from "../../../../domain/charge-point/Configuration";

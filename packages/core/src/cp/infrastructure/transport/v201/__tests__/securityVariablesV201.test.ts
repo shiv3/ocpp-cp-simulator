@@ -4,9 +4,11 @@ import {
   isValidGetVariablesResponseV21,
   isValidSetVariablesResponseV201,
   isValidSetVariablesResponseV21,
-  type GetVariablesRequestV201,
-  type SetVariablesRequestV201,
 } from "@ocpp-cp-simulator/ocpp/index";
+import type {
+  GetVariablesRequest as GetVariablesRequestV201,
+  SetVariablesRequest as SetVariablesRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import { defaultConfiguration } from "../../../../domain/charge-point/Configuration";
 import { ConfigurationStore } from "../../../../domain/charge-point/ConfigurationStore";

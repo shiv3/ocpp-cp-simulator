@@ -2,15 +2,15 @@
 // reservations have protocol-visible effects here; reset/unlock side effects
 // are deferred to a later fidelity phase.
 import type {
-  CancelReservationResponseV201,
-  ChangeAvailabilityResponseV201,
-  ClearCacheResponseV201,
-  ReserveNowResponseV201,
-  ResetResponseV201,
-  TriggerMessageRequestV201,
-  TriggerMessageResponseV201,
-  UnlockConnectorResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CancelReservationResponse as CancelReservationResponseV201,
+  ChangeAvailabilityResponse as ChangeAvailabilityResponseV201,
+  ClearCacheResponse as ClearCacheResponseV201,
+  ReserveNowResponse as ReserveNowResponseV201,
+  ResetResponse as ResetResponseV201,
+  TriggerMessageRequest as TriggerMessageRequestV201,
+  TriggerMessageResponse as TriggerMessageResponseV201,
+  UnlockConnectorResponse as UnlockConnectorResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type {
   V201HandlerResult,
   V201InboundContext,

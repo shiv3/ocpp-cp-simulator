@@ -2,7 +2,7 @@ import type {
   CallResultHandler,
   HandlerContext,
 } from "../MessageHandlerRegistry";
-import type { BootNotificationResponseV16 } from "@ocpp-cp-simulator/ocpp/index";
+import type { BootNotificationResponse as BootNotificationResponseV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 
 /**
  * §4.2 BootNotification.conf handling:

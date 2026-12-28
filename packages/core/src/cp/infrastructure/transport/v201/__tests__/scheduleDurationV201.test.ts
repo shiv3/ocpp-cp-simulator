@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GetCompositeScheduleResponseV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { GetCompositeScheduleResponse as GetCompositeScheduleResponseV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { createChargePoint } from "../../../charge-point/createChargePoint";
 import { resolveScheduleLimitWatts } from "../../../../domain/connector/ChargingScheduleResolver";
 import { DefaultBootNotification } from "../../../../domain/types/OcppTypes";

@@ -11,10 +11,8 @@ import type { OCPP15SoapInboundResult } from "./OCPPSoapServer";
 import { buildV16CallHandlerRegistry } from "../handlers/buildV16CallHandlerRegistry";
 import { DataTransferHandler } from "../handlers";
 import { OCPPAction } from "../../../domain/types/OcppTypes";
-import {
-  v16Schemas,
-  type DataTransferRequestV16,
-} from "@ocpp-cp-simulator/ocpp/v16/index";
+import { v16Schemas } from "@ocpp-cp-simulator/ocpp/v16/index";
+import type { DataTransferRequest as DataTransferRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { payloadViolation } from "@ocpp-cp-simulator/ocpp/validate";
 import { OCPP_1_6_SOAP } from "../../../domain/types/OcppVersion";
 import {

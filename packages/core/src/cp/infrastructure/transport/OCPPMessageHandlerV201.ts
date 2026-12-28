@@ -6,12 +6,12 @@ import {
 import { behaviorTapOf } from "./behaviorTap";
 import { V201_ACTIONS_WITHOUT_STATUS_RESPONSE } from "../../domain/types/csmsActionNames";
 import type {
-  BootNotificationRequestV201,
-  HeartbeatRequestV201,
-  DataTransferRequestV201,
-  StatusNotificationRequestV201,
-  AuthorizeRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  BootNotificationRequest as BootNotificationRequestV201,
+  HeartbeatRequest as HeartbeatRequestV201,
+  DataTransferRequest as DataTransferRequestV201,
+  StatusNotificationRequest as StatusNotificationRequestV201,
+  AuthorizeRequest as AuthorizeRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { OCPPWebSocket } from "./OCPPWebSocket";
 import type { ProtocolCodec } from "./profile/ProtocolProfile";
 import { CallWaiters } from "./CallWaiters";

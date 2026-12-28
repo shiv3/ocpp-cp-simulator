@@ -1,9 +1,9 @@
 import { describe, it, expect } from "bun:test";
 import type {
-  MeterValuesRequestV16,
-  StartTransactionRequestV16,
-  StopTransactionRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  MeterValuesRequest as MeterValuesRequestV16,
+  StartTransactionRequest as StartTransactionRequestV16,
+  StopTransactionRequest as StopTransactionRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { startMockCsms, normalizeTranscript, type OcppFrame } from "./mockCsms";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import {

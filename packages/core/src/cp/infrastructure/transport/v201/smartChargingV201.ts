@@ -3,16 +3,16 @@ import { stationNow } from "../stationNow";
 import { resumeAfterEvseSuspension } from "../../../domain/charge-point/resumeAfterEvseSuspension";
 import { isCharging } from "../../../domain/connector/energyFlow";
 import type {
-  ClearChargingProfileRequestV201,
-  ClearChargingProfileResponseV201,
-  GetChargingProfilesRequestV201,
-  GetChargingProfilesResponseV201,
-  GetCompositeScheduleRequestV201,
-  GetCompositeScheduleResponseV201,
-  ReportChargingProfilesRequestV201,
-  SetChargingProfileRequestV201,
-  SetChargingProfileResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ClearChargingProfileRequest as ClearChargingProfileRequestV201,
+  ClearChargingProfileResponse as ClearChargingProfileResponseV201,
+  GetChargingProfilesRequest as GetChargingProfilesRequestV201,
+  GetChargingProfilesResponse as GetChargingProfilesResponseV201,
+  GetCompositeScheduleRequest as GetCompositeScheduleRequestV201,
+  GetCompositeScheduleResponse as GetCompositeScheduleResponseV201,
+  ReportChargingProfilesRequest as ReportChargingProfilesRequestV201,
+  SetChargingProfileRequest as SetChargingProfileRequestV201,
+  SetChargingProfileResponse as SetChargingProfileResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargingProfileType as ReportChargingProfileType } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type {
   ActiveChargingProfile,

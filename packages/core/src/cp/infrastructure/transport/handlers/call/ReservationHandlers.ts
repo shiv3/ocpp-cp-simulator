@@ -1,10 +1,10 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  CancelReservationRequestV16,
-  CancelReservationResponseV16,
-  ReserveNowRequestV16,
-  ReserveNowResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CancelReservationRequest as CancelReservationRequestV16,
+  CancelReservationResponse as CancelReservationResponseV16,
+  ReserveNowRequest as ReserveNowRequestV16,
+  ReserveNowResponse as ReserveNowResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { LogType } from "../../../../shared/Logger";
 import { reserveNowRefusal16 } from "../../../../application/engine/behaviors/reservation";
 import { defaultBehavior16 } from "./defaultBehavior";

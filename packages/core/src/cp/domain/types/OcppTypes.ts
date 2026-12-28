@@ -1,11 +1,11 @@
 import type { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
-import {
-  type BootNotificationRequestV16,
-  type ReserveNowRequestV16,
-  type ReserveNowResponseV16,
-  type CancelReservationRequestV16,
-  type CancelReservationResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+import type {
+  BootNotificationRequest as BootNotificationRequestV16,
+  ReserveNowRequest as ReserveNowRequestV16,
+  ReserveNowResponse as ReserveNowResponseV16,
+  CancelReservationRequest as CancelReservationRequestV16,
+  CancelReservationResponse as CancelReservationResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { LogLevel, LogType } from "../../shared/Logger";
 import { OCPPStatus } from "@ocpp-cp-simulator/contracts/connectorStatus";
 

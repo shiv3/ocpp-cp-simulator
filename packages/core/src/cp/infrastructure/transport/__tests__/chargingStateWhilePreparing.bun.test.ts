@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { TransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { OCPPStatus } from "../../../domain/types/OcppTypes";
 import { answerTo, startMockCsms, type MockCsms } from "./mockCsms";

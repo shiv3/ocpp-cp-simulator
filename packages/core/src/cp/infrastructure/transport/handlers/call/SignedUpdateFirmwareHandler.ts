@@ -1,8 +1,8 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  SignedUpdateFirmwareRequestV16,
-  SignedUpdateFirmwareResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  SignedUpdateFirmwareRequest as SignedUpdateFirmwareRequestV16,
+  SignedUpdateFirmwareResponse as SignedUpdateFirmwareResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { HandlerOutcome } from "../HandlerOutcome";
 import { defaultBehavior16 } from "./defaultBehavior";
 

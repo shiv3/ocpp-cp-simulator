@@ -1,38 +1,38 @@
 import { stationNow } from "../stationNow";
 import type {
-  ClearedChargingLimitRequestV201,
-  FirmwareStatusNotificationRequestV201,
-  LogStatusNotificationRequestV201,
-  NotifyChargingLimitRequestV201,
-  ReservationStatusUpdateRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ClearedChargingLimitRequest as ClearedChargingLimitRequestV201,
+  FirmwareStatusNotificationRequest as FirmwareStatusNotificationRequestV201,
+  LogStatusNotificationRequest as LogStatusNotificationRequestV201,
+  NotifyChargingLimitRequest as NotifyChargingLimitRequestV201,
+  ReservationStatusUpdateRequest as ReservationStatusUpdateRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type {
-  AuthorizeRequestV201,
-  BootNotificationRequestV201,
-  DataTransferRequestV201,
-  GetBaseReportRequestV201,
-  GetBaseReportResponseV201,
-  GetCertificateStatusRequestV201,
-  GetReportRequestV201,
-  GetReportResponseV201,
-  GetVariablesRequestV201,
-  HeartbeatRequestV201,
-  MeterValuesRequestV201,
-  NotifyCustomerInformationRequestV201,
-  NotifyDisplayMessagesRequestV201,
-  NotifyReportRequestV201,
-  ReportChargingProfilesRequestV201,
-  ClearVariableMonitoringRequestV201,
-  SetMonitoringBaseRequestV201,
-  SetMonitoringBaseResponseV201,
-  SetMonitoringLevelRequestV201,
-  SetVariableMonitoringRequestV201,
-  SecurityEventNotificationRequestV201,
-  SetVariablesRequestV201,
-  SignCertificateRequestV201,
-  StatusNotificationRequestV201,
-  TransactionEventRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  AuthorizeRequest as AuthorizeRequestV201,
+  BootNotificationRequest as BootNotificationRequestV201,
+  DataTransferRequest as DataTransferRequestV201,
+  GetBaseReportRequest as GetBaseReportRequestV201,
+  GetBaseReportResponse as GetBaseReportResponseV201,
+  GetCertificateStatusRequest as GetCertificateStatusRequestV201,
+  GetReportRequest as GetReportRequestV201,
+  GetReportResponse as GetReportResponseV201,
+  GetVariablesRequest as GetVariablesRequestV201,
+  HeartbeatRequest as HeartbeatRequestV201,
+  MeterValuesRequest as MeterValuesRequestV201,
+  NotifyCustomerInformationRequest as NotifyCustomerInformationRequestV201,
+  NotifyDisplayMessagesRequest as NotifyDisplayMessagesRequestV201,
+  NotifyReportRequest as NotifyReportRequestV201,
+  ReportChargingProfilesRequest as ReportChargingProfilesRequestV201,
+  ClearVariableMonitoringRequest as ClearVariableMonitoringRequestV201,
+  SetMonitoringBaseRequest as SetMonitoringBaseRequestV201,
+  SetMonitoringBaseResponse as SetMonitoringBaseResponseV201,
+  SetMonitoringLevelRequest as SetMonitoringLevelRequestV201,
+  SetVariableMonitoringRequest as SetVariableMonitoringRequestV201,
+  SecurityEventNotificationRequest as SecurityEventNotificationRequestV201,
+  SetVariablesRequest as SetVariablesRequestV201,
+  SignCertificateRequest as SignCertificateRequestV201,
+  StatusNotificationRequest as StatusNotificationRequestV201,
+  TransactionEventRequest as TransactionEventRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import {
   isValidCancelReservationRequestV201,
   isValidCertificateSignedRequestV201,
@@ -72,14 +72,14 @@ import {
   isValidUnpublishFirmwareRequestV201,
   isValidUpdateFirmwareRequestV201,
 } from "@ocpp-cp-simulator/ocpp/validation/v201/index";
-import type { ReportDataType } from "@ocpp-cp-simulator/ocpp/types/v201/notify-report";
+import type { ReportDataType } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { matchesComponentVariable } from "../../../domain/monitoring/selectMonitors";
 import type { SignedCertificateUse } from "../../../domain/security/certificateUse";
 import { LogType, type Logger } from "../../../shared/Logger";
 import { REDACTED_VALUE } from "../../../shared/redaction";
 import { DEVICE_MODEL } from "../../../domain/device-model/DeviceModelRegistry";
-import type { SetVariablesResponseV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { SetVariablesResponse as SetVariablesResponseV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { buildBaseReportData, selectReportBase } from "./baseReportV201";
 import { filterByComponentCriteria } from "./reportCriteria";
 import { splitIntoSizedParts } from "./reportParts";

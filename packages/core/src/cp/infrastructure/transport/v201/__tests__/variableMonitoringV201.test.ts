@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type {
-  GetMonitoringReportRequestV201,
-  NotifyMonitoringReportRequestV21,
-  SetVariableMonitoringRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  GetMonitoringReportRequest as GetMonitoringReportRequestV201,
+  SetVariableMonitoringRequest as SetVariableMonitoringRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
+import type { NotifyMonitoringReportRequest as NotifyMonitoringReportRequestV21 } from "@open-ocpp-stack/ocpp-ts/model/v21";
 import {
   isValidClearVariableMonitoringResponseV201,
   isValidGetMonitoringReportResponseV201,

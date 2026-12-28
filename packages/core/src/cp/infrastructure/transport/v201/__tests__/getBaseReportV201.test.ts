@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { NotifyReportRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { NotifyReportRequest as NotifyReportRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { isValidNotifyReportRequestV201 } from "@ocpp-cp-simulator/ocpp/v201/index";
 import type { ChargePoint } from "../../../../domain/charge-point/ChargePoint";
 import { makeChargePoint } from "../../../../domain/charge-point/__tests__/chargePointFixtures";

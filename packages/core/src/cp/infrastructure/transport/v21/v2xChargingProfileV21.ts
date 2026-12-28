@@ -1,9 +1,9 @@
 import type {
-  SetChargingProfileRequestV21,
-  SetChargingProfileResponseV21,
-  UpdateDynamicScheduleRequestV21,
-  UpdateDynamicScheduleResponseV21,
-} from "@ocpp-cp-simulator/ocpp/v21/index";
+  SetChargingProfileRequest as SetChargingProfileRequestV21,
+  SetChargingProfileResponse as SetChargingProfileResponseV21,
+  UpdateDynamicScheduleRequest as UpdateDynamicScheduleRequestV21,
+  UpdateDynamicScheduleResponse as UpdateDynamicScheduleResponseV21,
+} from "@open-ocpp-stack/ocpp-ts/model/v21";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../../domain/connector/Connector";
 import type { ActiveChargingProfile } from "../../../domain/connector/ConnectorEvents";

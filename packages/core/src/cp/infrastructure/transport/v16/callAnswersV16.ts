@@ -1,14 +1,14 @@
 // CALLRESULT / CALLERROR handling of OCPPMessageHandler (#877): answers to the
 // station's own CALLs.
 import type {
-  AuthorizeRequestV16,
-  DataTransferResponseV16,
-  MeterValuesRequestV16,
-  StartTransactionRequestV16,
-  StartTransactionResponseV16,
-  StatusNotificationRequestV16,
-  StopTransactionRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  AuthorizeRequest as AuthorizeRequestV16,
+  DataTransferResponse as DataTransferResponseV16,
+  MeterValuesRequest as MeterValuesRequestV16,
+  StartTransactionRequest as StartTransactionRequestV16,
+  StartTransactionResponse as StartTransactionResponseV16,
+  StatusNotificationRequest as StatusNotificationRequestV16,
+  StopTransactionRequest as StopTransactionRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { OcppMessageErrorPayload } from "../OCPPWebSocket";
 import type { CallWaiters } from "../CallWaiters";
 import type { ExpertCalls } from "../ExpertCalls";

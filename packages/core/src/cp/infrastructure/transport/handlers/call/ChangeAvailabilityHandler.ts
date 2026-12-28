@@ -1,8 +1,8 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  ChangeAvailabilityRequestV16,
-  ChangeAvailabilityResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ChangeAvailabilityRequest as ChangeAvailabilityRequestV16,
+  ChangeAvailabilityResponse as ChangeAvailabilityResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { defaultBehavior16 } from "./defaultBehavior";
 
 /**

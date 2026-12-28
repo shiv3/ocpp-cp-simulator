@@ -1,8 +1,8 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  ExtendedTriggerMessageRequestV16,
-  ExtendedTriggerMessageResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ExtendedTriggerMessageRequest as ExtendedTriggerMessageRequestV16,
+  ExtendedTriggerMessageResponse as ExtendedTriggerMessageResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { HandlerOutcome } from "../HandlerOutcome";
 import { LogType } from "../../../../shared/Logger";
 import { logTriggerStatus, signedFirmwareTriggerStatus } from "./triggerStatus";

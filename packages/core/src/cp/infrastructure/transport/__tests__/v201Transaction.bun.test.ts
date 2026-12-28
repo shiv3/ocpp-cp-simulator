@@ -1,8 +1,8 @@
 import { describe, it, expect } from "bun:test";
 import type {
-  MeterValuesRequestV201,
-  TransactionEventRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  MeterValuesRequest as MeterValuesRequestV201,
+  TransactionEventRequest as TransactionEventRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import {
   startMockCsms,
   normalizeTranscript,

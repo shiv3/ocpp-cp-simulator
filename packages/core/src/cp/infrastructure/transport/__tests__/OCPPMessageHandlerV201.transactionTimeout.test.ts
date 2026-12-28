@@ -7,7 +7,7 @@ import type { ChargePointEvents } from "../../../domain/charge-point/ChargePoint
 import type { Transaction } from "../../../domain/connector/Transaction";
 import { OCPPMessageType } from "../../../domain/types/OcppTypes";
 import { validateRequest } from "../codec/requestValidation";
-import type { TransactionEventRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { TransactionEventRequest as TransactionEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { StationTopology } from "../../../domain/topology/StationTopology";
 
 /**

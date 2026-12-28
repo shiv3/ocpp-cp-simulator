@@ -1,8 +1,8 @@
 import { describe, it, expect } from "bun:test";
 import type {
-  AuthorizeRequestV201,
-  TransactionEventRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  AuthorizeRequest as AuthorizeRequestV201,
+  TransactionEventRequest as TransactionEventRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { createChargePoint } from "../../charge-point/createChargePoint";

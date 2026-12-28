@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type {
-  GetReportRequestV201,
-  NotifyReportRequestV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  GetReportRequest as GetReportRequestV201,
+  NotifyReportRequest as NotifyReportRequestV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import { startMockCsms, type MockCsms, type OcppFrame } from "./mockCsms";

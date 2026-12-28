@@ -5,17 +5,17 @@ import {
   type DataTransferResult,
 } from "../../../domain/types/DataTransfer";
 import type {
-  AuthorizeRequestV16,
-  AuthorizeResponseV16,
-  BootNotificationResponseV16,
-  DataTransferRequestV16,
-  HeartbeatRequestV16,
-  HeartbeatResponseV16,
-  MeterValuesResponseV16,
-  StartTransactionResponseV16,
-  StatusNotificationResponseV16,
-  StopTransactionResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  AuthorizeRequest as AuthorizeRequestV16,
+  AuthorizeResponse as AuthorizeResponseV16,
+  BootNotificationResponse as BootNotificationResponseV16,
+  DataTransferRequest as DataTransferRequestV16,
+  HeartbeatRequest as HeartbeatRequestV16,
+  HeartbeatResponse as HeartbeatResponseV16,
+  MeterValuesResponse as MeterValuesResponseV16,
+  StartTransactionResponse as StartTransactionResponseV16,
+  StatusNotificationResponse as StatusNotificationResponseV16,
+  StopTransactionResponse as StopTransactionResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import {
   type OcppCallOutcome,

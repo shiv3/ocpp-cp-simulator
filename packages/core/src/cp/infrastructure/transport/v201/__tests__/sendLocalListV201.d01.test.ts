@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SendLocalListRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { SendLocalListRequest as SendLocalListRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { handleSendLocalListAckV201 } from "../csmsAcksV201";
 import type { V201InboundContext } from "../inboundRegistryV201";
 import { AuthorizationCache } from "../../../../domain/auth/AuthorizationCache";

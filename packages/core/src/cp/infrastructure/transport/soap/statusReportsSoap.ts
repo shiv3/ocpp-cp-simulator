@@ -1,7 +1,7 @@
 // SOAP firmware, log and diagnostics status notifications of OCPPSoapHandler:
 // the station event, turned into a SOAP request on 1.6S and a log line on the
 // dialects (and, for log and signed firmware, on 1.6S too) that have none (M10).
-import type { DiagnosticsStatusNotificationRequestV16 } from "@ocpp-cp-simulator/ocpp/index";
+import type { DiagnosticsStatusNotificationRequest as DiagnosticsStatusNotificationRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import type { StatusReport } from "../../../domain/transport/StationEvent";
 import type {
   DiagnosticsStatus,

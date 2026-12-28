@@ -1,8 +1,6 @@
 // OCPP 2.0.1 / 2.1 NotifyEvent.req for variable-monitor events (N07, #457).
-import type {
-  NotifyEventRequestV201,
-  NotifyEventRequestV21,
-} from "@ocpp-cp-simulator/ocpp/index";
+import type { NotifyEventRequest as NotifyEventRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
+import type { NotifyEventRequest as NotifyEventRequestV21 } from "@open-ocpp-stack/ocpp-ts/model/v21";
 import type { MonitoringEvent } from "../../../domain/monitoring/MonitorEvaluation";
 import { MONITORING_ITEMS_PER_PART, splitIntoParts } from "./reportParts";
 import type { MonitoringReportDialect } from "./variableMonitoringV201";

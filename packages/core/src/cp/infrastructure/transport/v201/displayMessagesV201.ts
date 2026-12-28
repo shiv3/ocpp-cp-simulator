@@ -3,14 +3,14 @@
 // the same on both versions (2.1 widens the enums and adds `messageExtra`,
 // which the store keeps whole), so one handler set serves both registries.
 import type {
-  ClearDisplayMessageRequestV201,
-  ClearDisplayMessageResponseV201,
-  GetDisplayMessagesRequestV201,
-  GetDisplayMessagesResponseV201,
-  NotifyDisplayMessagesRequestV201,
-  SetDisplayMessageRequestV201,
-  SetDisplayMessageResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ClearDisplayMessageRequest as ClearDisplayMessageRequestV201,
+  ClearDisplayMessageResponse as ClearDisplayMessageResponseV201,
+  GetDisplayMessagesRequest as GetDisplayMessagesRequestV201,
+  GetDisplayMessagesResponse as GetDisplayMessagesResponseV201,
+  NotifyDisplayMessagesRequest as NotifyDisplayMessagesRequestV201,
+  SetDisplayMessageRequest as SetDisplayMessageRequestV201,
+  SetDisplayMessageResponse as SetDisplayMessageResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { DisplayMessage } from "../../../domain/display/DisplayMessageStore";
 import {
   isValidClearDisplayMessageRequestV201,

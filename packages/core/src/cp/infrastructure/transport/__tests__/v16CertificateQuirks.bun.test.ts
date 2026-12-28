@@ -3,9 +3,9 @@ import { describe, expect, it } from "bun:test";
 import * as x509 from "@peculiar/x509";
 
 import type {
-  CertificateSignedRequestV16,
-  GetConfigurationRequestV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  CertificateSignedRequest as CertificateSignedRequestV16,
+  GetConfigurationRequest as GetConfigurationRequestV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";
 import { startMockCsms } from "./mockCsms";

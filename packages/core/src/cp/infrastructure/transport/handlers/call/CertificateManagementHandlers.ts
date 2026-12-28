@@ -2,13 +2,13 @@ import "reflect-metadata";
 import * as x509 from "@peculiar/x509";
 
 import type {
-  DeleteCertificateRequestV16,
-  DeleteCertificateResponseV16,
-  GetInstalledCertificateIdsRequestV16,
-  GetInstalledCertificateIdsResponseV16,
-  InstallCertificateRequestV16,
-  InstallCertificateResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  DeleteCertificateRequest as DeleteCertificateRequestV16,
+  DeleteCertificateResponse as DeleteCertificateResponseV16,
+  GetInstalledCertificateIdsRequest as GetInstalledCertificateIdsRequestV16,
+  GetInstalledCertificateIdsResponse as GetInstalledCertificateIdsResponseV16,
+  InstallCertificateRequest as InstallCertificateRequestV16,
+  InstallCertificateResponse as InstallCertificateResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import {
   isValidDeleteCertificateRequestV16,
   isValidGetInstalledCertificateIdsRequestV16,

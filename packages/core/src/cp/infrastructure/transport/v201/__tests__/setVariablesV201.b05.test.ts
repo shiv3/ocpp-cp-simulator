@@ -1,4 +1,4 @@
-import type { SetVariablesRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { SetVariablesRequest as SetVariablesRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import { describe, expect, it } from "vitest";
 import {
   ConfigurationKeys,

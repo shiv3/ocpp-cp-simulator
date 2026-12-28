@@ -1,14 +1,14 @@
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
 import type {
-  ChangeConfigurationRequestV16,
-  ChangeConfigurationResponseV16,
-  ClearCacheRequestV16,
-  ClearCacheResponseV16,
-  TriggerMessageRequestV16,
-  TriggerMessageResponseV16,
-  UnlockConnectorRequestV16,
-  UnlockConnectorResponseV16,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ChangeConfigurationRequest as ChangeConfigurationRequestV16,
+  ChangeConfigurationResponse as ChangeConfigurationResponseV16,
+  ClearCacheRequest as ClearCacheRequestV16,
+  ClearCacheResponse as ClearCacheResponseV16,
+  TriggerMessageRequest as TriggerMessageRequestV16,
+  TriggerMessageResponse as TriggerMessageResponseV16,
+  UnlockConnectorRequest as UnlockConnectorRequestV16,
+  UnlockConnectorResponse as UnlockConnectorResponseV16,
+} from "@open-ocpp-stack/ocpp-ts/model/v16";
 import {
   isHandlerOutcome,
   type HandlerOutcome,

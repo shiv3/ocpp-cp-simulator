@@ -3,17 +3,17 @@
 // the same device-model map as GetVariables / SetVariables.
 import { stationNow } from "../stationNow";
 import type {
-  ClearVariableMonitoringRequestV201,
-  ClearVariableMonitoringResponseV201,
-  GetMonitoringReportRequestV201,
-  GetMonitoringReportResponseV201,
-  NotifyMonitoringReportRequestV201,
-  NotifyMonitoringReportRequestV21,
-  SetMonitoringLevelRequestV201,
-  SetMonitoringLevelResponseV201,
-  SetVariableMonitoringRequestV201,
-  SetVariableMonitoringResponseV201,
-} from "@ocpp-cp-simulator/ocpp/index";
+  ClearVariableMonitoringRequest as ClearVariableMonitoringRequestV201,
+  ClearVariableMonitoringResponse as ClearVariableMonitoringResponseV201,
+  GetMonitoringReportRequest as GetMonitoringReportRequestV201,
+  GetMonitoringReportResponse as GetMonitoringReportResponseV201,
+  NotifyMonitoringReportRequest as NotifyMonitoringReportRequestV201,
+  SetMonitoringLevelRequest as SetMonitoringLevelRequestV201,
+  SetMonitoringLevelResponse as SetMonitoringLevelResponseV201,
+  SetVariableMonitoringRequest as SetVariableMonitoringRequestV201,
+  SetVariableMonitoringResponse as SetVariableMonitoringResponseV201,
+} from "@open-ocpp-stack/ocpp-ts/model/v201";
+import type { NotifyMonitoringReportRequest as NotifyMonitoringReportRequestV21 } from "@open-ocpp-stack/ocpp-ts/model/v21";
 import type { ConfigurationStore } from "../../../domain/charge-point/ConfigurationStore";
 import type { DeviceModelContext } from "./getVariablesV201";
 import type {

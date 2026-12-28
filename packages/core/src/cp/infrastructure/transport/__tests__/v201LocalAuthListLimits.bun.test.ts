@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { SendLocalListRequestV201 } from "@ocpp-cp-simulator/ocpp/index";
+import type { SendLocalListRequest as SendLocalListRequestV201 } from "@open-ocpp-stack/ocpp-ts/model/v201";
 import type { ChargePoint } from "../../../domain/charge-point/ChargePoint";
 import { createChargePoint } from "../../charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../../domain/types/OcppTypes";

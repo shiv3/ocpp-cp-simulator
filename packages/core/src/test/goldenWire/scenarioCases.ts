@@ -277,6 +277,27 @@ export const SIDE_STEPS: Readonly<Record<string, (rig: Rig) => Promise<void>>> =
       await new Promise((r) => setTimeout(r, 600));
       rig.csms.dropConnection();
     },
+    // Station options: the operator cuts the connection once the run waits for it.
+    "station-option-boot-every-reconnect-201": async (rig) => {
+      await new Promise((r) => setTimeout(r, 600));
+      rig.csms.dropConnection();
+    },
+    // ... and a second time once the run has switched the option.
+    "station-option-switch-mid-run-201": async (rig) => {
+      await new Promise((r) => setTimeout(r, 600));
+      rig.csms.dropConnection();
+      // Without the option in force (the run negative) the wait ends at the
+      // deadline and the drop comes anyway: the template judges what follows.
+      const deadline = Date.now() + 8_000;
+      while (
+        rig.cp.stationOptions.view().options.boot.onReconnect !== "always" &&
+        Date.now() < deadline
+      ) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      await new Promise((r) => setTimeout(r, 600));
+      rig.csms.dropConnection();
+    },
     // #455: the power goes once a transaction runs, and comes back 300 ms later.
     "resilience-power-loss-recovery": async (rig) => {
       const deadline = Date.now() + 20_000;
@@ -566,6 +587,9 @@ export const PINNED_TEMPLATE_IDS: readonly string[] = [
   "rpc-reconnect-after-reboot-201",
   "tariff-running-cost-201",
   "tariff-final-cost-201",
+  "station-option-boot-every-reconnect-201",
+  "station-option-switch-mid-run-201",
+  "station-option-reservation-lost-on-boot-201",
   "dataflow-authorize-branch-16",
   "dataflow-authorize-branch-201",
   "dataflow-call-error-handling",

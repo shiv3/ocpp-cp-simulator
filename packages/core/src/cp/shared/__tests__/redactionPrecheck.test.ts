@@ -5,12 +5,15 @@ import { SENSITIVE_KEY_NAMES } from "@ocpp-cp-simulator/contracts/sensitiveKeyNa
 import { redactSensitiveText, redactWithEveryPass } from "../redaction";
 import { CORPUS_FORMS, redactionCorpus } from "./redactionCorpus";
 
+/** Seeds of the parts: 10,000 texts each. */
+const PARTS = Array.from({ length: 12 }, (_, i) => i + 1);
+
 describe("the precheck of the text redactor does not show", () => {
-  it("gives what every pass gives, for 120,000 texts", () => {
+  it.each(PARTS)("gives what every pass gives, part %i", (seed) => {
     const redacted = new Array<number>(CORPUS_FORMS).fill(0);
     let index = 0;
     let skipped = 0;
-    for (const text of redactionCorpus(1, 120_000)) {
+    for (const text of redactionCorpus(seed, 10_000)) {
       const expected = redactWithEveryPass(text);
       if (redactSensitiveText(text) !== expected) {
         throw new Error(
@@ -22,9 +25,10 @@ describe("the precheck of the text redactor does not show", () => {
       index += 1;
     }
     // Every form must hold real secrets and many texts must take the short way,
-    // or the comparison says nothing.
-    expect(Math.min(...redacted)).toBeGreaterThan(1_000);
-    expect(skipped).toBeGreaterThan(40_000);
+    // or the comparison says nothing. Over the parts that is more than 1,000 of
+    // each form and more than 40,000 texts.
+    expect(Math.min(...redacted)).toBeGreaterThanOrEqual(84);
+    expect(skipped).toBeGreaterThanOrEqual(3_334);
   });
 
   it("lets no spelling of a name through that a pass would redact", () => {

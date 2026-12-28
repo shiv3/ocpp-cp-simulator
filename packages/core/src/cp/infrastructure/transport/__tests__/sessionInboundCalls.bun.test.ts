@@ -258,4 +258,46 @@ describe("the CSMS's CALLs on an ocpp-ts session", () => {
       expect(repliesTo(csms, "gate")[1]![0]).toBe(3);
     }, 10_000);
   }
+
+  for (const [version, call] of [
+    ["OCPP-1.6J", ["GetConfiguration", { key: ["HeartbeatInterval"] }]],
+    [
+      "OCPP-2.0.1",
+      [
+        "GetVariables",
+        {
+          getVariableData: [
+            {
+              component: { name: "OCPPCommCtrlr" },
+              variable: { name: "HeartbeatInterval" },
+            },
+          ],
+        },
+      ],
+    ],
+  ] as const) {
+    it(`has the SDK answer a ${version} CALL whose station dispatch throws before any exchange opened`, async () => {
+      const { csms, cp } = await booted(version);
+      // The engine's tap reads the CALL in `handleCall`, before its exchange
+      // opens. A throw there used to be logged by the frame dispatch (and, on
+      // 1.6, dropped with the async handler's promise) and read as a CALL the
+      // station chose to leave unanswered.
+      type Observe = (event: { type: string; messageId?: string }) => void;
+      const engine = (cp as unknown as { engine: { observe: Observe } }).engine;
+      const observe = engine.observe.bind(engine);
+      engine.observe = (event) => {
+        if (event.type === "callReceived" && event.messageId === "early") {
+          throw new Error("before the exchange");
+        }
+        observe(event);
+      };
+      csms.send([2, "early", ...call]);
+      await until(() => repliesTo(csms, "early").length === 1);
+      await pause(200);
+      const replies = repliesTo(csms, "early");
+      expect(replies).toHaveLength(1);
+      expect(replies[0]![0]).toBe(4);
+      expect(replies[0]![2]).toBe("InternalError");
+    }, 10_000);
+  }
 });

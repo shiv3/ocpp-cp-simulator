@@ -23,6 +23,12 @@ import { encodeStationIdentity } from "@open-ocpp-stack/ocpp-ts/transports/webso
 import { wireVersionOf } from "../codec/ocppWire";
 import { openStationSession, type StationSession } from "./stationSession";
 
+/** What the caller hears for a station id the SDK refuses (no socket). */
+const INVALID_IDENTITY_CLOSE = Object.freeze({
+  code: 1006,
+  reason: "Invalid station identity",
+});
+
 export class ConnectionOpener {
   constructor(private readonly host: OcppWebSocketHost) {}
 
@@ -82,6 +88,14 @@ export class ConnectionOpener {
         `The station id "${this.host.chargePointId}" is not valid on OCPP ${version} (no ':', at most 48 characters); no connection is opened`,
         LogType.WEBSOCKET,
       );
+      // The caller learns of it as of any attempt that failed, a turn later,
+      // instead of waiting for an open or a close that never comes. Not if
+      // another attempt started meanwhile.
+      const generation = this.host.currentGeneration;
+      (this.host.clock ?? realClock).setTimeout(() => {
+        if (this.host.currentGeneration !== generation) return;
+        this.host.onCloseCallback?.(INVALID_IDENTITY_CLOSE, "internal");
+      }, 0);
       return;
     }
 

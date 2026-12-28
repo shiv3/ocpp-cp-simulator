@@ -96,7 +96,11 @@ export class InboundCallsV16 {
     return this._registryOf();
   }
 
-  public async handleCall(
+  /**
+   * Synchronous up to the exchange: a throw before it opens reaches the
+   * caller (the ocpp-ts session answers it); one after fails the exchange.
+   */
+  public handleCall(
     messageId: string,
     action: OCPPAction,
     payload: OcppMessagePayloadCall,
@@ -116,13 +120,13 @@ export class InboundCallsV16 {
     // Once the exchange is open it owns the answer: a throw before the
     // handler's own try (the gate, validation) fails it here rather than
     // leave the CALL open with nobody to answer it.
-    try {
-      await this.answer(exchange, messageId, action, payload, refusal);
-    } catch (error) {
-      if (exchange.state !== "open") return;
-      this._logger.error(`Error handling ${action}: ${error}`, LogType.OCPP);
-      exchange.fail(error);
-    }
+    return this.answer(exchange, messageId, action, payload, refusal).catch(
+      (error: unknown) => {
+        if (exchange.state !== "open") return;
+        this._logger.error(`Error handling ${action}: ${error}`, LogType.OCPP);
+        exchange.fail(error);
+      },
+    );
   }
 
   private async answer(

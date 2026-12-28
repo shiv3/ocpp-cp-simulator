@@ -396,7 +396,9 @@ jobs:
   # it on a pinned k6 against the mock CSMS and asserts what arrived: two k6
   # instances on complementary execution segments, every charge point booted
   # once and completed one cycle, no id used twice, k6's frame metrics equal to
-  # the CALLs the CSMS saw. Takes about 30 s of run time.
+  # the CALLs the CSMS saw; then a scenario with a frameRule node (a duplicate
+  # and a delay rule) whose effect is checked at the CSMS. Takes about 45 s of
+  # run time.
   k6-export:
     permissions:
       contents: read # actions/checkout

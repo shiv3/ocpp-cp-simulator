@@ -63,14 +63,28 @@ async function rpc(method: string, params: unknown = {}): Promise<Reply> {
 }
 
 describe("OCPP schema MCP resources (#613)", () => {
-  it("holds exactly the files of the SDK's schema manifest", () => {
+  it("holds exactly the schema files of the SDK's manifest, byte for byte", () => {
     const manifest = JSON.parse(
       readFileSync(join(vendorDir, "manifest.json"), "utf8"),
     ) as { files: Array<{ path: string }> };
-    const paths = manifest.files.map((f) =>
-      f.path.replace(/^packages\/sdk\/schemas\//, ""),
-    );
-    expect(Object.keys(SCHEMA_FILES).sort()).toEqual([...paths].sort());
+    // The schemas are the JSON files of the three version directories; the
+    // manifest's other entries (the notice, the manifest itself, anything
+    // the SDK adds beside them) are not served as schemas.
+    const selected = manifest.files
+      .map(
+        (f) =>
+          /^packages\/sdk\/schemas\/((?:v16|v201|v21)\/[^/]+\.json)$/.exec(
+            f.path,
+          )?.[1],
+      )
+      .filter((p): p is string => p !== undefined);
+    expect(selected.length).toBeGreaterThan(300);
+    expect(Object.keys(SCHEMA_FILES).sort()).toEqual([...selected].sort());
+    for (const path of selected) {
+      expect(SCHEMA_FILES[path], path).toBe(
+        readFileSync(join(vendorDir, path), "utf8"),
+      );
+    }
   });
 
   it("lists one resource per SDK schema file plus the notice", async () => {

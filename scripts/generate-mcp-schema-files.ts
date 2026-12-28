@@ -29,7 +29,14 @@ const require = createRequire(import.meta.url);
 const manifestPath =
   require.resolve("@open-ocpp-stack/ocpp-ts/schemas/manifest.json");
 const schemasDir = path.dirname(manifestPath);
-const SDK_PREFIX = "packages/sdk/schemas/";
+/**
+ * The manifest entries served as schemas: one file of a version directory
+ * the MCP resources know, as `<version>/<file>.json`. The manifest also
+ * lists other files (the notice, the manifest itself); they are not schemas.
+ * mcpSchemaResources.test.ts states the same rule on its own.
+ */
+const SCHEMA_ENTRY =
+  /^packages\/sdk\/schemas\/((?:v16|v201|v21)\/[^/]+\.json)$/;
 
 /** The schema files of the manifest, by their path under `schemas/`. */
 export function schemaFileNames(): string[] {
@@ -37,10 +44,8 @@ export function schemaFileNames(): string[] {
     files: { path: string }[];
   };
   return manifest.files
-    .map((f) => f.path)
-    .filter((p) => p.startsWith(SDK_PREFIX) && p.endsWith(".json"))
-    .map((p) => p.slice(SDK_PREFIX.length))
-    .filter((p) => p !== "manifest.json")
+    .map((f) => SCHEMA_ENTRY.exec(f.path)?.[1])
+    .filter((p): p is string => p !== undefined)
     .sort();
 }
 

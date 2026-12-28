@@ -8,8 +8,9 @@ import { SCHEMA_FILES, SCHEMA_NOTICE } from "./ocppSchemaFiles";
  *
  * The content is the text of the file the ocpp-ts SDK ships under `schemas/`,
  * byte for byte: the schemas are redistributed unmodified, so nothing is
- * parsed and re-serialized on the way (`./ocppSchemaFiles` imports each file
- * as text). The URI is built from the file name. Every read also returns the
+ * parsed and re-serialized on the way (`./ocppSchemaFiles` re-exports a
+ * generated module of string literals, the installed SDK's files byte for
+ * byte: `bun run gen:mcp-schemas`). The URI is built from the file name. Every read also returns the
  * SDK's `schemas/NOTICE.md` as a second content item, and every resource's
  * description names the Open Charge Alliance and that notice, which states
  * per version where each set comes from and what license it carries: the

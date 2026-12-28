@@ -163,8 +163,12 @@ function identityOf(url: string): string {
   return decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
 }
 
-/** The CSMS side of one link: an SDK session plus the frames it saw. */
-function openCsms(
+/**
+ * The CSMS side of one link: an SDK session plus the frames it saw, and the
+ * link's station end. `startMemoryCsms` opens one per station connection;
+ * a test may open one directly to write the station's frames itself.
+ */
+export function openCsms(
   url: string,
   options: MemoryCsmsOptions,
 ): { station: Transport; csms: MemoryCsmsConnection } {
@@ -226,15 +230,18 @@ function openCsms(
     noAnswer: (action) => void answer(action, noReply),
     sendRaw: (raw) => void sendRaw(session as never, raw),
     waitForCall: async (action) => {
+      // The wait owns occurrence `index` of `action`: the CALL recorded at
+      // that position among the station's CALLs of that action, now or once
+      // it arrives. A pure predicate, so how often it is evaluated cannot
+      // move the position.
       const index = consumed.get(action) ?? 0;
       consumed.set(action, index + 1);
-      let seen = -1;
+      const isCall = (f: MemoryCsmsFrame) =>
+        f.direction === "in" &&
+        f.frame.kind === "call" &&
+        f.frame.action === action;
       const { frame } = await waitForFrame(
-        (f) =>
-          f.direction === "in" &&
-          f.frame.kind === "call" &&
-          f.frame.action === action &&
-          ++seen === index,
+        (f) => isCall(f) && frames.filter(isCall).indexOf(f) === index,
       );
       if (frame.kind !== "call") throw new Error("unreachable");
       return {

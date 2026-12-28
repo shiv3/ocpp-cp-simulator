@@ -33,6 +33,7 @@ export const TABLES: readonly TableSpec[] = [
   { name: "local_auth_list", perCp: true, resetOnStateReset: true },
   { name: "kv", perCp: false, resetOnStateReset: true },
   { name: "logs", perCp: true, resetOnStateReset: true },
+  { name: "log_gaps", perCp: true, resetOnStateReset: true },
   { name: "charge_points", perCp: true, resetOnStateReset: true },
   { name: "blueprints", perCp: false, resetOnStateReset: true },
   { name: "fleet_templates", perCp: false, resetOnStateReset: true },

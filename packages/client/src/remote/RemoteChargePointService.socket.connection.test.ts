@@ -223,4 +223,17 @@ describe("RemoteChargePointService socket.io rpc", () => {
     unsubscribe();
     expect(eventHandlers()).toBe(before);
   });
+
+  it("subscribeRawEvents asks for the kinds it is given, and for none by default", async () => {
+    const service = new RemoteChargePointService("http://127.0.0.1:9700");
+    const sent = async (events?: readonly ["log"]) => {
+      const subscribed = service.subscribeRawEvents("*", () => {}, events);
+      const ack = nextAck();
+      ack.resolve({ ok: true, result: { ok: true } });
+      await subscribed;
+      return (ack.request as { params: unknown }).params;
+    };
+    expect(await sent()).toEqual({ scope: "*" });
+    expect(await sent(["log"])).toEqual({ scope: "*", events: ["log"] });
+  });
 });

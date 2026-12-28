@@ -207,14 +207,14 @@ export class SocketPool {
  *  One dedicated socket, outside the RPC pool so its traffic spends none of
  *  the pool's rate budget, subscribed to the `"*"` scope. `reconnection` is
  *  off on purpose: room membership is per-connection server-side, and
- *  re-subscribing once the fleet is past 1000 charge points would fail
- *  `subscribeResultSchema`'s `ARRAY_1000` cap on the snapshot it returns. The
+ *  re-subscribing once the fleet is past 10,000 charge points would fail
+ *  `subscribeResultSchema`'s `PER_STATION` cap on the snapshot it returns. The
  *  subscribe therefore happens once, before the first charge point exists.
  *
  *  That ordering hides the cap from a run starting on an empty daemon and only
  *  from that run: `captureSubscribeSnapshot` fills the snapshot with the whole
  *  registry whatever scope is asked for, so a daemon that *already* holds more
- *  than 1000 charge points cannot be subscribed to at all. That is the one case
+ *  than 10,000 charge points cannot be subscribed to at all. That is the one case
  *  `--allow-existing` cannot run, and the preflight refuses it by name — see
  *  {@link assertSubscriptionSnapshotFits} — rather than letting the sweep die
  *  in a Zod error here. */
@@ -285,8 +285,8 @@ export class FleetWatcher {
     const watcher = new FleetWatcher(socket, onBootAccepted);
     socket.on("event", (envelope: unknown) => watcher.onEvent(envelope));
     // `reconnection` is off, so a drop is terminal: room membership is
-    // per-connection server-side and a re-subscribe past 1000 charge points
-    // would fail the ack's `ARRAY_1000` snapshot anyway.
+    // per-connection server-side and a re-subscribe past 10,000 charge points
+    // would fail the ack's `PER_STATION` snapshot anyway.
     //
     // What a drop *costs* is not the same on the two axes, and the run no
     // longer treats it as if it were. On the active axis it is immediate and

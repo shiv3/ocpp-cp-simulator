@@ -24,7 +24,7 @@ related:
   - ocpp-versions-and-transports.md
   - ../entities/web-console.md
   - ../entities/mcp-endpoint.md
-updated: 2026-12-21
+updated: 2026-12-27
 ---
 
 # Expert OCPP calls
@@ -168,7 +168,12 @@ the test.
 By default the answer is **only logged and returned**: the station's state does
 not change. An accepted BootNotification sent this way does not re-announce the
 connectors or restart the heartbeat, a StartTransaction answer does not start a
-transaction, a CALLERROR to Authorize does not deny the tag. Set
+transaction, a CALLERROR to Authorize does not deny the tag. The one exception
+is a BootNotification sent while the station is not registered (no accepted
+boot yet, or after a reset or a reconnect that boots again): that is the
+station's registration, as when a behavior drops the station's own boot and
+sends one later with `ctx.send`, so its answer counts. `applyResponse: false`
+turns that off. Set
 `applyResponse` to run the answer through the station's normal response
 handling as well. On OCPP 1.6 the transaction handlers act on a connector:
 the payload's `connectorId`, or for StopTransaction the connector whose

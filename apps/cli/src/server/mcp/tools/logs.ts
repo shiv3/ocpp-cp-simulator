@@ -58,7 +58,9 @@ export function registerLogTools(
       "Retrieve logs for a charge point. Returns the MOST RECENT entries: " +
       "`limit` takes the newest N, and `offset` pages backwards from the " +
       "newest, so {limit:100} is the last 100 and {limit:100, offset:100} the " +
-      "100 before those. Entries come back oldest-first unless order is 'desc'.",
+      "100 before those. Entries come back oldest-first unless order is 'desc'. " +
+      "Older entries may have been dropped by a limit: call_method with " +
+      "logs.info says how many.",
     inputSchema: z.object({
       cpId: z.string().describe("Charge point identifier"),
       limit: z

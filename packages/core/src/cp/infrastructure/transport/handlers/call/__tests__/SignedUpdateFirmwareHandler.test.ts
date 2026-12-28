@@ -121,8 +121,13 @@ describe("SignedUpdateFirmwareHandler", () => {
     expect(sent[0]).toEqual({ status: "Downloading", requestId: 1 });
   });
 
-  it("cancels the running train for a second request and answers AcceptedCanceled (L01.FR.26), and stops on disconnect", async () => {
+  it("cancels the running train for a second request and answers AcceptedCanceled (L01.FR.26), and stops on disconnect with onConnectionLoss stop", async () => {
     const { ctx, sent } = buildContext();
+    ctx.chargePoint.engine.activateBehavior(
+      "default.signedFirmware",
+      { kind: "code", behaviorId: "test" },
+      { onConnectionLoss: "stop" },
+    );
     const handler = new SignedUpdateFirmwareHandler();
     const answers: unknown[] = [];
     for (const requestId of [5, 6]) {

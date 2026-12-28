@@ -171,6 +171,9 @@ export function makeBehaviorContext(
       const request = host.sendOcppCall({
         action,
         payload: payload as Record<string, unknown>,
+        ...(opts?.applyResponse === undefined
+          ? {}
+          : { applyResponse: opts.applyResponse }),
       });
       if (opts?.fireAndForget) {
         request.catch((error: unknown) =>

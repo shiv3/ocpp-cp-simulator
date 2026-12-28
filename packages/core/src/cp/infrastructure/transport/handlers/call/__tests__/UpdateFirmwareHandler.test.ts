@@ -129,21 +129,36 @@ describe("UpdateFirmwareHandler", () => {
     expect(sent).toEqual(["Downloading"]);
   });
 
-  it("a disconnect stops the train", async () => {
-    const { ctx, sent } = buildContext();
-    const res = new UpdateFirmwareHandler().handle(
-      {
-        location: "http://x",
-        retrieveDate: new Date(Date.now() - 1000).toISOString(),
-      },
-      ctx,
-    );
-    if (!isHandlerOutcome(res)) throw new Error("expected an outcome");
-    res.afterResponseSettled();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(sent).toEqual(["Downloading"]);
-    ctx.chargePoint.disconnect();
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(sent).toEqual(["Downloading"]);
-  });
+  it.each([
+    ["continue", false],
+    ["stop", true],
+  ] as const)(
+    "a disconnect with onConnectionLoss %s: the train is cut off: %s",
+    async (mode, cutOff) => {
+      const { ctx, sent } = buildContext();
+      ctx.chargePoint.engine.activateBehavior(
+        "default.firmware",
+        { kind: "code", behaviorId: "test" },
+        { onConnectionLoss: mode },
+      );
+      const res = new UpdateFirmwareHandler().handle(
+        {
+          location: "http://x",
+          retrieveDate: new Date(Date.now() - 1000).toISOString(),
+        },
+        ctx,
+      );
+      if (!isHandlerOutcome(res)) throw new Error("expected an outcome");
+      res.afterResponseSettled();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual(["Downloading"]);
+      ctx.chargePoint.disconnect();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(sent).toEqual(
+        cutOff
+          ? ["Downloading"]
+          : ["Downloading", "Downloaded", "Installing", "Installed"],
+      );
+    },
+  );
 });

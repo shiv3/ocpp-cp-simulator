@@ -1,15 +1,24 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test ack/event payloads */
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import type { Socket } from "socket.io-client";
 
+import {
+  STATION_EVENT_KINDS,
+  statusToWire,
+} from "@ocpp-cp-simulator/contracts/index";
 import { OCPPStatus } from "@ocpp-cp-simulator/core/cp/domain/types/OcppTypes";
 import { setProcessSteppedTime, setProcessTimeScale } from "../../timeScale";
+import type { CLIEvent } from "../../service";
 import type { ChargePointInitOptions } from "../../types";
 import {
   connectTestClient,
   startTestServer,
   type TestServer,
 } from "./socketHarness";
+
+// Every kind a client can name is one the stations have (the other direction
+// is checked where the events are sent).
+STATION_EVENT_KINDS satisfies readonly CLIEvent["event"][];
 
 const servers: TestServer[] = [];
 
@@ -105,6 +114,220 @@ describe("socket.io registry event bridge", () => {
     }
   });
 
+  it("publishes register changes only while a client follows the station", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    server.registry.create(cpInit("cp-beta"), { seedDefault: false });
+    const published: string[] = [];
+    server.bus.subscribe("*", ({ cpId, evt }) => {
+      if (evt.event === "meter_value") {
+        published.push(`${cpId} ${evt.data.meterValue}`);
+      }
+    });
+    let wh = 0;
+    const move = (): string[] => {
+      published.length = 0;
+      wh += 100;
+      for (const cpId of ["cp-alpha", "cp-beta", "cp-late"]) {
+        server.registry.get(cpId)?.setMeterValue(1, wh);
+      }
+      return [...published];
+    };
+    const one = await connectTestClient(server);
+    const all = await connectTestClient(server);
+    try {
+      expect(move()).toEqual([]);
+      // The registry's own changes say nothing about a register, and the
+      // summaries read the registers themselves.
+      await subscribe(one, "registry");
+      await subscribe(one, "summaries");
+      expect(move()).toEqual([]);
+      await subscribe(one, "cp-alpha");
+      expect(move()).toEqual(["cp-alpha 300"]);
+      await subscribe(all, "*");
+      // A station that is added while somebody follows all of them.
+      server.registry.create(cpInit("cp-late"), { seedDefault: false });
+      expect(move()).toEqual(["cp-alpha 400", "cp-beta 400", "cp-late 400"]);
+      all.disconnect();
+      await sleep(100);
+      expect(move()).toEqual(["cp-alpha 500"]);
+      await one
+        .timeout(2_000)
+        .emitWithAck("events.unsubscribe", { scope: "cp-alpha" });
+      expect(move()).toEqual([]);
+    } finally {
+      one.disconnect();
+      all.disconnect();
+    }
+  });
+
+  it("sends only the kinds a client named, of the scope it named", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    server.registry.create(cpInit("cp-beta"), { seedDefault: false });
+    const named = {
+      fleet: ["connector_status", "registry"],
+      station: ["connector_status", "meter_value"],
+      transactions: ["transaction_stopped", "log"],
+      registry: ["log"],
+    };
+    const clients = {
+      fleet: await connectTestClient(server),
+      station: await connectTestClient(server),
+      transactions: await connectTestClient(server),
+      registry: await connectTestClient(server),
+      whole: await connectTestClient(server),
+    };
+    const got: Record<string, string[]> = {};
+    try {
+      for (const [name, socket] of Object.entries(clients)) {
+        const scope = { fleet: "*", whole: "*", station: "cp-alpha" }[name];
+        const ack = await socket
+          .timeout(2_000)
+          .emitWithAck("events.subscribe", {
+            scope: scope ?? name,
+            events: named[name as keyof typeof named],
+          });
+        expect(ack.subscribed).toEqual([scope ?? name]);
+        got[name] = [];
+        socket.on("event", ({ kind, cpId, evt }) =>
+          got[name].push(evt ? `${cpId} ${evt.event}` : kind),
+        );
+      }
+      for (const cpId of ["cp-alpha", "cp-beta"]) {
+        server.registry.get(cpId)!.updateConnectorStatus(1, OCPPStatus.Faulted);
+        for (const event of ["transaction_started", "transaction_stopped"]) {
+          server.bus.publish(cpId, {
+            event,
+            data: { connectorId: 1, transactionId: 7, tagId: "TAG" },
+          } as CLIEvent);
+        }
+        server.registry.get(cpId)!.setMeterValue(1, 100);
+      }
+      await sleep(100);
+      // By default everything of the scope, as before.
+      expect(new Set(got.whole)).toContain("cp-beta log");
+      const whole = (keep: RegExp) => got.whole.filter((e) => keep.test(e));
+      expect(got.fleet).toEqual(whole(/ connector_status$|^registry$/));
+      expect(got.fleet).toContain("registry");
+      expect(got.station).toEqual(
+        whole(/alpha (connector_status|meter_value)/),
+      );
+      expect(got.station).toContain("cp-alpha meter_value");
+      expect(got.transactions).toEqual([
+        "cp-alpha transaction_stopped",
+        "cp-beta transaction_stopped",
+      ]);
+      expect(got.registry).toEqual([]);
+    } finally {
+      for (const socket of Object.values(clients)) socket.disconnect();
+    }
+  });
+
+  it("refuses an unknown kind by its name, and an empty list", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    const socket = await connectTestClient(server);
+    try {
+      for (const [events, message] of [
+        [["log", "meter_vlaue"], 'unknown event kind "meter_vlaue"'],
+        [[], "at least one event kind"],
+      ] as const) {
+        const params = { scope: "*", events };
+        const direct = await socket
+          .timeout(2_000)
+          .emitWithAck("events.subscribe", params);
+        const rpc = await socket
+          .timeout(2_000)
+          .emitWithAck("rpc", { method: "events.subscribe", params });
+        for (const { error } of [direct, rpc]) {
+          expect(error.code).toBe("invalid_params");
+          expect(error.message).toContain(message);
+        }
+      }
+      const events = await collectEvents(socket, () => {
+        server.registry.get("cp-alpha")!.setMeterValue(1, 100);
+      });
+      expect(events).toEqual([]);
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it("has a station publish a register event only while somebody wants that kind", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    server.registry.create(cpInit("cp-beta"), { seedDefault: false });
+    const published = new Set<string>();
+    server.bus.subscribe("*", ({ cpId, evt }) => {
+      if (/^(meter_value|connector_soc)$/.test(evt.event))
+        published.add(`${cpId} ${evt.event}`);
+    });
+    let wh = 0;
+    const move = (): string[] => {
+      published.clear();
+      wh += 1;
+      for (const cpId of ["cp-alpha", "cp-beta"]) {
+        server.registry.get(cpId)?.setMeterValue(1, wh);
+        server.registry.get(cpId)?.setConnectorSoc(1, wh);
+      }
+      return [...published].sort();
+    };
+    const one = await connectTestClient(server);
+    const two = await connectTestClient(server);
+    const want = (socket: Socket, scope: string, events?: string[]) =>
+      socket.timeout(2_000).emitWithAck("events.subscribe", { scope, events });
+    try {
+      await want(one, "*", ["status_change", "registry"]);
+      await want(two, "cp-alpha", ["log"]);
+      expect(move()).toEqual([]);
+      await want(two, "cp-alpha", ["connector_soc"]);
+      expect(move()).toEqual(["cp-alpha connector_soc"]);
+      await want(one, "*", ["meter_value"]);
+      expect(move()).toEqual([
+        "cp-alpha connector_soc",
+        "cp-alpha meter_value",
+        "cp-beta meter_value",
+      ]);
+      // Without a list: everything, as before.
+      await want(one, "cp-beta");
+      expect(move()).toHaveLength(4);
+      // A list given again for a scope replaces the one before.
+      await want(one, "*", ["log"]);
+      expect(move()).toEqual([
+        "cp-alpha connector_soc",
+        "cp-beta connector_soc",
+        "cp-beta meter_value",
+      ]);
+      await one
+        .timeout(2_000)
+        .emitWithAck("events.unsubscribe", { scope: "cp-beta" });
+      expect(move()).toEqual(["cp-alpha connector_soc"]);
+      // The last one who wants it is gone without a word.
+      two.io.engine.close();
+      await sleep(100);
+      expect(move()).toEqual([]);
+    } finally {
+      one.disconnect();
+      two.disconnect();
+    }
+  });
+
+  it("sends an event once to a client whose two scopes both deliver it", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    const socket = await connectTestClient(server);
+    try {
+      for (const scope of ["*", "cp-alpha"]) {
+        await socket.timeout(2_000).emitWithAck("events.subscribe", {
+          scope,
+          events: ["meter_value"],
+        });
+      }
+      const events = await collectEvents(socket, () => {
+        server.registry.get("cp-alpha")!.setMeterValue(1, 100);
+      });
+      expect(cpEvents(events)).toHaveLength(1);
+    } finally {
+      socket.disconnect();
+    }
+  });
+
   it("emits registry updated when connector_removed changes the compact summary", async () => {
     const server = await serverWithCp("cp-alpha", 2);
     const socket = await connectTestClient(server);
@@ -122,6 +345,93 @@ describe("socket.io registry event bridge", () => {
 
       expect(event.cp.cpId).toBe("cp-alpha");
       expect(event.cp.status).toBeString();
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it("sends an updated for every change of the station's or a connector's status, and for nothing else", async () => {
+    const server = await serverWithCp("cp-alpha", 2);
+    const service = server.registry.get("cp-alpha");
+    if (!service) throw new Error("missing test CP");
+    // What the comparison is about, taken from the full status as it is sent.
+    const compared = () => {
+      const { status, connectors } = statusToWire(service.getStatus());
+      return JSON.stringify([
+        status,
+        connectors.map((connector) => [connector.id, connector.status]),
+      ]);
+    };
+    const connector = (id: number, status: OCPPStatus) => () =>
+      service.updateConnectorStatus(id, status, {
+        allowInvalidTransition: true,
+      });
+    const statuses = Object.values(OCPPStatus);
+    const changes: [name: string, change: () => unknown][] = [
+      ...(
+        [
+          OCPPStatus.Available,
+          OCPPStatus.Unavailable,
+          OCPPStatus.Faulted,
+        ] as const
+      ).map((status): [string, () => unknown] => [
+        `station ${status}`,
+        () => (service.chargePoint.status = status),
+      ]),
+      ...[1, 2].flatMap((id) =>
+        statuses.map((status): [string, () => unknown] => [
+          `connector ${id} ${status}`,
+          connector(id, status),
+        ]),
+      ),
+      ["meter", () => service.setMeterValue(1, 4321)],
+      ["soc", () => service.setConnectorSoc(1, 55)],
+      ["labels", () => service.setLabels({ site: "north" })],
+      ["fault text", () => (service.chargePoint.error = "a fault")],
+      ["connector removed", () => service.removeConnector(2)],
+    ];
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "registry");
+      const sentFor: string[] = [];
+      const changedBy: string[] = [];
+      for (const [name, change] of changes) {
+        const before = compared();
+        const events = await collectEvents(socket, change);
+        if (compared() !== before) changedBy.push(name);
+        if (events.some((event) => event.change === "updated"))
+          sentFor.push(name);
+      }
+      expect(sentFor).toEqual(changedBy);
+      expect(changedBy).toContain("station Faulted");
+      expect(changedBy).toContain("connector 2 SuspendedEV");
+      expect(changedBy).toContain("connector removed");
+      expect(changedBy).not.toContain("meter");
+      expect(changedBy).not.toContain("labels");
+    } finally {
+      socket.disconnect();
+    }
+  }, 15_000);
+
+  it("builds the full status only for an updated that is sent", async () => {
+    const server = await serverWithCp("cp-alpha", 1);
+    const service = server.registry.get("cp-alpha");
+    if (!service) throw new Error("missing test CP");
+    const socket = await connectTestClient(server);
+    try {
+      await subscribe(socket, "*");
+      const built = spyOn(service, "getStatus");
+      const events = await collectEvents(socket, () => {
+        for (let i = 1; i <= 50; i++) service.setMeterValue(1, i * 100);
+        service.updateConnectorStatus(1, OCPPStatus.Faulted, {
+          allowInvalidTransition: true,
+        });
+        for (let i = 51; i <= 100; i++) service.setMeterValue(1, i * 100);
+      });
+      const updated = events.filter((event) => event.change === "updated");
+      expect(cpEvents(events).length).toBeGreaterThan(100);
+      expect(updated).toHaveLength(1);
+      expect(built).toHaveBeenCalledTimes(updated.length);
     } finally {
       socket.disconnect();
     }

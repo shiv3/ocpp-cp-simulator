@@ -7,6 +7,7 @@ sources:
   - packages/trace/src/logEntryToTrace.ts
   - packages/core/src/cp/shared/Logger.ts
   - packages/contracts/src/redaction.ts
+  - packages/contracts/src/redactionPrecheck.ts
 related:
   - error-reporting.md
   - ../entities/daemon.md
@@ -100,6 +101,15 @@ it replaces with `[redacted]`:
   (#401). `vpn.password` was already caught as a `password` field;
   `connectionData.identity` stays readable. A `key` field outside a `vpn`
   object stays readable too: it names a 1.6 configuration entry.
+
+A line that cannot hold a named secret skips the passes that look for one
+([`redactionPrecheck.ts`](../../packages/contracts/src/redactionPrecheck.ts)):
+it has none of the key names in any case or with `-` / `_` between letters, no
+`vpn`, no backslash, no character outside ASCII and no run of separators. The
+text that comes out is the same with and without this check;
+`redactionPrecheck.test.ts` compares the two over a generated corpus. A new
+pass that goes by anything else needs its own condition there. Credentials in
+URLs and bearer tokens are looked for in every line.
 
 This is the rule the structured redactor applies to the `csms_call_received`
 payload and to scenario reports ([CLI → CSMS call events](../entities/cli.md#csms-call-events)),

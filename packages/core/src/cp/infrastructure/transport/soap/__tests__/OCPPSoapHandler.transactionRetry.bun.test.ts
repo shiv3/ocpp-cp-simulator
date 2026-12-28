@@ -144,6 +144,8 @@ function setup(
   const hooks: { onRejected?: () => void } = {};
   const settings = { attempts: config.attempts ?? 3 };
   const discarded: Array<ChargePointEvents["transactionMessageDiscarded"]> = [];
+  /** Told whenever the station stores what is not stored yet. */
+  const stored: { onCheckpoint?: () => void } = {};
   const chargePoint = {
     id: "CP-585",
     ocppIdentity: "CP-585",
@@ -151,6 +153,7 @@ function setup(
     connectors: new Map([[1, connector]]),
     getConnector: () => connector,
     notifyOutgoingCall: () => undefined,
+    stationStore: { checkpoint: () => stored.onCheckpoint?.() },
     recordAuthorizationResult: () => undefined,
     signedMeterFor: () => null,
     updateConnectorStatus: (_id: number, status: OCPPStatus) => {
@@ -178,7 +181,16 @@ function setup(
     { centralSystemUrl: CS_URL, dialect },
   );
   handler.setBootStatus({ status: "Accepted" });
-  return { clock, connector, handler, rejected, discarded, hooks, settings };
+  return {
+    clock,
+    connector,
+    handler,
+    rejected,
+    discarded,
+    hooks,
+    settings,
+    stored,
+  };
 }
 
 /** Lets the request chain and its fetches settle. */
@@ -202,6 +214,18 @@ function start(handler: OCPPSoapHandler, tx: Transaction): void {
 }
 
 describe("OCPP-S 1.6 transaction message retry (#585, errata 3.2)", () => {
+  it("stores the station's state before the CSMS gets the request (#1711)", async () => {
+    csms.script = { StartTransaction: ["ok"] };
+    const { connector, handler, stored } = setup();
+    const receivedBefore: number[] = [];
+    stored.onCheckpoint = () =>
+      receivedBefore.push(csms.count("StartTransaction"));
+    start(handler, connector.transaction!);
+    await settle();
+    expect(csms.count("StartTransaction")).toBe(1);
+    expect(receivedBefore).toEqual([0]);
+  });
+
   it("resends StartTransaction after a Fault, interval x1 then x2, and applies the conf", async () => {
     csms.script = { StartTransaction: ["fault", "http500", "ok"] };
     const { clock, connector, handler, rejected, discarded } = setup();

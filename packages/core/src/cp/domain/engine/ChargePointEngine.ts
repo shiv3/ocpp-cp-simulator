@@ -90,6 +90,7 @@ export type EngineObservation =
       messageId: string;
       outcome: "result" | "error";
       payload: unknown;
+      request: unknown;
     }
   | {
       type: "callReceived";
@@ -123,8 +124,12 @@ export interface ChargePointEngine {
   attachConnector(connector: Connector): void;
   /** The connector leaves: it keeps its last record in a cell of its own. */
   detachConnector(connectorId: number): void;
-  /** The connection ended: the work that followed its answers stops. */
-  connectionClosed(): void;
+  /**
+   * The connection ended: the work that followed its answers stops. `station`
+   * says the station itself went down (a reboot or a power loss), not only the
+   * link: the firmware update does not survive that.
+   */
+  connectionClosed(cause?: "link" | "station"): void;
   /** The station is going away: every behavior stops. */
   dispose(): void;
 

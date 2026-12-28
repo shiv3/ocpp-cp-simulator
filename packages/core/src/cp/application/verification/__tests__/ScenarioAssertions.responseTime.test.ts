@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { VirtualClock } from "../../../shared/clock";
+import { describe, expect, it, vi } from "vitest";
+import { realClock, ScaledClock, VirtualClock } from "../../../shared/clock";
 import { Logger, LogType } from "../../../shared/Logger";
 import { evaluateAssertions } from "../ScenarioAssertions";
 import { TranscriptBuffer } from "../TranscriptBuffer";
@@ -262,6 +262,30 @@ describe("response_time assertion", () => {
       status: "failed",
       measuredMs: 101,
     });
+  });
+});
+
+describe("response_time on a scaled clock (#1739)", () => {
+  it("measures the wall time the CSMS took, though the lines carry station time", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-27T00:00:00Z") });
+    try {
+      const clock = new ScaledClock(600, realClock, Date.parse("2031-01-01"));
+      const logger = new Logger();
+      logger.setClock(clock);
+      const buffer = new TranscriptBuffer(logger, clock);
+      buffer.start();
+      logger.info('Sent: [2,"hb-1","Heartbeat",{}]', LogType.WEBSOCKET);
+      vi.advanceTimersByTime(250);
+      logger.info('Received: [3,"hb-1",{}]', LogType.WEBSOCKET);
+      buffer.stop();
+      expect(buffer.frames[1]!.timestamp).toBe("2031-01-01T00:02:30.000Z");
+      expect(evaluate([...buffer.frames], { maxMs: 250 })).toMatchObject({
+        status: "passed",
+        measuredMs: 250,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

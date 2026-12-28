@@ -149,11 +149,13 @@ describe("an import that keeps the open session goes on where it was", () => {
     await advance(0.999);
     const { file } = exportCpSnapshot(deps, { cpId: "src" });
     importCpSnapshot(deps, { cpId: "dst", file, keepOpenSession: true });
-    const seconds = (cpId: string) =>
-      registry.get(cpId)!.chargePoint.timers.snapshot().deadlines[
-        "importTick:1"
-      ];
-    expect(seconds("dst").dueAt).toBe(seconds("src").dueAt);
+    const seconds = (cpId: string) => meter(cpId).liveState.read().seconds;
+    expect(seconds("src")).toEqual({
+      register: ORIGIN + 41_000,
+      vehicle: ORIGIN + 41_000,
+      vehicleFirst: true,
+    });
+    expect(seconds("dst")).toEqual(seconds("src"));
 
     // 2 kWh at 50 kW are 144 s: both vehicles stop in the same second, not
     // one of them a moment earlier.
@@ -195,8 +197,45 @@ describe("an import that keeps the open session goes on where it was", () => {
     expect(paused).toEqual({ src: 1, dst: 1 });
   });
 
-  it("starts the seconds anew for the file of a build that did not keep the vehicle", async () => {
+  it("sends a sample that is due right after the import as the uninterrupted station does", async () => {
     const { registry, deps, advance } = await halfway();
+    // Due at 70 s, where a second of the register ends too.
+    await advance(29.999);
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    importCpSnapshot(deps, { cpId: "dst", file, keepOpenSession: true });
+    await advance(0.001);
+    expect(waiting(registry, "src")).toHaveLength(1);
+    expect(waiting(registry, "dst")).toEqual(waiting(registry, "src"));
+  });
+
+  it("reads the seconds of a build that ran a timer for each of them", async () => {
+    const { deps, advance, meter } = await halfway();
+    await advance(0.999);
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    const timed = structuredClone(file) as unknown as {
+      snapshot: {
+        connectors: { data: Record<string, { seconds?: unknown }> };
+        station: { timers: { deadlines: Record<string, object> } };
+      };
+    };
+    delete timed.snapshot.connectors.data["1"].seconds;
+    const due = { dueAt: ORIGIN + 41_000, periodMs: 1_000 };
+    Object.assign(timed.snapshot.station.timers.deadlines, {
+      "vehicleTick:1": { ...due, seq: 900 },
+      "importTick:1": { ...due, seq: 901 },
+    });
+    importCpSnapshot(deps, {
+      cpId: "dst",
+      file: timed as never,
+      keepOpenSession: true,
+    });
+    expect(meter("dst").liveState.read().seconds).toEqual(
+      meter("src").liveState.read().seconds!,
+    );
+  });
+
+  it("starts the seconds anew for the file of a build that did not keep the vehicle", async () => {
+    const { deps, advance, meter } = await halfway();
     await advance(0.999);
     const { file } = exportCpSnapshot(deps, { cpId: "src" });
     const older = structuredClone(file) as {
@@ -208,8 +247,9 @@ describe("an import that keeps the open session goes on where it was", () => {
       file: older,
       keepOpenSession: true,
     });
-    const { deadlines } = registry.get("dst")!.chargePoint.timers.snapshot();
-    expect(deadlines["importTick:1"].dueAt).toBe(ORIGIN + 40_999 + 1_000);
+    expect(meter("dst").liveState.read().seconds?.register).toBe(
+      ORIGIN + 40_999 + 1_000,
+    );
   });
 
   it("adds nothing for the time the station was away, and keeps the phase of its samples", async () => {
@@ -244,6 +284,114 @@ describe("an import that keeps the open session goes on where it was", () => {
     });
     expect(dropped.notRestored).toContain("connectors.vehicle");
     expect(meter("dst").evSettings.modelName).not.toBe("Test car");
+  });
+
+  it("tries to connect again when the station of the file would have, with keepConnection", async () => {
+    const { registry, deps, advance } = await halfway();
+    const linkOf = (cpId: string) =>
+      (
+        registry.get(cpId)!.chargePoint.snapshot().connection!.data as {
+          link: string;
+          reconnect?: { attempts: number; dueAt: number };
+        }
+      ).reconnect;
+    const refused = async (cpId: string, attempts: number) => {
+      const deadline = Date.now() + 10_000;
+      while (linkOf(cpId)?.attempts !== attempts) {
+        if (Date.now() > deadline)
+          throw new Error(`no attempt ${attempts} of ${cpId}`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+    registry.get("src")!.chargePoint.connect();
+    await refused("src", 1);
+    await advance(1);
+    await refused("src", 2);
+    await advance(0.5);
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    const report = importCpSnapshot(deps, {
+      cpId: "dst",
+      file,
+      keepOpenSession: true,
+      keepConnection: true,
+    });
+    expect(report.notRestored).not.toContain("connection");
+    expect(linkOf("dst")).toEqual(linkOf("src")!);
+    // The second attempt waits two seconds, half of one has passed.
+    expect(linkOf("dst")!.dueAt).toBe(ORIGIN + 43_000);
+
+    await advance(1.499);
+    expect(linkOf("dst")!.attempts).toBe(2);
+    await advance(0.001);
+    for (const cpId of ["src", "dst"]) await refused(cpId, 3);
+    expect(linkOf("dst")).toEqual(linkOf("src")!);
+  });
+
+  it("refuses a file whose connection is not one, before anything changes", async () => {
+    const { registry, deps } = await halfway();
+    const { file } = exportCpSnapshot(deps, { cpId: "src" });
+    const saved = { cpId: "dst", replace: true, keepConnection: true };
+    const reservation = {
+      reservationId: 1,
+      connectorId: 1,
+      idTag: "TAG",
+      expiresAt: ORIGIN,
+      createdAt: ORIGIN,
+    };
+    const profile = {
+      chargingProfileId: 1,
+      connectorId: 0,
+      chargingSchedulePeriods: [{ startPeriod: 0, limit: 1 }],
+    };
+    const fileWith = (
+      outage: Record<string, unknown>,
+      station: Record<string, unknown> = {},
+    ) => {
+      const broken = structuredClone(file) as {
+        snapshot: {
+          connection: { data: Record<string, unknown> };
+          station: Record<string, unknown>;
+        };
+      };
+      Object.assign(broken.snapshot.station, station);
+      Object.assign(broken.snapshot.connection.data, {
+        link: "waiting",
+        reconnect: { attempts: 1, dueAt: ORIGIN + 99_000 },
+        outage: {
+          since: ORIGIN,
+          status: "Available",
+          withdrawn: [[1, "Available"]],
+          reservations: [reservation],
+          profiles: [profile],
+          ...outage,
+        },
+      });
+      return broken as unknown as Record<string, unknown>;
+    };
+    const before = registry.get("dst");
+    const rows = exportCpSnapshot(deps, { cpId: "dst" });
+    for (const broken of [
+      fileWith({ profiles: [null] }),
+      fileWith({ profiles: [{ ...profile, chargingSchedulePeriods: null }] }),
+      fileWith({ profiles: [{ ...profile, chargingSchedulePeriods: [null] }] }),
+      fileWith({ reservations: [{ ...reservation, idTag: 5 }] }),
+      fileWith({ reservations: [{ ...reservation, parentIdTag: 5 }] }),
+      fileWith({ reservations: [{ ...reservation, connectorType: {} }] }),
+      fileWith({ withdrawn: [[1, "Broken"]] }),
+      fileWith({ status: "Charging" }),
+      fileWith({}, { registration: null }),
+      fileWith({}, { timers: {} }),
+      fileWith({}, { timers: { deadlines: { bootRetry: null } } }),
+    ]) {
+      expect(() => importCpSnapshot(deps, { ...saved, file: broken })).toThrow(
+        /the snapshot's/,
+      );
+      expect(registry.get("dst")).toBe(before);
+      expect(exportCpSnapshot(deps, { cpId: "dst" })).toEqual(rows);
+    }
+    // The same file with nothing broken in it is taken.
+    importCpSnapshot(deps, { ...saved, file: fileWith({}) });
+    expect(registry.get("dst")).not.toBe(before);
   });
 
   it("refuses a file whose vehicle or metering is not one, before anything changes", async () => {

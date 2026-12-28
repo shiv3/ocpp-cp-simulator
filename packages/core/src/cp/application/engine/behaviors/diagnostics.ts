@@ -30,6 +30,15 @@ export function linesBetween(
   });
 }
 
+/** The first line of a file that does not reach back to the beginning. */
+function missingLinesNote(cp: ChargePoint): string[] {
+  const { dropped, cleared } = cp.logger.storeInfo();
+  if (dropped > 0) {
+    return [`(${dropped} older log lines were removed by the log limit)`];
+  }
+  return cleared ? ["(the log was cleared before the first line)"] : [];
+}
+
 /**
  * The default behavior of GetDiagnostics.req (OCPP 1.6 §4.4, §6.7): the
  * response names the file the station uploads; once it settled, the station
@@ -69,11 +78,10 @@ export function diagnosticsBehavior(cp: ChargePoint): Behavior {
               ...(stopTime ? { latestTimestamp: stopTime } : {}),
             }).file;
           } else {
-            const logs = linesBetween(
-              cp.logger.getLogs(),
-              startTime,
-              stopTime,
-            ).join("\n");
+            const logs = [
+              ...missingLinesNote(cp),
+              ...linesBetween(cp.logger.getLogs(), startTime, stopTime),
+            ].join("\n");
             file = new File(
               [new Blob([logs], { type: "text/plain" })],
               "diagnostics.txt",

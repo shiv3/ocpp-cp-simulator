@@ -4,14 +4,14 @@ vi.mock("@socket.io/bun-engine", () => ({
   Server: class MockEngine {},
 }));
 
-import { ARRAY_MAX_ITEMS } from "@ocpp-cp-simulator/contracts/index";
+import { STATIONS_MAX } from "@ocpp-cp-simulator/contracts/index";
 import { connectFacade, registryOf } from "./socketRpcKit";
 
 describe("socket.io rpc dispatch", () => {
   it("cp.bulk refuses a match past the result cap before acting (#470)", async () => {
     const facade = {
       selectChargePointIds: vi.fn(() =>
-        Array.from({ length: ARRAY_MAX_ITEMS + 1 }, (_, i) => `CP${i}`),
+        Array.from({ length: STATIONS_MAX + 1 }, (_, i) => `CP${i}`),
       ),
       reset: vi.fn(),
     };
@@ -101,7 +101,7 @@ describe("socket.io rpc dispatch", () => {
   it("cp.scenario.run refuses a match past the result cap before acting (#486)", async () => {
     const facade = {
       selectChargePointIds: vi.fn(() =>
-        Array.from({ length: ARRAY_MAX_ITEMS + 1 }, (_, i) => `CP${i}`),
+        Array.from({ length: STATIONS_MAX + 1 }, (_, i) => `CP${i}`),
       ),
       runScenarioTemplate: vi.fn(),
     };
@@ -185,7 +185,7 @@ describe("socket.io rpc dispatch", () => {
   it("cp.network_sim.save refuses a match past the result cap before acting (#487)", async () => {
     const facade = {
       selectChargePointIds: vi.fn(() =>
-        Array.from({ length: ARRAY_MAX_ITEMS + 1 }, (_, i) => `CP${i}`),
+        Array.from({ length: STATIONS_MAX + 1 }, (_, i) => `CP${i}`),
       ),
       saveNetworkSimCp: vi.fn(),
     };

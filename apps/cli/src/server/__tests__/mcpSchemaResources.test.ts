@@ -14,8 +14,8 @@ import {
 import { SCHEMA_FILES } from "../mcp/ocppSchemaFiles";
 import { tailLogEntries } from "../mcp/tools";
 
-// The SDK's schemas/ directory, read from disk to check what the bundle-safe
-// text imports of ocppSchemaFiles.ts hold.
+// The SDK's schemas/ directory, read from disk to check the generated copy
+// ocppSchemaFiles.ts serves (`bun run gen:mcp-schemas` refreshes it).
 const vendorDir = join(
   dirname(
     createRequire(import.meta.url).resolve(
@@ -63,7 +63,7 @@ async function rpc(method: string, params: unknown = {}): Promise<Reply> {
 }
 
 describe("OCPP schema MCP resources (#613)", () => {
-  it("imports exactly the files of the SDK's schema manifest", () => {
+  it("holds exactly the files of the SDK's schema manifest", () => {
     const manifest = JSON.parse(
       readFileSync(join(vendorDir, "manifest.json"), "utf8"),
     ) as { files: Array<{ path: string }> };

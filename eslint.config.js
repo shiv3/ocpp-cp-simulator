@@ -70,6 +70,7 @@ export default tseslint.config(
       "dist-cli",
       "**/*.{js,cjs,mjs}",
       "apps/cli/src/exportK6/engine.generated.ts",
+      "apps/cli/src/server/mcp/schemaFiles.generated.ts",
     ],
   },
 

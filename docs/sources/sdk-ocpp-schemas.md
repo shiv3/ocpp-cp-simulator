@@ -6,6 +6,7 @@ sources:
   - node_modules/@open-ocpp-stack/ocpp-ts/schemas/NOTICE.md
   - node_modules/@open-ocpp-stack/ocpp-ts/schemas/manifest.json
   - apps/cli/src/server/mcp/ocppSchemaFiles.ts
+  - scripts/generate-mcp-schema-files.ts
   - apps/cli/src/server/mcp/schemaResources.ts
   - packages/core/src/cp/shared/ocppSchemaSets.ts
   - packages/core/src/cp/infrastructure/transport/codec/__tests__/vendoredOcaSchemas.test.ts
@@ -60,8 +61,9 @@ files byte-identical), so retiring the copy changed no schema.
   [the SDK validators](../analyses/ocpp-protocol-stack.md#the-sdk-validators));
   `packages/core/src/cp/shared/__tests__/ocppSchemaSets.test.ts` holds the
   parsed sets to these files.
-- The MCP endpoint redistributes the files unmodified as resources, imported
-  as text so the bundle carries their bytes
+- The MCP endpoint redistributes the files unmodified as resources, from a
+  generated copy of their bytes (`bun run gen:mcp-schemas`, checked byte for
+  byte against the installed SDK)
   ([MCP endpoint → OCPP schema resources](../entities/mcp-endpoint.md#ocpp-schema-resources)).
 
 **Why it matters for the wiki.** This is the ground truth for message field

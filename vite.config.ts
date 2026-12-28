@@ -19,35 +19,10 @@ const pkgVersion = JSON.parse(
 // deploy. resolveBuildVersion truncates it, shared with the daemon side.
 const appCommit = process.env.APP_COMMIT ?? "";
 
-// apps/cli/src/server/mcp/ocppSchemaFiles.ts imports the SDK's schema files
-// `with { type: "text" }`, which Bun honours and Vite does not: Vite would
-// hand vitest the parsed JSON. `?raw` is Vite's spelling of the same import.
-const SDK_SCHEMA_TEXT = /^@open-ocpp-stack\/ocpp-ts\/schemas\/.+\.(json|md)$/;
-const sdkSchemaText = {
-  name: "sdk-schema-text",
-  enforce: "pre" as const,
-  async resolveId(
-    this: {
-      resolve: (
-        source: string,
-        importer?: string,
-        options?: { skipSelf?: boolean },
-      ) => Promise<{ id: string } | null>;
-    },
-    source: string,
-    importer?: string,
-  ) {
-    if (!SDK_SCHEMA_TEXT.test(source)) return null;
-    const resolved = await this.resolve(source, importer, { skipSelf: true });
-    return resolved && `${resolved.id}?raw`;
-  },
-};
-
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     react(),
-    sdkSchemaText,
     // MIT / ISC ask that the copyright and permission notice travel with every
     // copy that carries the code, and the bundle inlines React, Lucide and the
     // rest (#857). The notices file sits in dist/, so the npm tarball (`files`),

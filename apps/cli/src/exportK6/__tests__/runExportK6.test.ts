@@ -92,7 +92,7 @@ describe("runExportK6", () => {
     );
   });
 
-  it("refuses a scenario with a frameRule node: the k6 engine has no wire rules", async () => {
+  it("exports a scenario with a frameRule node: the k6 engine has the wire rules (#1716)", async () => {
     const scenario = {
       ...VALID,
       schemaVersion: "1.18",
@@ -116,9 +116,8 @@ describe("runExportK6", () => {
       ],
     };
     const code = await runExportK6(args(writeScenario(scenario)));
-    expect(code).toBe(1);
-    expect(stderr.join("")).toContain("frameRule");
-    expect(stderr.join("")).toContain("k6 engine");
+    expect(code).toBe(0);
+    expect(stderr.join("")).not.toContain("frameRule");
   });
 
   it("exports what the old runtime refused (the real engine runs it)", async () => {

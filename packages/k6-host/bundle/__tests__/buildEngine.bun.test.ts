@@ -22,6 +22,12 @@ describe("k6 engine bundle (#1126)", () => {
     ]) {
       expect(stubbed).toContain(path);
     }
+    // The wire rules (frame faults, the frameRule node) run in the engine
+    // (#1716): their module is bundled as it is.
+    expect(stubbed).not.toContain(
+      "packages/core/src/cp/domain/charge-point/wireFaults.ts",
+    );
+    expect(code).not.toContain("wire rules are not available");
     expect(code).toContain("is not available in the k6 engine");
     expect(code).toContain("the k6 engine has no database");
 

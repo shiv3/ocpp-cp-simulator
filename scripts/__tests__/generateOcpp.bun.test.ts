@@ -105,3 +105,86 @@ test("--check names a stale, a missing and an extra file and changes nothing", (
     rmSync(copy, { force: true, recursive: true });
   }
 }, 120_000);
+
+// Review of #1774 (after #1817): the vendored schemas and the SDK's catalog
+// are compared as exact (action, kind) pairs, both ways, before the output
+// tree is touched. Removing one schema of an action while keeping the other
+// keeps the action names equal, and used to pass.
+const vendor = path.join(ocppPackage, "vendor", "ocpp-schemas");
+test.each([
+  ["v16", "Heartbeat.json", "v16 Heartbeat request: in the SDK's catalog"],
+  [
+    "v16",
+    "HeartbeatResponse.json",
+    "v16 Heartbeat response: in the SDK's catalog",
+  ],
+  [
+    "v21",
+    "NotifyChargingLimitResponse.json",
+    "v21 NotifyChargingLimit response: in the SDK's catalog",
+  ],
+])(
+  "refuses a vendored tree without %s/%s and leaves the output as it was",
+  (version, file, message) => {
+    const copy = mkdtempSync(path.join(ocppPackage, ".gen-vendor-"));
+    const out = mkdtempSync(path.join(ocppPackage, ".gen-out-"));
+    try {
+      cpSync(vendor, copy, { recursive: true });
+      rmSync(path.join(copy, version, file));
+      writeFileSync(path.join(out, "kept.ts"), "export {};\n");
+
+      const run = Bun.spawnSync(
+        [
+          process.execPath,
+          "scripts/generate-ocpp.ts",
+          "--vendor",
+          copy,
+          "--out",
+          out,
+        ],
+        { cwd: repo, stderr: "pipe", stdout: "pipe" },
+      );
+      expect(run.exitCode).not.toBe(0);
+      expect(run.stderr.toString()).toContain(message);
+      expect(filesUnder(out)).toEqual(["kept.ts"]);
+    } finally {
+      rmSync(copy, { force: true, recursive: true });
+      rmSync(out, { force: true, recursive: true });
+    }
+  },
+  120_000,
+);
+
+test("refuses a vendored request of a SEND action that has a response", () => {
+  const copy = mkdtempSync(path.join(ocppPackage, ".gen-vendor-"));
+  const out = mkdtempSync(path.join(ocppPackage, ".gen-out-"));
+  try {
+    cpSync(vendor, copy, { recursive: true });
+    const send = readdirSync(path.join(copy, "v21")).find(
+      (name) => name === "NotifyPeriodicEventStream.json",
+    );
+    expect(send).toBeDefined();
+    cpSync(
+      path.join(copy, "v21", "HeartbeatResponse.json"),
+      path.join(copy, "v21", "NotifyPeriodicEventStreamResponse.json"),
+    );
+    const run = Bun.spawnSync(
+      [
+        process.execPath,
+        "scripts/generate-ocpp.ts",
+        "--vendor",
+        copy,
+        "--out",
+        out,
+      ],
+      { cwd: repo, stderr: "pipe", stdout: "pipe" },
+    );
+    expect(run.exitCode).not.toBe(0);
+    expect(run.stderr.toString()).toContain(
+      "v21 NotifyPeriodicEventStream response: a schema the SDK's catalog has not",
+    );
+  } finally {
+    rmSync(copy, { force: true, recursive: true });
+    rmSync(out, { force: true, recursive: true });
+  }
+}, 120_000);

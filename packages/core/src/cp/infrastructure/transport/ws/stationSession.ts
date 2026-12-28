@@ -34,6 +34,9 @@ const OFFERS = {
 
 export type SessionVersion = keyof typeof OFFERS;
 
+/** The largest limit the SDK takes (2^31 - 1): no bound, in practice. */
+const NO_BOUND = 2_147_483_647;
+
 /** A JSON session, as `claimFrames` takes it. */
 type JsonSession = Parameters<typeof claimFrames>[0];
 
@@ -266,7 +269,16 @@ export function openStationSession(params: {
     identity: params.identity,
     client: adapter,
     // The station's PingTimer pings, and its opener timed the handshake.
-    limits: { pingIntervalMs: 0 },
+    // Nor did the station bound the size of a text it reads (its socket
+    // keeps `maxPayloadBytes`) or how long the network simulation holds a
+    // text it writes. Past either bound the SDK would stop reading and ask
+    // a close that `adopted` does not forward, leaving the socket open and
+    // deaf; with no bound, the only close the SDK asks is that of `dispose`.
+    limits: {
+      pingIntervalMs: 0,
+      maxFrameBytes: NO_BOUND,
+      writeTimeoutMs: NO_BOUND,
+    },
     onSession(opened) {
       const json = opened as JsonSession;
       session = json;

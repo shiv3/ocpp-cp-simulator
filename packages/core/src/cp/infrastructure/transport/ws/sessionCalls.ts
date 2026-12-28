@@ -1,6 +1,7 @@
 // Lot 5 of the migration to ocpp-ts: what a CALL the ocpp-ts session
 // correlated became, told to the station as the frame it would have read.
 import type { Logger } from "../../../shared/Logger";
+import { withoutUndefinedMembers } from "../../../shared/withoutUndefinedMembers";
 import { LogType } from "../../../shared/Logger";
 import {
   OCPPAction,
@@ -47,7 +48,9 @@ export class SessionCalls {
       return false;
     let settled = false;
     void session
-      .call(messageId, action, payload, {
+      // As the frame carries it: JSON drops an undefined member, which the
+      // SDK refuses (the station's own encoder does the same, lot 1).
+      .call(messageId, action, withoutUndefinedMembers(payload), {
         responseMs: handlers.responseMs,
         onSettled: (settlement) => {
           settled = true;

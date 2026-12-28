@@ -27,11 +27,11 @@ export interface ImportTarget extends SnapshotTarget {
   readonly cpId: string;
 }
 
-/** The tables a snapshot covers, by charge point id; the modem is a `kv` row. */
+/** The tables a snapshot covers, by charge point id; the modem is a `kv` row
+ *  and the availability is a part of `connector_settings`. */
 const STATION_TABLES = [
   "connector_runtime",
   "tx_ended_samples",
-  "connector_settings",
   "engine_state",
   "pending_messages",
   "authorization_cache",
@@ -42,11 +42,16 @@ const STATION_TABLES = [
 
 /** Remove everything a snapshot covers from the rows of `cpId`: the stored
  *  state of the station, but not the station itself (its definition, scenarios,
- *  logs, session history, certificates, a pending rename). */
+ *  logs, session history, certificates, automatic traffic, a pending rename). */
 export function clearStationRows(database: Database, cpId: string): void {
   for (const table of STATION_TABLES) {
     database.run(`DELETE FROM ${table} WHERE cp_id = ?`, [cpId]);
   }
+  database.run(
+    "UPDATE connector_settings SET availability = NULL, " +
+      "evse_availability = NULL, availability_in_force = NULL WHERE cp_id = ?",
+    [cpId],
+  );
   database.run("DELETE FROM configuration WHERE cp_id = ? AND key <> ?", [
     cpId,
     PENDING_IDENTITY_OVERRIDE,
@@ -98,6 +103,21 @@ export function prepareImport(
   options: ImportOptions = {},
   storeOf: StoreOf = defaultStoreOf,
 ): PreparedImport {
+  const store = storeOf(database, target.cpId);
+  const plan = checkImport(target, value, options, () =>
+    stationHoldsState(store, target.connectorIds),
+  );
+  return { cpId: target.cpId, plan, store };
+}
+
+/** The checks of {@link prepareImport}, whatever tells whether the station
+ *  `holdsState` (its rows, or the station itself without a database). */
+export function checkImport(
+  target: ImportTarget,
+  value: unknown,
+  options: ImportOptions,
+  holdsState: () => boolean,
+): RestorePlan {
   const file = readSnapshotFile(value, target);
   const plan = planRestore(
     file.snapshot,
@@ -105,14 +125,13 @@ export function prepareImport(
     options,
     target.topology,
   );
-  const store = storeOf(database, target.cpId);
-  if (!options.replace && stationHoldsState(store, target.connectorIds)) {
+  if (!options.replace && holdsState()) {
     throw new SnapshotRefusal(
       "existingState",
       `charge point ${target.cpId} already holds a stored state; import into a new station, or ask to replace it`,
     );
   }
-  return { cpId: target.cpId, plan, store };
+  return plan;
 }
 
 /**

@@ -15,15 +15,19 @@ const SWITCHES = new Set([
   "--replace",
   "--keep-open-session",
   "--keep-waiting-messages",
+  "--keep-reservations",
+  "--keep-charging-profiles",
+  "--keep-connection",
 ]);
 
 /**
- * `ocpp-cp-sim cp snapshot export|import` (#1085), a client of a daemon
- * started with `--state-db`:
+ * `ocpp-cp-sim cp snapshot export|import` (#1085), a client of a running
+ * daemon:
  *
  *   cp snapshot export --cp-id <id> [--out <file>] [--include-secrets]
  *   cp snapshot import --cp-id <id> --file <file> [--replace]
  *       [--keep-open-session] [--keep-waiting-messages]
+ *       [--keep-reservations] [--keep-charging-profiles] [--keep-connection]
  *
  * `export` writes the snapshot file to `--out`, or to stdout. `import` writes
  * a file into an existing, disconnected station; it prints what was left out.
@@ -94,14 +98,30 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
       ...(switches.has("--keep-waiting-messages")
         ? { keepWaitingMessages: true }
         : {}),
+      ...(switches.has("--keep-reservations")
+        ? { keepReservations: true }
+        : {}),
+      ...(switches.has("--keep-charging-profiles")
+        ? { keepChargingProfiles: true }
+        : {}),
+      ...(switches.has("--keep-connection") ? { keepConnection: true } : {}),
     })) as {
       missingSecrets: string[];
       notRestored: string[];
       droppedOpenSessions: number[];
       appliedAvailability: number[];
       droppedMessages: number;
+      lapsedReservations: number;
+      droppedProfiles: number;
     };
-    process.stdout.write(`imported into ${cpId}; it is disconnected\n`);
+    process.stdout.write(
+      `imported into ${cpId}; ${
+        switches.has("--keep-connection") &&
+        !report.notRestored.includes("connection")
+          ? "it goes on with the connection of the file"
+          : "it is disconnected"
+      }\n`,
+    );
     const left = [
       report.missingSecrets.length > 0 &&
         `secrets not in the file (the station has none of them now): ${report.missingSecrets.join(", ")}`,
@@ -111,6 +131,10 @@ export async function runCpSnapshotCommand(argv: string[]): Promise<number> {
         `an availability change scheduled for the end of a dropped transaction took effect at once on connectors ${report.appliedAvailability.join(", ")}`,
       report.droppedMessages > 0 &&
         `${report.droppedMessages} waiting messages dropped (--keep-waiting-messages keeps them)`,
+      report.lapsedReservations > 0 &&
+        `${report.lapsedReservations} kept reservations had lapsed and are gone`,
+      report.droppedProfiles > 0 &&
+        `${report.droppedProfiles} charging profiles left out (over, or a TxProfile whose session is not restored)`,
       report.notRestored.length > 0 &&
         `not restored, as after a restart: ${report.notRestored.join(", ")}`,
     ].filter((line): line is string => line !== false);

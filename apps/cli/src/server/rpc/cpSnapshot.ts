@@ -5,14 +5,10 @@ import {
   exportSnapshotFile,
   importSnapshotFile,
   SnapshotStationNotFoundError,
-  SnapshotUnavailableError,
 } from "../registry/snapshotFile";
 
 /** A refused file is the caller's to fix, and nothing has changed. */
 function asRpcFailure(err: unknown): unknown {
-  if (err instanceof SnapshotUnavailableError) {
-    return new RpcFailure("unavailable", err.message);
-  }
   if (err instanceof SnapshotStationNotFoundError) {
     return new RpcFailure(
       "not_found",
@@ -53,6 +49,8 @@ export function importCpSnapshot(
   droppedOpenSessions: number[];
   appliedAvailability: number[];
   droppedMessages: number;
+  lapsedReservations: number;
+  droppedProfiles: number;
 } {
   try {
     const report = importSnapshotFile(
@@ -68,6 +66,8 @@ export function importCpSnapshot(
       droppedOpenSessions: [...report.droppedOpenSessions],
       appliedAvailability: [...report.appliedAvailability],
       droppedMessages: report.droppedMessages,
+      lapsedReservations: report.lapsedReservations,
+      droppedProfiles: report.droppedProfiles,
     };
   } catch (err) {
     throw asRpcFailure(err);

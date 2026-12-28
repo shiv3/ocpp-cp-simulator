@@ -165,6 +165,12 @@ export interface CallResultEvent {
   readonly messageId: string;
   readonly outcome: "result" | "error";
   readonly payload: unknown;
+  /**
+   * The payload of the CALL this answers, as it was sent (after the
+   * `beforeSend` chain): pair an answer with what it answers by this, not by
+   * order, e.g. the `connectorId` of the StartTransaction.
+   */
+  readonly request: unknown;
 }
 
 /** The CSMS sent a CALL. Observation only: it cannot change the answer. */
@@ -370,6 +376,16 @@ export type RandomStream = {
 export interface SendOptions {
   /** Do not wait for the CSMS answer. */
   readonly fireAndForget?: boolean;
+  /**
+   * Also run the CSMS answer through the station's normal response handling
+   * (registration, transaction id, authorization cache), as for the station's
+   * own message. Off by default for an extra CALL, whose answer is only
+   * returned. A BootNotification sent while the station is not registered is
+   * the exception: it is the station's registration (a behavior that delays
+   * the boot sends it this way), so its answer counts unless this is `false`.
+   * Once the station is registered a boot is an extra CALL like any other.
+   */
+  readonly applyResponse?: boolean;
 }
 
 /** Version-neutral station notifications. */

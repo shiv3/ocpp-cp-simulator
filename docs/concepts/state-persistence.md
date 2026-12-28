@@ -23,7 +23,7 @@ related:
   - security-profiles.md
   - variable-monitoring.md
   - display-messages.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # State persistence
@@ -48,10 +48,9 @@ sqlite3 ./state.db ".tables"
 # authorization_cache  blueprints           certificates         charge_point_state
 # charge_points        charging_profiles    charging_sessions    configuration
 # connector_runtime    connector_settings   engine_state         fleet_templates
-# kv                   local_auth_list
-# logs                 pending_messages     scenario_runs        scenarios
-# schema_meta          tx_ended_samples     variable_monitors    vehicle_profiles
-# watched_scenario_files
+# kv                   local_auth_list      log_gaps             logs
+# pending_messages     scenario_runs        scenarios            schema_meta
+# tx_ended_samples     variable_monitors    vehicle_profiles     watched_scenario_files
 
 # In-memory (default)
 ocpp-cp-sim --daemon ...
@@ -132,6 +131,7 @@ The browser's `Database` is `SqlJsDatabase`, in `apps/web/src/data/sqlite/`.
 | `authorization_cache`    | [Authorization Cache](local-authorization.md#authorization-cache) (schema v20, #452): one row per identifier the CSMS answered for, keyed by `(cp_id, id_token)` and holding one row per identifier compared case-insensitively, under the spelling last received: status, `expires_at`, `parent_id`, insertion and update times. Survives restart (1.6 §3.5.1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `local_auth_list`        | The [local authorization list](local-authorization.md) (schema v35, D3 of the [station core plan](../analyses/station-core.md)): one row per charge point, `version` and `entries` (the list as one JSON object keyed by the case-folded identifier, each `{status, expiryDate?, parentIdTag?}`), written whole on every accepted `SendLocalList`. The row is the `localAuthList` slice of the station document, so a restart finds the list and the version `GetLocalListVersion` reports. A row that no longer parses is skipped. A list that is empty at version 0 has no row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `logs`                   | Persisted log entries — every OCPP message, scenario step, state transition. Batched writes (50 entries / 500 ms) and trimmed to 10 k rows per CP (`--log-db-max-rows-per-cp`). See [Log format](log-format.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `log_gaps`               | What is missing before the oldest `logs` row of a charge point: how many rows the retention deleted since the last `logs.clear` (NULL: not known, the rows are older than the counter) and whether the log was cleared. Written in the transaction that deletes the rows, read by `logs.info`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `watched_scenario_files` | Which file a scenario was loaded from, when a `load_scenario { file }` / `run_scenario_file` RPC loaded it (v13, #314). Written on a best-effort basis whenever such an RPC succeeds, with or without `--watch` — the row keys on the scenario id the load returns, so it cannot be written first, and a failed write is logged rather than turned into an error for an RPC whose effect has already happened — the row is stored state, and a daemon run without the flag that recorded nothing left a later watched start with nothing to restore. Read in two passes at startup — before the restored fleet is allowed to dial, and again after the startup flags have loaded — so `--watch` re-establishes the watch and reconciles an edit made while the daemon was down without an abandoned row pre-empting an explicit `--scenario`. The startup flags (`--scenario`, `--scenario-template-file`) are deliberately **not** recorded here: their per-connector rewrite lives in a callback no row can carry, and the bootstrap that owns it re-registers them on every boot — persisted, they came back as a rewrite-less watch per connector under the previous run's ids. Daemon-only, and deliberately not a column on `scenarios`: a source path means nothing to the browser services sharing that repository. Rows are dropped when the scenario is removed, replaced inline, deleted through `scenario.definitions.delete`, replaced by a console upload, or found unloaded at restore — **and that cleanup does not depend on `--watch`**: a row is a fact about stored state, so a daemon running without the flag still invalidates it, or a later watched restart would reattach a file the operator had already replaced. `cp.delete` cascades here alongside `scenarios` and `connector_runtime`, and `state.reset` truncates the table like any other.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `scenario_runs`          | Finished scenario runs (schema v14, #388): one row per run, keyed by `(cp_id, run_id)`, holding the listing summary (`summary_json`) and the full `scenario_report` (`report_json`), plus the columns `scenario.runs.list` filters and sorts on. At most 100 runs per charge point — recording one past the cap evicts that charge point's oldest. The browser records its runs here too (#394). Without `--state-db` the daemon keeps the same bounded history in memory. See [Control plane → Scenario run history](control-plane.md#scenario-run-history).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `charging_sessions`      | [Charging sessions](charging-sessions.md) (schema v17, #447): one row per session, keyed by `(cp_id, session_id)`, the whole session as JSON in `session_json`, plus the `connector_id`, `started_at`, `ended_at` and `outcome` columns `sessions.list` filters and sorts on (indexed on `(cp_id, started_at)`). Past 500 **ended** sessions per charge point, storing one evicts that charge point's oldest ended session; an active session is never evicted. Written by the daemon and by the browser (Local mode). Without `--state-db` the daemon keeps the same bounded history in memory.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -167,6 +167,30 @@ load (fewer `--behavior` files), or a behavior the station cannot run, is left o
 value is kept as it is until a selection is set (a `cp.update` that names none writes it back unchanged). The `behavior_params` column follows the same rule: while the selection is kept, a `cp.update` that names no `behaviorParams` writes the stored params back too, so a later run that has the file again finds the params of that behavior. A value that cannot be
 read selects no behavior. Only ids are stored, never code
 ([Control plane → Behaviors](control-plane.md#behaviors)).
+
+## When the connector row is written
+
+The register and the SoC of a charging connector move all the time ([every second of
+it](meter-realism.md#when-the-register-is-computed)). Their row in `connector_runtime` is not written each
+time: a moved register marks it as behind memory, and it is written at the next checkpoint
+(`RepositoryStationStore.connectorMoved` / `checkpoint`):
+
+- a change of status, availability, cable or transaction, which writes the row at once as before;
+- **before every frame the station writes** (OCPP-J) or posts (SOAP), and before a message joins the stored queue. A
+  register the CSMS was told, or will be told from the queue, is therefore never ahead of the database, also when the
+  process is killed;
+- a sample added to the transaction-end history;
+- any other write of the same station, and any read of the row;
+- the end of a `clock.advance` / `clock.settle` on the [stepped clock](simulated-time.md), for all stations in one
+  database transaction;
+- the export and the import of a snapshot, a rebuild (`cp.update`) and a graceful shutdown;
+- at the latest 5 s of wall time after the register moved or could have moved, for all stations in one database transaction. The bound is
+  wall time also with `--time-scale` and on the stepped clock.
+
+A graceful shutdown (SIGTERM, SIGINT) loses nothing. A process that is killed can lose the energy since the last checkpoint: at most 5 s of wall time, and nothing the CSMS
+knows. With a time scale of 60 that is up to five minutes of simulated charging. The API answers from memory, so it never shows a stored value that
+is behind. Someone who reads the SQLite file directly while the daemon runs sees the last checkpoint. A write that fails
+is reported and tried again at the next checkpoint.
 
 ## Migrations
 
@@ -204,8 +228,9 @@ A CSMS can rename a charge point (its OCPP identity, the `cpId` appended to the 
 A snapshot file carries the state of one charge point as one JSON document, so
 it can be copied to another station or another daemon. It is the station's own
 view (`ChargePoint.snapshot()`), not a copy of table rows, so it is the same
-with and without `--state-db`. Importing needs `--state-db`: the file is written
-into the stored rows, and the station is then brought up from them.
+with and without `--state-db`. An import writes the file into the stored rows
+and brings the station up from them; without `--state-db` see
+[below](#importing-without-a-state-database).
 
 ```shell
 ocpp-cp-sim cp snapshot export --cp-id CP001 --out cp001.json
@@ -225,19 +250,22 @@ and authorization cache, charging profiles, reservations), its connectors (statu
 meter, open transaction with its wire ids and sequence number, the vehicle and
 its plug-in time, how far the register has integrated the power), the messages
 waiting for the CSMS in order, and the behavior engine's `ctx.state`.
+The `connection` part says whether the station was connected, when its next
+reconnect was due after how many attempts, and what it recorded when the
+outage it is in began.
 `protocol.state` is empty on purpose: what else the protocol adapters hold is
-in flight (calls, retries) and is not portable, and the transaction ids and
+in flight (calls) and is not portable, and the transaction ids and
 sequence numbers are already in the connectors.
 
 **What is not portable.**
 
-| Not in the file                                                               | Why                                         |
-| ----------------------------------------------------------------------------- | ------------------------------------------- |
-| Certificates and their **private keys**                                       | Keys never leave the station that made them |
-| Network profile (APN, VPN) **passwords** and the SIM **PIN**                  | Secrets that are not part of the state      |
-| The connection settings (URL, TLS paths, basic auth, security profile)        | They belong to the station, not its state   |
-| Sockets, calls in flight, retry timers, wall-clock timers, a running scenario | Process-local, gone after a restart too     |
-| The daemon's fleet and its other charge points                                | One file is one charge point                |
+| Not in the file                                                        | Why                                         |
+| ---------------------------------------------------------------------- | ------------------------------------------- |
+| Certificates and their **private keys**                                | Keys never leave the station that made them |
+| Network profile (APN, VPN) **passwords** and the SIM **PIN**           | Secrets that are not part of the state      |
+| The connection settings (URL, TLS paths, basic auth, security profile) | They belong to the station, not its state   |
+| Sockets, calls in flight, wall-clock timers, a running scenario        | Process-local, gone after a restart too     |
+| The daemon's fleet and its other charge points                         | One file is one charge point                |
 
 A restore brings the station back as a restart would: what a restart loses
 (for example an `errorCode` after a fault, a reservation) is lost here too, and
@@ -249,7 +277,7 @@ On OCPP 2.x, and with several connectors in an EVSE, the availability comes back
 **Redaction.** Secrets are declared on the definitions of configuration keys
 and device-model variables (`AuthorizationKey`, the SIM `iccid` and `imsi`, ...)
 and are left out of an export unless `--include-secrets` / `includeSecrets` is
-given. The file then lists them in `withheld`, and an import into a station
+given. The file then lists them in `withheld` (the boot facts of the `registration` slice that held a SIM identifier are named `registration.bootedWith` / `registration.sentFingerprint`; the station then boots again at its next reconnect), and an import into a station
 reports them as `missingSecrets`: the station keeps none of them, because an
 import replaces what the file covers. **idTags are not redacted**: the
 authorization cache, the local authorization list, reservations and open
@@ -260,7 +288,7 @@ installation; the export prints this on stderr and the file says it in
 
 **Versioning.** The file's `schema` is a whole number; a build reads its own and
 older ones and refuses a newer one (`this build reads schema 1`). Each part
-(`connectors`, `engine`, `outbox`) has its own version in the snapshot and a
+(`connectors`, `engine`, `outbox`, `connection`) has its own version in the snapshot and a
 newer part is refused the same way. A file of another OCPP version is refused
 (the stores differ), and so is one of another topology (other connector ids, or
 the same grouped into other EVSEs; the connector types do not count).
@@ -317,9 +345,97 @@ when it is under a second, which is a station that goes on where it was. The
 vehicle is `connectors.vehicle` in `notRestored` when the session is dropped,
 and when the file comes from a build that did not write it. A daemon restart
 after the import loses the vehicle settings, as it does without an import.
+What a 2.x station shows of tariff and cost, and the tariffs that wait for the
+transaction of their token, come back too; without the session `tariffCost` is
+in `notRestored`.
+
+**A change of availability that waits for the end of a session keeps waiting**,
+over a restart and over an import with `keepOpenSession` (#1769). The connector
+row holds what the connector will be, the snapshot file also which level said
+so. The one difference: a connector's own waiting change that stands behind an
+Inoperative station or EVSE is known after an import, but not after a restart,
+where the connector follows the station or the EVSE.
+
+**Reservations and charging profiles are left out by default, and kept on
+request.** A restart does not keep them (they are slices of the station
+document that no table stores), so an import does not either: they are named in
+`notRestored`. `keepReservations` puts back the reservations of the file once
+the station runs, as a station does after a connection loss that was not a
+reboot: each goes on with its expiry deadline on the station's clock, the
+connector stays Reserved, and one whose expiry has passed by that clock is gone
+and ends through the expiry path (the connector is reported Available, 2.x
+reports the reservation Expired). `keepChargingProfiles` installs the profiles
+of the file again, the station layer and each connector's, with the same
+effect as the CSMS installing them (`chargingProfileApplied` is emitted with
+source `SetChargingProfile`); a profile whose `validTo` has passed is left
+out. A `TxProfile` belongs to its transaction: it is put back only on a
+connector (on 2.x, an EVSE) whose open session is restored, so it needs
+`keepOpenSession` as well; otherwise the next, unrelated transaction would run
+under it. Other purposes do not depend on a session. The report says what was
+left out: `lapsedReservations` (kept reservations that had lapsed) and
+`droppedProfiles` (profiles over, and TxProfiles without their session). Both work for 1.6, 2.0.1 and 2.1, and are what a station that is moved
+(or saved and loaded by a harness) needs to go on as if it had not been
+stopped. Neither is in `notRestored` when kept.
+
+**The connection is left out by default, and goes on with `keepConnection`.**
+By default the imported station is disconnected, and its next `connect` boots.
+With the option it goes on with the connection of the file:
+
+- It was connected: the import is a loss of the network at that instant, and
+  the station connects again at once. What follows is what follows any such
+  loss ([bootOnReconnect](ocpp-versions-and-transports.md)): with `spec` no
+  BootNotification while the boot data are unchanged and the last boot was
+  Accepted, and reports only of the statuses the CSMS does not know.
+- It waited for a reconnect: the next attempt comes when it was due, or at once
+  if that has passed, and counts on from the attempts of the file. The outage
+  began when it began, so `OfflineThreshold` is measured from there.
+- It was disconnected by the operator, had given up, or had never connected: it
+  stays disconnected.
+- Its BootNotification was Rejected, or Pending on 2.x, and was to be sent
+  again: it goes out when it was due. A connection that opens before that is as
+  silent as the old one was.
+
+An outage takes the reservations off the station, and the station-wide profiles
+where the station loses them (`profilesLostOn`); they come back with the
+connection, given `keepReservations` and `keepChargingProfiles`. A 2.x station
+that has restarted and waits for its Accepted boot holds its reservations back
+until then (B01.FR.13); they are in the file, and come back with that boot,
+given `keepReservations`. The heartbeat
+keeps its interval and starts counting at the reconnect.
+
+Three things differ from a station that was not stopped. The address is not in
+the file, so the one the station is configured with counts as the same CSMS; a
+different charge point identity, or a SIM whose numbers were withheld, is
+changed boot data and boots. A station with several supervision URLs or network
+profiles begins with the first. The jitter of later attempts is drawn anew.
+`connection` is in `notRestored` when it was not asked for, when the file comes
+from a build that did not write it, and for a station that was without power
+(the loss of power is not restored).
 
 The control plane carries a file of up to 900,000 bytes; a larger station state
 cannot go through it.
+
+### Importing without a state database
+
+The same checks and the same result as with one: the file is written, by the
+same code, into an in-memory database that lives only while the new station is
+built from it. The station then keeps its state in memory like every other one of
+that daemon.
+
+- "Already holds a stored state" is read off the live station: a connector that
+  has run, a changed configuration, a local list, waiting messages and so on. An
+  imported state counts too.
+- The new station is built before the old one goes. If that fails, the old
+  station goes on as it was.
+- **Nothing survives the end of the process**, the imported state included. To
+  keep it, export a new file, or run the daemon with `--state-db`.
+
+**What stays with the station**, with and without a database, because the file
+does not cover it: its connection settings, labels and behaviors, its scenarios,
+the installed certificates (not the private keys, which a rebuilt station never
+has) and the automatic traffic settings of its connectors. Station options set
+with `cp.options.set` are gone, as after a restart. Up to v0.11.0 an
+import into a daemon with a database cleared the automatic traffic settings.
 
 ## Reset
 
@@ -339,7 +455,7 @@ cleanup paths — `state.reset` truncates every table flagged for it (all but
 `schema_meta`), and `cp.delete` removes the charge point's rows from every
 `cp_id`-keyed table (`charge_points`, `charge_point_state`, `connector_runtime`, `tx_ended_samples`, `engine_state`,
 `connector_settings`, `charging_profiles`, `configuration`, `pending_messages`, `authorization_cache`, `local_auth_list`,
-`scenarios`, `watched_scenario_files`, `scenario_runs`, `charging_sessions`, `certificates`, `variable_monitors` and its stored `logs`), so re-creating
+`scenarios`, `watched_scenario_files`, `scenario_runs`, `charging_sessions`, `certificates`, `variable_monitors` and its stored `logs` and `log_gaps`), so re-creating
 the same id starts clean. Saved vehicle profiles (`vehicle_profiles`, #458) belong
 to no charge point: `cp.delete` leaves them, and `state.reset` wipes them with
 everything else — deliberately, a reset means a clean simulator. A `CREATE TABLE` added to the schema without a

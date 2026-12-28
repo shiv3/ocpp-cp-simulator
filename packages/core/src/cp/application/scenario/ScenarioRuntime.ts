@@ -4,6 +4,7 @@ import { cancellablePromise } from "./cancellable";
 import type { ChargePoint } from "../../domain/charge-point/ChargePoint";
 import type { Connector } from "../../domain/connector/Connector";
 import type { ConfigurationValue } from "../../domain/charge-point/Configuration";
+import { isWriteOnlyConfigurationKey } from "../../domain/charge-point/configurationRedaction";
 import { OCPPStatus, ReservationStatus } from "../../domain/types/OcppTypes";
 import {
   releaseReserved,
@@ -23,6 +24,8 @@ import { whenWireQuiet } from "../verification/wireQuiet";
 import { waitForRemoteStart, waitForRemoteStop } from "./remoteTriggerWaits";
 import { waitForCsmsCall, waitForCsmsCallReplacing } from "./csmsCallWaits";
 import { applyExternalLimitNode } from "./externalLimitNode";
+import { stationOptionFromText } from "@ocpp-cp-simulator/contracts/stationOptions";
+import { StationOptionError } from "../../domain/charge-point/StationOptionsControl";
 import type { ScenarioHooks } from "./ScenarioHooks";
 import { runModemCommand } from "../../domain/modem/modemCommands";
 import {
@@ -194,6 +197,9 @@ export const createScenarioExecutorCallbacks = (
   // each own theirs; frames the rules held go out when they are removed).
   let wireArmed = false;
   const wireOwner = `scenario:${(wireOwnerSeq += 1)}`;
+  // The owner of the station options this run wrote (the scenario layer).
+  const optionsOwner = wireOwner;
+  let optionsWritten = false;
   const configKeys = new Set<string>();
   let unlockWritten = false;
   const restoreStationSettings = (): void => {
@@ -464,7 +470,28 @@ export const createScenarioExecutorCallbacks = (
       }
       armedOwners.set(`${behaviorId}:${connector.id}:${nodeId}`, owner);
     },
+    onStationOption: (data) => {
+      const options = chargePoint.stationOptions;
+      optionsWritten = true;
+      if (data.action === "unset") {
+        options.release(optionsOwner, [data.option]);
+        return;
+      }
+      try {
+        options.set(
+          "scenario",
+          stationOptionFromText(data.option, data.value ?? ""),
+          optionsOwner,
+        );
+      } catch (error) {
+        if (error instanceof StationOptionError) {
+          throw new Error(`stationOption: ${error.message}`, { cause: error });
+        }
+        throw error;
+      }
+    },
     onRunEnded: () => {
+      if (optionsWritten) chargePoint.stationOptions.release(optionsOwner);
       restoreStationSettings();
       if (wireArmed) chargePoint.wireRules.disarm(wireOwner);
       for (const hook of openHooks) hook.abort();
@@ -594,10 +621,32 @@ export const createScenarioExecutorCallbacks = (
     onClearCertificateQuirks: () => {
       chargePoint.clearCertificateQuirks();
     },
-    onConfigSet: (key, value) => {
+    onConfigSet: (key, value, options) => {
       const before = chargePoint.configuration.get(key);
       const beforeText = before ? configurationValueText(before) : undefined;
-      chargePoint.configuration.applyChange(key, value, { operator: true });
+      // `failIfRefused`: a secret is not written from a scenario, and a
+      // refusal ends the run with the reason instead of a log line.
+      if (
+        options?.failIfRefused &&
+        isWriteOnlyConfigurationKey(before?.key ?? key)
+      ) {
+        throw new Error(
+          `configSet: ${key} is a secret and is not set from a scenario`,
+        );
+      }
+      const status = chargePoint.configuration.applyChange(key, value, {
+        operator: true,
+      });
+      if (
+        options?.failIfRefused &&
+        (status === "NotSupported" || status === "Rejected")
+      ) {
+        throw new Error(
+          status === "NotSupported"
+            ? `configSet: ${key} is not a key of this station`
+            : `configSet: ${key} refuses the value "${value}" (wrong type, outside its range or not allowed)`,
+        );
+      }
       // Only a write that changed the value is put back: a refused one left
       // it as it was.
       const after = chargePoint.configuration.get(key);

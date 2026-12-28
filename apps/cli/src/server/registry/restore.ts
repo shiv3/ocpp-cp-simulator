@@ -5,6 +5,7 @@ import {
   type IdTagEntry,
 } from "@ocpp-cp-simulator/core/cp/domain/auth/IdTagPool";
 import type { AutoTrafficConfig } from "@ocpp-cp-simulator/core/cp/domain/connector/AutoTraffic";
+import type { ChargePointRepositories } from "@ocpp-cp-simulator/core/cp/domain/persistence/ChargePointRepositories";
 import type { Database } from "@ocpp-cp-simulator/core/cp/domain/persistence/Database";
 import { isSoapVersion } from "@ocpp-cp-simulator/core/cp/domain/types/OcppVersion";
 import type { BehaviorLibrary } from "../../behavior/BehaviorLibrary";
@@ -47,7 +48,12 @@ export interface RestoreContext {
   canDeriveSoapCallbackUrl(): boolean;
   instantiate(
     init: ChargePointInitOptions,
-    opts: { reconcileSessions?: boolean },
+    opts: {
+      reconcileSessions?: boolean;
+      readBack?: boolean;
+      engineState?: ReturnType<CLIChargePointService["engineStateSnapshot"]>;
+      repositories?: ChargePointRepositories;
+    },
   ): CLIChargePointService;
   connectRestored(cpIds: readonly string[]): void;
 }

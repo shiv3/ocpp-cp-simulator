@@ -11,6 +11,9 @@ import {
 export interface CpListParams {
   view: CpListView;
   filters: CpListFilters;
+  /** `?page=`, from 1. A filter or another view starts at the first again. */
+  page: number;
+  setPage(page: number): void;
   setView(view: CpListView): void;
   /** Sets the given filters; an empty value or an unchecked flag leaves the
    *  parameter out of the URL. */
@@ -29,6 +32,7 @@ export function useCpListParams(): CpListParams {
   const [params, setParams] = useSearchParams();
   const view = useMemo(() => parseCpListView(params), [params]);
   const filters = useMemo(() => parseCpListFilters(params), [params]);
+  const page = Math.max(1, Math.trunc(Number(params.get("page"))) || 1);
 
   const update = useCallback(
     (changes: Record<string, string | null>) => {
@@ -43,13 +47,14 @@ export function useCpListParams(): CpListParams {
   );
 
   const setView = useCallback(
-    (next: CpListView) => update({ view: next === "hierarchy" ? null : next }),
+    (next: CpListView) =>
+      update({ view: next === "hierarchy" ? null : next, page: null }),
     [update],
   );
 
   const setFilters = useCallback(
     (patch: Partial<CpListFilters>) => {
-      const changes: Record<string, string | null> = {};
+      const changes: Record<string, string | null> = { page: null };
       if (patch.q !== undefined) changes.q = patch.q;
       if (patch.conn !== undefined) changes.conn = patch.conn;
       if (patch.tx !== undefined) changes.tx = patch.tx;
@@ -66,5 +71,10 @@ export function useCpListParams(): CpListParams {
     [update],
   );
 
-  return { view, filters, setView, setFilters };
+  const setPage = useCallback(
+    (next: number) => update({ page: next > 1 ? String(next) : null }),
+    [update],
+  );
+
+  return { view, filters, page, setPage, setView, setFilters };
 }

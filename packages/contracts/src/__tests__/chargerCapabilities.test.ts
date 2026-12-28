@@ -18,6 +18,15 @@ const connector = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe("chargerCapabilitiesSchema", () => {
+  it("takes a block that only seeds configuration: connectors default to none", () => {
+    const parsed = chargerCapabilitiesSchema.parse({
+      configuration: {
+        keys: [{ key: "AuthorizeBeforeLocalStart", value: false }],
+      },
+    });
+    expect(parsed.connectors).toEqual([]);
+  });
+
   it("accepts a bare list of connectors, and an empty list", () => {
     expect(ok(chargerCapabilitiesSchema, { connectors: [connector()] })).toBe(
       true,
@@ -25,8 +34,8 @@ describe("chargerCapabilitiesSchema", () => {
     expect(ok(chargerCapabilitiesSchema, { connectors: [] })).toBe(true);
   });
 
-  it("needs the connectors key", () => {
-    expect(ok(chargerCapabilitiesSchema, {})).toBe(false);
+  it("does not need the connectors key (it defaults to none)", () => {
+    expect(chargerCapabilitiesSchema.parse({}).connectors).toEqual([]);
   });
 
   it("refuses unknown keys at every level", () => {

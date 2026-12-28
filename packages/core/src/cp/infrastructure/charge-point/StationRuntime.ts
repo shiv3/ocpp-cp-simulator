@@ -8,6 +8,7 @@ import type {
   ChargePointTransportOptions,
 } from "../../domain/charge-point/ChargePoint";
 import type { ChargePointServiceFactories } from "../../domain/charge-point/ChargePointDeps";
+import type { ChargePointRepositories } from "../../domain/persistence/ChargePointRepositories";
 import type { Database } from "../../domain/persistence/Database";
 import type { ConnectorRuntimeSnapshot } from "../../domain/persistence/ConnectorRuntimeRepository";
 import type { StationSnapshot } from "../../../station-kernel/snapshot";
@@ -49,6 +50,9 @@ export interface StationParts {
   readonly simulation?: ChargePointSimulationOptions;
   /** Replacements for the default services (a load run drops the timeline). */
   readonly services?: Partial<ChargePointServiceFactories>;
+  /** The stores to use instead of those on `database` (an import without a
+   *  database reads its state from them). */
+  readonly repositories?: ChargePointRepositories;
 }
 
 /**
@@ -87,6 +91,7 @@ export class StationRuntime {
         definition.tls,
         parts.simulation ?? {},
         parts.services ?? {},
+        parts.repositories,
       ),
     );
   }

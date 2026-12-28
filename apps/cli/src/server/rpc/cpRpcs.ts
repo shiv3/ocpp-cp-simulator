@@ -3,11 +3,12 @@ import type { RuntimeSocketIoDeps } from "../socketServer";
 import { runCpBatch, runCpBulk } from "../cpBulk";
 import {
   RpcFailure,
-  ARRAY_MAX_ITEMS,
+  STATIONS_MAX,
   CP_BULK_WAIT_MS,
   type CpBulkResult,
   type CpScenarioRunResult,
   type CpListItem,
+  type StoredLogsInfo,
   type Params,
 } from "@ocpp-cp-simulator/contracts/index";
 import {
@@ -20,6 +21,7 @@ import { snapshotToRegistryCpWire } from "./wireSnapshot";
 import { batchFailureReason } from "./cpProvisioning";
 import { selectLogWindow } from "@ocpp-cp-simulator/core/cp/shared/window";
 import type { RegistryChargePointService } from "../RegistryChargePointService";
+import { storedLogsInfo } from "../registryStoredLogs";
 
 export async function listCps(
   chargePointService: RegistryChargePointService,
@@ -46,10 +48,10 @@ export async function bulkCps(
   const cpIds = service.selectChargePointIds(labels);
   // Refused before acting: nothing caps the registry, and a match the result
   // arrays cannot hold would fail result validation after every action ran.
-  if (cpIds.length > ARRAY_MAX_ITEMS) {
+  if (cpIds.length > STATIONS_MAX) {
     throw new RpcFailure(
       "invalid_params",
-      `the selector matches ${cpIds.length} charge points, more than ${ARRAY_MAX_ITEMS}; narrow it`,
+      `the selector matches ${cpIds.length} charge points, more than ${STATIONS_MAX}; narrow it`,
     );
   }
   // Each action is named after the facade method that runs it.
@@ -67,7 +69,7 @@ export async function bulkCps(
  * `cp.scenario.run` (#486): `run_scenario_template` on every charge point a
  * label selector matches, through the same facade call as the per-CP method.
  * Each entry reports the scenario id its charge point started, to follow with
- * `scenario_status` / `scenario.runs.list`. Selection, the over-1,000 refusal
+ * `scenario_status` / `scenario.runs.list`. Selection, the refusal of too many
  * and the fan-out are `cp.bulk`'s.
  */
 export async function runScenarioOnSelector(
@@ -76,10 +78,10 @@ export async function runScenarioOnSelector(
 ): Promise<CpScenarioRunResult> {
   const service = deps.chargePointService;
   const cpIds = service.selectChargePointIds(params.labels);
-  if (cpIds.length > ARRAY_MAX_ITEMS) {
+  if (cpIds.length > STATIONS_MAX) {
     throw new RpcFailure(
       "invalid_params",
-      `the selector matches ${cpIds.length} charge points, more than ${ARRAY_MAX_ITEMS}; narrow it`,
+      `the selector matches ${cpIds.length} charge points, more than ${STATIONS_MAX}; narrow it`,
     );
   }
   const { once, maxDurationSeconds } = params;
@@ -124,10 +126,10 @@ export async function saveNetworkSimOnSelector(
 ): Promise<CpBulkResult> {
   const service = deps.chargePointService;
   const cpIds = service.selectChargePointIds(labels);
-  if (cpIds.length > ARRAY_MAX_ITEMS) {
+  if (cpIds.length > STATIONS_MAX) {
     throw new RpcFailure(
       "invalid_params",
-      `the selector matches ${cpIds.length} charge points, more than ${ARRAY_MAX_ITEMS}; narrow it`,
+      `the selector matches ${cpIds.length} charge points, more than ${STATIONS_MAX}; narrow it`,
     );
   }
   if (config !== null) {
@@ -196,6 +198,14 @@ export async function getLogs(
     offset: params.offset,
     order: params.order ?? "asc",
   });
+}
+
+/** `logs.info`: what is missing before the first line of `logs.get`. */
+export function getLogsInfo(
+  { registry, database }: RuntimeSocketIoDeps,
+  { cpId }: Params<"logs.info">,
+): StoredLogsInfo {
+  return storedLogsInfo(registry, database ?? null, cpId);
 }
 
 export async function clearLogs(

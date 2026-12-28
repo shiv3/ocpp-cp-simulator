@@ -26,6 +26,10 @@ const BUILTIN_TITLE_KEYS = {
     "scenarioEditor.params.lifecycle.rebootDelayMs",
   "default.lifecycle.queueResumeDelayMs":
     "scenarioEditor.params.lifecycle.queueResumeDelayMs",
+  "default.lifecycle.sendBeforeBootAnswer":
+    "scenarioEditor.params.lifecycle.sendBeforeBootAnswer",
+  "default.lifecycle.retryBootAfterPending":
+    "scenarioEditor.params.lifecycle.retryBootAfterPending",
   "default.unlock.outcome": "scenarioEditor.params.unlock.outcome",
   "default.transaction.remoteStart":
     "scenarioEditor.params.transaction.remoteStart",

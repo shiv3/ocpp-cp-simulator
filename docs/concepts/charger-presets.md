@@ -21,7 +21,7 @@ related:
   - ../entities/cli.md
   - ../analyses/oecs-as-a-charger-model-source.md
   - fleet-templates.md
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Documented charger presets
@@ -83,8 +83,8 @@ field.
 ## Seeded configuration
 
 `params.chargerCapabilities.configuration` (a blueprint's `params`, `cp.create`,
-`cp.update`; with `"connectors": []` when there is no hardware cap) seeds the
-station's **real** configuration store. It is not a replacement answer to
+`cp.update`; `connectors` may be left out when there is no hardware cap) seeds
+the station's **real** configuration store. It is not a replacement answer to
 GetConfiguration: the store it seeds is the one ChangeConfiguration,
 GetConfiguration, GetVariables, SetVariables, the operator's `cp.config_keys.*`
 and every behaviour of the station read, so a seeded `MeterValueSampleInterval`
@@ -93,7 +93,6 @@ sets the sampling cadence and a seeded rule is enforced for every writer.
 ```json
 {
   "chargerCapabilities": {
-    "connectors": [],
     "configuration": {
       "keys": [
         { "key": "HeartbeatInterval", "value": 120, "min": 10, "max": 3600 },
@@ -117,6 +116,28 @@ sets the sampling cadence and a seeded rule is enforced for every writer.
   }
 }
 ```
+
+**A starting value of one key** (a station that starts locally without asking
+the CSMS, say) is a seed entry, in a blueprint's `params` or in `cp.create`, and
+nothing else is needed. The keys of the simulator itself are keys like any
+other:
+
+```json
+{
+  "chargerCapabilities": {
+    "configuration": {
+      "keys": [{ "key": "AuthorizeBeforeLocalStart", "value": false }]
+    }
+  }
+}
+```
+
+The seed is the place for a start value. A behavior reads the configuration but
+does not set it. A scenario's `configSet` node changes a key while the run goes
+and puts it back when the run ends ([Scenario format](scenario-format.md)); its
+`failIfRefused` option ends the run when the station refuses the write. A value
+that is not valid for a built-in key, or a secret (`AuthorizationKey`,
+`SecurityProfile`), is refused when the station is made, naming the key.
 
 | Field               | Meaning                                                                                                                                                                                                     |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -216,8 +237,8 @@ alike.
 | `duplicate`                | `copies` (default 1) more copies of the frame follow it, same message id                                                                                                                                                                                                          |
 | `sendBefore` / `sendAfter` | `frame` (text or a JSON array) is written just before or just after the matching frame                                                                                                                                                                                            |
 | `suppress`                 | A `sent` CALL is never written; the station gets `answer` (required, an object) as the CALLRESULT, as if the CSMS had answered, so a suppressed StartTransaction still gives the station its transaction id. Not for `reply` triggers (a reply the station never sends is `lose`) |
-| `hold`                     | The frame is kept until a release (`release` of the `frameRule` node, or `forMs` on the rule); up to 100 frames can be held, and they go out in the order they were held                                                                                                          |
-| `reorder`                  | The frame is kept and goes out right behind the next frame the station sends                                                                                                                                                                                                      |
+| `hold`                     | The frame is kept until a release (`release` of the `frameRule` node, or `forMs` on the rule); up to 100 frames can be held, and they go out in the order they were held. `forMs` must be at least 1; leave it out to hold until a release                                        |
+| `reorder`                  | The frame is kept and goes out right behind the next frame the station sends that is not itself reordered (reordered frames keep their order among themselves)                                                                                                                    |
 | `reboot`                   | A local reset: the connection closes, the station reconnects and boots again (the scenario `stationReboot` path)                                                                                                                                                                  |
 | `dropConnection`           | The connection closes as after a network fault and the station reconnects by its reconnect policy, no earlier than `forMs` after the drop; not with `dropped`                                                                                                                     |
 | `noReconnect`              | The connection closes (or stays closed) and is not reopened until something calls connect (a control-plane `cp.connect`); the reconnect policy does not run                                                                                                                       |
@@ -243,8 +264,20 @@ the message names `faults[i]` and the field): an entry that is not an object,
 an unknown field, `when.on` that is not one of the three forms, `nth` below 1,
 `match` on `dropped`, an unknown `do`, a frame fault on `dropped`, `silence`
 without `forMs`, `afterMs` or `forMs` on an action that does not use it,
-`dropConnection` on `dropped`, a delay above one day, more than 100 entries,
+`dropConnection` on `dropped`, a delay above one day, a `hold` with `forMs` below 1, more than 100 entries,
 and any list on a SOAP station.
+
+Notes on the rules. On 1.6, a CALL kept by `reorder` or `hold` still counts as
+in flight for the station's serial call queue, so the next CALL waits for its
+answer (until the call timeout): such a frame can be overtaken only by a reply
+or by a raw or extra frame (`rawFrame`, `sendBefore`, `sendAfter`). With
+`every: true`, consecutive reordered frames do not swap: they go out in their
+original order behind the next frame that is not reordered. A list that arms
+rules at run time (the `frameRule` node) may not take the rules in force past
+100 in total; `disarm` first. The k6 engine runs the wire rules of the `frameRule` node
+(`scripts/verify/k6/smoke.ts` runs one on a real k6: a `duplicate` and a `delay` rule show at the CSMS), and `export-k6` exports such a scenario. `export-k6`
+gives a station no `chargerCapabilities`, so `faults` as station setup is not
+available in k6.
 
 Not in this block yet: a slow or failing reconnect beyond `dropConnection`
 `forMs`, a `boot` trigger, dropping a TLS handshake that carries no client
@@ -270,14 +303,14 @@ changes. It lives in the same `chargerCapabilities` JSON as `configuration`.
 }
 ```
 
-| Field               | Meaning                                                                                                                                                                                                                                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `acceptStackLevels` | `{ min?, max? }`, inclusive. A profile outside is `Rejected`; on 2.x with `statusInfo.reasonCode` `InvalidStackLevel`                                                                                                                                                                                          |
-| `acceptPurposes`    | Purposes taken (`ChargePointMaxProfile`, `ChargingStationMaxProfile`, its 2.x name, `TxDefaultProfile`, `TxProfile`). Another is `Rejected` / `UnsupportedPurpose`                                                                                                                                             |
-| `acceptKinds`       | `Absolute`, `Recurring`, `Relative`. Another is `Rejected` / `UnsupportedKind`                                                                                                                                                                                                                                 |
-| `acceptRateUnits`   | `A`, `W`. Another is `Rejected` / `UnsupportedRateUnit`                                                                                                                                                                                                                                                        |
-| `applyLimit`        | `applied` (default) or `acceptedNotApplied`: the profile is stored and answered `Accepted`, but the limit never reaches the charging model (the connector does not suspend, the offered power is not capped)                                                                                                   |
-| `profilesLostOn`    | When the station silently forgets profiles: `boot` (every profile, on a reset or reboot of the station, and when power returns after a power loss), `transactionEnd` (the `TxProfile` of the ended transaction, which every station here does already), `transactionEnd:all` (every profile of that connector) |
+| Field               | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `acceptStackLevels` | `{ min?, max? }`, inclusive. A profile outside is `Rejected`; on 2.x with `statusInfo.reasonCode` `InvalidStackLevel`                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `acceptPurposes`    | Purposes taken (`ChargePointMaxProfile`, `ChargingStationMaxProfile`, its 2.x name, `TxDefaultProfile`, `TxProfile`). Another is `Rejected` / `UnsupportedPurpose`                                                                                                                                                                                                                                                                                                                                                            |
+| `acceptKinds`       | `Absolute`, `Recurring`, `Relative`. Another is `Rejected` / `UnsupportedKind`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `acceptRateUnits`   | `A`, `W`. Another is `Rejected` / `UnsupportedRateUnit`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `applyLimit`        | `applied` (default) or `acceptedNotApplied`: the profile is stored and answered `Accepted`, but the limit never reaches the charging model (the connector does not suspend, the offered power is not capped)                                                                                                                                                                                                                                                                                                                  |
+| `profilesLostOn`    | When the station silently forgets profiles: `boot` (every profile, on a reset or reboot of the station, and when power returns after a power loss), `connectionLoss` (the station-wide profiles, as soon as the connection is lost: the station draws its full rating until it is back; the default keeps them in force while offline, 1.6 §3.13.6 and K06.FR.01), `transactionEnd` (the `TxProfile` of the ended transaction, which every station here does already), `transactionEnd:all` (every profile of that connector) |
 
 A request outside the matrix is answered by the real handler, so 1.6 gives
 `Rejected` and nothing is stored; the other checks of the handler (the
@@ -425,6 +458,20 @@ them, are the factual data the device sends on the wire and are used
 descriptively because a CSMS test needs exactly those strings. No logos,
 product images or figures from the documents are used. A vendor's request to
 remove its preset is honoured by deleting the file; the id is not reused.
+
+### Values read from the station
+
+A `rewrite` `set` value may be a whole `{ "$from": ... }` read when the rule
+fires: `station.connector.<n>.transactionId`, `.idTag`, `.meterWh` (the
+register in Wh, as the station would report it) or `.status`, and
+`station.now` on the station clock (the stepped clock included). `station.now`
+takes `offsetSeconds` (within a week, negative = behind the clock), `format`
+(`iso`, the default, or `noFraction`) and `utcOffset` (`"+09:00"`: local time
+with that offset instead of `Z`). A value the station has nothing for (no
+transaction, no such connector) becomes `null` on the wire; a reference to
+anything else is refused when the station is made, and so is a `$from` with
+other keys next to it (except the options of `station.now`). Paths and
+indexes are checked in one place (`frameEdit.ts`) for every use of a path.
 
 ### Rules armed while the station runs
 

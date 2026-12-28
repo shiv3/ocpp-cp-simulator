@@ -381,7 +381,11 @@ payload differs), and the CALLs a connection held are settled when that
 connection closes, not those of a later one (`ws/admittedCalls.ts`,
 `ws/sessionInbound.ts`). A CALL the SDK admitted without the session having
 stored its text breaks the session's invariant: the station logs an error and
-the SDK answers that CALL with a CALLERROR, so no CSMS command goes unseen. Every other frame the session claims and hands to the
+the SDK answers that CALL with a CALLERROR, so no CSMS command goes unseen.
+A CALL whose station dispatch throws gets one answer, from one side: the SDK's
+InternalError while no exchange holds it yet, the exchange's InternalError
+once one does (`CallExchange.fail`). An exchange still open after that is
+abandoned, so a later answer from the station is not sent. Every other frame the session claims and hands to the
 station a few microtasks later, for the station's own correlation: a frame the
 codec refuses, a signed 2.x CALL, an action no CSMS sends a station (a
 station action or an unknown one, which the SDK would answer NotImplemented or

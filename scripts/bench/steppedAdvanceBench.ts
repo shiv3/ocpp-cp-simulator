@@ -3,13 +3,20 @@
 // only) and charging (a MeterValues every 60 s each). Wall time per advance
 // and per frame; frames are real WebSocket messages.
 //
-//   bun run scripts/bench/steppedAdvanceBench.ts [counts, default 1,50,200]
+//   bun run scripts/bench/steppedAdvanceBench.ts [counts, default 1,50,200] [log level]
+//
+// The log level installs the server's log sink, as `--log-level` does.
 import { createChargePoint } from "../../packages/core/src/cp/infrastructure/charge-point/createChargePoint";
 import { DefaultBootNotification } from "../../packages/core/src/cp/domain/types/OcppTypes";
+import { installLogSink, parseLogLevel } from "../../apps/cli/src/logSink";
 import { createSteppedTime } from "../../packages/core/src/cp/infrastructure/time/steppedTime";
 
 const HOUR = 3_600_000;
 const counts = (process.argv[2] ?? "1,50,200").split(",").map(Number);
+
+const print = console.log.bind(console);
+const level = parseLogLevel(process.argv[3]);
+if (level) installLogSink({ level });
 
 const server = Bun.serve({
   port: 0,
@@ -86,12 +93,13 @@ for (const n of counts) {
     const t1 = performance.now();
     const r = await time.advance({ by: HOUR }, { budgetMs: 600_000 });
     const ms = performance.now() - t1;
-    console.log(
+    print(
       `stations=${n} ${charging ? "charging" : "idle    "} boot=${tBoot.toFixed(0)}ms settled=${boot.settled} | advance 1h: ${ms.toFixed(0)} ms, settled=${r.settled}, fired=${r.fired}, frames sent=${r.sent} received=${r.received}, ${(ms / Math.max(1, r.sent)).toFixed(2)} ms/frame`,
     );
     for (const cp of cps) cp.disconnect();
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
+print(`peak rss=${Math.round(process.resourceUsage().maxRSS / 1024)} MB`);
 server.stop(true);
 process.exit(0);

@@ -147,8 +147,8 @@
         "@ocpp-cp-simulator/ocpp": "workspace:*",
         "@ocpp-cp-simulator/ocpp-rpc": "workspace:*",
         "@ocpp-cp-simulator/vehicle": "workspace:*",
-        "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.6",
-        "@open-ocpp-stack/ocpp-ts-soap": "0.0.1-alpha.6",
+        "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.7",
+        "@open-ocpp-stack/ocpp-ts-soap": "0.0.1-alpha.7",
       },
     },
     "packages/k6-host": {
@@ -163,7 +163,7 @@
       "name": "@ocpp-cp-simulator/ocpp",
       "version": "0.0.0",
       "dependencies": {
-        "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.6",
+        "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.7",
       },
     },
     "packages/ocpp-rpc": {
@@ -337,9 +337,10 @@
 
     "@oozcitak/util": ["@oozcitak/util@12.0.0", "", {}, "sha512-DuAesQc8X0LtEiKF6/rOozub1GZtV8Ml5rQ37TjwpnZHSYKMkIGonZZgCBMGWAxyxbGvtoaTMGmWhqUnqe1tsQ=="],
 
-    "@open-ocpp-stack/ocpp-ts": ["@open-ocpp-stack/ocpp-ts@0.0.1-alpha.6", "", {}, "sha512-147hftpPDP02oRuyyG8zXZM8NzNH3qyEtuyFYvU/OsbMUu0R6/YHH2QMjwJU/AoPmr0SerLTF3j12lZC5/XRJw=="],
+    "@open-ocpp-stack/ocpp-ts": ["@open-ocpp-stack/ocpp-ts@0.0.1-alpha.7", "", {}, "sha512-vmUQn8kE8l0vAOC4Osy61kg1biERkvjUvXgZ+SKMelY5JJrIR8GWDiottGmj7tGZyQUbujdthwCQ4h6JC1mGsQ=="],
 
-    "@open-ocpp-stack/ocpp-ts-soap": ["@open-ocpp-stack/ocpp-ts-soap@0.0.1-alpha.6", "", { "dependencies": { "fast-xml-parser": "5.12.1" }, "peerDependencies": { "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.6" } }, "sha512-FWgoRub9DAlhBa/zF0GS8gGV9hsNVC5h527hfN7Zo66wefb/lY3go5g4Jo3VJQCXbsVp4Iz4sT08fXcFyezuMg=="],
+    "@open-ocpp-stack/ocpp-ts-soap": ["@open-ocpp-stack/ocpp-ts-soap@0.0.1-alpha.7", "", { "dependencies": { "fast-xml-parser": "5.12.1" }, "peerDependencies": { "@open-ocpp-stack/ocpp-ts": "0.0.1-alpha.7" } }, "sha512-j2Vb/NCZLYq4QUCPxPQ20tlt05rma6vK7cqNCSwRTqCpgHcwBhEXOpOuzXWHJ1uWEgRGwj3Xx5BkcjkGWYttig=="],
+
     "@open-ocpp-trace/core": ["@open-ocpp-trace/core@0.1.0", "https://npm.pkg.github.com/download/@open-ocpp-trace/core/0.1.0/cad243682df917fdea1fcf29884f7947c2f02c35", {}, "sha512-US6bZlqZepowCAdf6XuuEoXeI1MKBkxxaPXqbkYh+xlRBkz+unBl15gEW5mbYEmh3AXUIqh6ROzwgm9DnknWiw=="],
 
     "@open-ocpp-trace/jsonl": ["@open-ocpp-trace/jsonl@0.1.0", "https://npm.pkg.github.com/download/@open-ocpp-trace/jsonl/0.1.0/3a89a30b2490f6a70e14bc5a12428d18b13ef0f7", { "dependencies": { "@open-ocpp-trace/core": "0.1.0" } }, "sha512-d2s/ZGevHcpNRZCMAYbXVWnm7NtunzjgHvLT0Ljv1SD6j7E9/H3xwJcDDm966vYfAXP0fVNw+Ikiavljc+NmrA=="],

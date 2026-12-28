@@ -674,13 +674,27 @@ fraction, a bad enum, a bound, a length, a bad format, an impossible date, a
 wrong array size and `multipleOf` 0.3. That is more than 7,000 cases. Every
 verdict agrees, `multipleOf` 0.3 included. The differences:
 
-| Difference                                                         | Before (Ajv)                                                       | After (SDK)                                         | Class                                    |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------- | ---------------------------------------- |
-| Code of a broken `date-time` / `uri` format                        | `PropertyConstraintViolation`                                      | `TypeConstraintViolation`                           | accepted: the SDK's category             |
-| 2.x code of a non-object payload or an undeclared property         | `FormatViolation`                                                  | `ProtocolError` ("not conform the PDU structure")   | correction (Part 4 §4.3 Table 8)         |
-| Code of a payload with several issues                              | the most structural kind                                           | the first issue in the SDK's schema order           | accepted: the SDK's rule                 |
-| Formats on 2.x admission, outgoing warnings and behavior responses | not checked                                                        | checked                                             | correction                               |
-| Description text                                                   | Ajv's (`must be integer`, `must NOT have more than 20 characters`) | the pointer and the rule, no expected type or bound | known limit, open-ocpp-stack/ocpp-ts#475 |
+| Difference                                                 | Before (Ajv)                                                       | After (SDK)                                         | Class                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Code of a broken `date-time` / `uri` format                | `PropertyConstraintViolation`                                      | `TypeConstraintViolation`                           | accepted: the SDK's category                                                   |
+| 2.x code of a non-object payload or an undeclared property | `FormatViolation`                                                  | `ProtocolError` ("not conform the PDU structure")   | correction (Part 4 §4.3 Table 8)                                               |
+| Code of a payload with several issues                      | the most structural kind                                           | the first issue in the SDK's schema order           | accepted: the SDK's rule                                                       |
+| Formats on 2.x admission                                   | not checked                                                        | checked                                             | correction: inbound CALLs are enforced on every version                        |
+| Formats on outgoing warnings and behavior responses        | not checked                                                        | not checked (`formats: "ignore"`, alpha.7, #476)    | restored after #1817: a malformed date there may be a deliberate negative test |
+| Description text                                           | Ajv's (`must be integer`, `must NOT have more than 20 characters`) | the pointer and the rule, no expected type or bound | known limit, open-ocpp-stack/ocpp-ts#475                                       |
+
+**Format policy.** `packages/ocpp/src/validate.ts` holds two validators per
+version, and `payloadViolation(..., formats)` picks one (`"check"` by
+default). Formats are checked where the station enforces or diagnoses: an
+inbound CALL on every version, its admission to the handler and its error
+code; a CSMS reply (`csmsResponseValidation.ts`); the 1.6-S gate; ocpp-rpc's
+`ocppSchemaValidator`. They are not checked where the station tolerates
+itself: the warning on a request it sends (`codec/requestValidation.ts`) and
+the response a behavior builds (`engine/responseValidation.ts`). Before
+#1749 the 2.x admission did not check formats either; that leniency is not
+restored, so the 2.x and 1.6 inbound rules agree (review of #1780).
+`packages/core/src/cp/application/engine/__tests__/formatPolicy.test.ts` pins
+a malformed `date-time` or `uri` on each path.
 
 Wording that was Ajv's and stays: `must have required property '<name>'`,
 `must NOT have additional properties`, `must be equal to one of the allowed

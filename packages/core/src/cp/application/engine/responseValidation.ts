@@ -34,6 +34,9 @@ export function responseProblems(
     // What the frame carries: JSON drops an undefined member, the SDK
     // validator refuses one.
     withoutUndefinedMembers(response),
+    // A behavior may answer with a malformed date on purpose: formats are
+    // not checked, as before the SDK (#476).
+    "ignore",
   );
   return violation ? violation.issues.map((issue) => issue.message) : [];
 }
@@ -64,7 +67,9 @@ export function cannedResponse(
   const candidates: Array<Record<string, unknown>> = [{ status }];
   if (kind === "accepted") candidates.push({});
   for (const candidate of candidates) {
-    if (payloadViolation(version, name, "response", candidate) === null)
+    if (
+      payloadViolation(version, name, "response", candidate, "ignore") === null
+    )
       return candidate;
   }
   throw new Error(

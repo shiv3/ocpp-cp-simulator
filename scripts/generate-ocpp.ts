@@ -522,10 +522,14 @@ import { schemas as v16 } from "@open-ocpp-stack/ocpp-ts/validation/v16";
 import { schemas as v201 } from "@open-ocpp-stack/ocpp-ts/validation/v201";
 import { schemas as v21 } from "@open-ocpp-stack/ocpp-ts/validation/v21";
 
-// The validators are the SDK's (open-ocpp-stack/ocpp-ts#111, lot 4): one per
+// The validators are the SDK's (open-ocpp-stack/ocpp-ts#111, lot 4): two per
 // version, over the SDK's copy of the vendored OCA schemas, which is the same
-// JSON as packages/ocpp/vendor/ocpp-schemas. Formats (date-time, uri) are
-// always checked, and the error code of a refused payload is the SDK's.
+// JSON as packages/ocpp/vendor/ocpp-schemas. The error code of a refused
+// payload is the SDK's. One checks formats (date-time, uri), for what the
+// station enforces and diagnoses: an inbound CALL (its admission and its
+// error code), a CSMS reply, the 1.6-S gate. The other leaves them unchecked
+// (#476), where a malformed date may be a deliberate negative test: the
+// warning on a request the station sends, the response a behavior builds.
 
 /** The OCPP-J version a payload is checked against. */
 export type OcppSchemaVersion = "1.6" | "2.0.1" | "2.1";
@@ -544,6 +548,26 @@ export const ocppValidatorV201 = createValidator({
 export const ocppValidatorV21 = createValidator({
   version: "2.1",
   schemas: v21,
+});
+
+/** Whether a check reads the \`date-time\` and \`uri\` formats. */
+export type FormatPolicy = "check" | "ignore";
+
+/** The validators that leave formats unchecked. */
+export const ocppLenientValidatorV16 = createValidator({
+  version: "1.6",
+  schemas: v16,
+  formats: "ignore",
+});
+export const ocppLenientValidatorV201 = createValidator({
+  version: "2.0.1",
+  schemas: v201,
+  formats: "ignore",
+});
+export const ocppLenientValidatorV21 = createValidator({
+  version: "2.1",
+  schemas: v21,
+  formats: "ignore",
 });
 
 /** One broken rule of a refused payload. */
@@ -632,38 +656,44 @@ export function hasPayloadSchema(
   return hasSchema(version, action, kindOf(version, action, direction));
 }
 
-/** The three validators, under one signature. */
+/** The validators, under one signature, by format policy and version. */
+type AnyValidator = {
+  validate(
+    action: string,
+    kind: "request" | "response" | "send",
+    payload: unknown,
+  ): ReturnType<typeof ocppValidatorV21.validate>;
+};
 const VALIDATORS: Readonly<
-  Record<
-    OcppSchemaVersion,
-    {
-      validate(
-        action: string,
-        kind: "request" | "response" | "send",
-        payload: unknown,
-      ): ReturnType<typeof ocppValidatorV21.validate>;
-    }
-  >
+  Record<FormatPolicy, Readonly<Record<OcppSchemaVersion, AnyValidator>>>
 > = {
-  "1.6": ocppValidatorV16 as unknown as typeof ocppValidatorV21,
-  "2.0.1": ocppValidatorV201 as unknown as typeof ocppValidatorV21,
-  "2.1": ocppValidatorV21,
+  check: {
+    "1.6": ocppValidatorV16 as unknown as AnyValidator,
+    "2.0.1": ocppValidatorV201 as unknown as AnyValidator,
+    "2.1": ocppValidatorV21,
+  },
+  ignore: {
+    "1.6": ocppLenientValidatorV16 as unknown as AnyValidator,
+    "2.0.1": ocppLenientValidatorV201 as unknown as AnyValidator,
+    "2.1": ocppLenientValidatorV21,
+  },
 };
 
 /**
- * Checks a payload against its schema. Returns null when it is valid, and
- * when no schema is bundled for the action (see {@link hasPayloadSchema}).
- * Never throws.
+ * Checks a payload against its schema, formats included unless \`formats\`
+ * is \`"ignore"\`. Returns null when it is valid, and when no schema is
+ * bundled for the action (see {@link hasPayloadSchema}). Never throws.
  */
 export function payloadViolation(
   version: OcppSchemaVersion,
   action: string,
   direction: PayloadDirection,
   payload: unknown,
+  formats: FormatPolicy = "check",
 ): PayloadViolation | null {
   const kind = kindOf(version, action, direction);
   if (!hasSchema(version, action, kind)) return null;
-  const result = VALIDATORS[version].validate(action, kind, payload);
+  const result = VALIDATORS[formats][version].validate(action, kind, payload);
   if (result.ok) return null;
   return {
     code: result.error.code,

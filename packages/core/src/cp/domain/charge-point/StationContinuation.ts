@@ -183,7 +183,7 @@ export class StationContinuation {
     host.state.bootPending = facts.pending;
     host.state.bootUnanswered = facts.unanswered;
     host.state.bootedWith = boot.atThisCsms(facts.bootedWith);
-    host.state.bootSentFingerprint = facts.sentFingerprint;
+    host.state.bootSentFingerprint = boot.atThisCsms(facts.sentFingerprint);
     boot.bootRetries = saved.bootRetries;
     boot.startupEventPending = saved.startupEventPending;
     outage.bootOnNextOpen = saved.bootOnNextOpen;

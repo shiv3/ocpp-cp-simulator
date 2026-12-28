@@ -1,4 +1,4 @@
-import type { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
+import type { RpcErrorCode } from "@open-ocpp-stack/ocpp-ts/wire";
 
 /**
  * Thrown by a 1.6J CALL handler to answer with a CALLERROR (OCPP-J 1.6
@@ -8,7 +8,7 @@ import type { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
  */
 export class HandlerCallError extends Error {
   constructor(
-    readonly errorCode: OCPPErrorCodeV16,
+    readonly errorCode: RpcErrorCode<"1.6">,
     readonly description: string,
   ) {
     super(description);

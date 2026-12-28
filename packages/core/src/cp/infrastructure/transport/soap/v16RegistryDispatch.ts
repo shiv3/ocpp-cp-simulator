@@ -11,7 +11,7 @@ import type { OCPP15SoapInboundResult } from "./OCPPSoapServer";
 import { buildV16CallHandlerRegistry } from "../handlers/buildV16CallHandlerRegistry";
 import { DataTransferHandler } from "../handlers";
 import { OCPPAction } from "../../../domain/types/OcppTypes";
-import { v16Schemas } from "@ocpp-cp-simulator/ocpp/v16/index";
+import { SCHEMA_SETS } from "../../../shared/ocppSchemaSets";
 import type { DataTransferRequest as DataTransferRequestV16 } from "@open-ocpp-stack/ocpp-ts/model/v16";
 import { OCPP_1_6_SOAP } from "../../../domain/types/OcppVersion";
 import {
@@ -35,143 +35,158 @@ function getSchemaForOperation(operation: SoapOperation): {
   > = {
     RemoteStartTransaction: {
       action: OCPPAction.RemoteStartTransaction,
-      schema: v16Schemas.remoteStartTransactionRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.RemoteStartTransaction as Record<
         string,
         unknown
       >,
     },
     RemoteStopTransaction: {
       action: OCPPAction.RemoteStopTransaction,
-      schema: v16Schemas.remoteStopTransactionRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.RemoteStopTransaction as Record<
         string,
         unknown
       >,
     },
     TriggerMessage: {
       action: OCPPAction.TriggerMessage,
-      schema: v16Schemas.triggerMessageRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.TriggerMessage as Record<string, unknown>,
     },
     ChangeAvailability: {
       action: OCPPAction.ChangeAvailability,
-      schema: v16Schemas.changeAvailabilityRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.ChangeAvailability as Record<
         string,
         unknown
       >,
     },
     ChangeConfiguration: {
       action: OCPPAction.ChangeConfiguration,
-      schema: v16Schemas.changeConfigurationRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.ChangeConfiguration as Record<
         string,
         unknown
       >,
     },
     GetConfiguration: {
       action: OCPPAction.GetConfiguration,
-      schema: v16Schemas.getConfigurationRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.GetConfiguration as Record<
+        string,
+        unknown
+      >,
     },
     UnlockConnector: {
       action: OCPPAction.UnlockConnector,
-      schema: v16Schemas.unlockConnectorRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.UnlockConnector as Record<
+        string,
+        unknown
+      >,
     },
     ReserveNow: {
       action: OCPPAction.ReserveNow,
-      schema: v16Schemas.reserveNowRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.ReserveNow as Record<string, unknown>,
     },
     CancelReservation: {
       action: OCPPAction.CancelReservation,
-      schema: v16Schemas.cancelReservationRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.CancelReservation as Record<
+        string,
+        unknown
+      >,
     },
     SetChargingProfile: {
       action: OCPPAction.SetChargingProfile,
-      schema: v16Schemas.setChargingProfileRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.SetChargingProfile as Record<
         string,
         unknown
       >,
     },
     ClearChargingProfile: {
       action: OCPPAction.ClearChargingProfile,
-      schema: v16Schemas.clearChargingProfileRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.ClearChargingProfile as Record<
         string,
         unknown
       >,
     },
     GetCompositeSchedule: {
       action: OCPPAction.GetCompositeSchedule,
-      schema: v16Schemas.getCompositeScheduleRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.GetCompositeSchedule as Record<
         string,
         unknown
       >,
     },
     GetLocalListVersion: {
       action: OCPPAction.GetLocalListVersion,
-      schema: v16Schemas.getLocalListVersionRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.GetLocalListVersion as Record<
         string,
         unknown
       >,
     },
     SendLocalList: {
       action: OCPPAction.SendLocalList,
-      schema: v16Schemas.sendLocalListRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.SendLocalList as Record<string, unknown>,
     },
     GetDiagnostics: {
       action: OCPPAction.GetDiagnostics,
-      schema: v16Schemas.getDiagnosticsRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.GetDiagnostics as Record<string, unknown>,
     },
     UpdateFirmware: {
       action: OCPPAction.UpdateFirmware,
-      schema: v16Schemas.updateFirmwareRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.UpdateFirmware as Record<string, unknown>,
     },
     ClearCache: {
       action: OCPPAction.ClearCache,
-      schema: v16Schemas.clearCacheRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.ClearCache as Record<string, unknown>,
     },
     Reset: {
       action: OCPPAction.Reset,
-      schema: v16Schemas.resetRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.Reset as Record<string, unknown>,
     },
     GetInstalledCertificateIds: {
       action: OCPPAction.GetInstalledCertificateIds,
-      schema: v16Schemas.getInstalledCertificateIdsRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.GetInstalledCertificateIds as Record<
         string,
         unknown
       >,
     },
     DeleteCertificate: {
       action: OCPPAction.DeleteCertificate,
-      schema: v16Schemas.deleteCertificateRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.DeleteCertificate as Record<
+        string,
+        unknown
+      >,
     },
     GetLog: {
       action: OCPPAction.GetLog,
-      schema: v16Schemas.getLogRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.GetLog as Record<string, unknown>,
     },
     CertificateSigned: {
       action: OCPPAction.CertificateSigned,
-      schema: v16Schemas.certificateSignedRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.CertificateSigned as Record<
+        string,
+        unknown
+      >,
     },
     InstallCertificate: {
       action: OCPPAction.InstallCertificate,
-      schema: v16Schemas.installCertificateRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.InstallCertificate as Record<
         string,
         unknown
       >,
     },
     ExtendedTriggerMessage: {
       action: OCPPAction.ExtendedTriggerMessage,
-      schema: v16Schemas.extendedTriggerMessageRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.ExtendedTriggerMessage as Record<
         string,
         unknown
       >,
     },
     SignedUpdateFirmware: {
       action: OCPPAction.SignedUpdateFirmware,
-      schema: v16Schemas.signedUpdateFirmwareRequestV16 as Record<
+      schema: SCHEMA_SETS.V16.request.SignedUpdateFirmware as Record<
         string,
         unknown
       >,
     },
     DataTransfer: {
       action: OCPPAction.DataTransfer,
-      schema: v16Schemas.dataTransferRequestV16 as Record<string, unknown>,
+      schema: SCHEMA_SETS.V16.request.DataTransfer as Record<string, unknown>,
     },
   };
 

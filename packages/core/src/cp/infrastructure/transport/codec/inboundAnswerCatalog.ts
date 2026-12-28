@@ -1,7 +1,11 @@
-import { schemas } from "@ocpp-cp-simulator/ocpp/index";
 import { parseOcppVersion } from "../../../domain/types/OcppVersion";
 import { defaultPayloadFromSchema } from "./defaultPayload";
 import { getOcppCallCatalog } from "./ocppCallCatalog";
+import {
+  SCHEMA_SETS,
+  schemaOf,
+  type SchemaSet,
+} from "../../../shared/ocppSchemaSets";
 
 /**
  * What the station may be told to answer a CSMS-initiated CALL with, per
@@ -32,10 +36,6 @@ interface SchemaNode {
   definitions?: Record<string, SchemaNode>;
 }
 
-function camel(action: string): string {
-  return `${action.charAt(0).toLowerCase()}${action.slice(1)}`;
-}
-
 function statusEnum(schema: object | null): readonly string[] {
   if (schema === null) return [];
   const root = schema as SchemaNode;
@@ -50,26 +50,17 @@ function statusEnum(schema: object | null): readonly string[] {
 }
 
 function buildCatalog(
-  schemaMap: Record<string, object>,
-  version: Version,
+  set: SchemaSet,
   stationInitiated: ReadonlySet<string>,
 ): InboundAnswerCatalog {
-  const suffix = `Request${version}`;
-  const actions = Object.keys(schemaMap)
-    .filter((key) => key.endsWith(suffix))
-    .map((key) => {
-      const name = key.slice(0, -suffix.length);
-      return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
-    })
+  const actions = Object.keys(set.request)
     .filter(
       (action) => action === "DataTransfer" || !stationInitiated.has(action),
     )
     .sort();
   const listed = new Set(actions);
   const responseSchema = (action: string): object | null =>
-    listed.has(action)
-      ? (schemaMap[`${camel(action)}Response${version}`] ?? null)
-      : null;
+    listed.has(action) ? schemaOf(set, "response", action) : null;
   return {
     actions,
     responseSchema,
@@ -105,15 +96,15 @@ export function getInboundAnswerCatalog(
   switch (parseOcppVersion(ocppVersion)) {
     case "OCPP-1.6J":
       return cached("V16", () =>
-        buildCatalog(schemas.v16, "V16", stationSide("OCPP-1.6J")),
+        buildCatalog(SCHEMA_SETS.V16, stationSide("OCPP-1.6J")),
       );
     case "OCPP-2.0.1":
       return cached("V201", () =>
-        buildCatalog(schemas.v201, "V201", stationSide("OCPP-2.0.1")),
+        buildCatalog(SCHEMA_SETS.V201, stationSide("OCPP-2.0.1")),
       );
     case "OCPP-2.1":
       return cached("V21", () =>
-        buildCatalog(schemas.v21, "V21", stationSide("OCPP-2.1")),
+        buildCatalog(SCHEMA_SETS.V21, stationSide("OCPP-2.1")),
       );
     default:
       return null;

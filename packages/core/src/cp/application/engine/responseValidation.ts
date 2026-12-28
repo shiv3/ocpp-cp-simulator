@@ -1,8 +1,8 @@
-import { schemas } from "@ocpp-cp-simulator/ocpp/index";
 import { V16_TO_V201_CSMS_ACTION } from "../../domain/types/csmsActionNames";
 import { isOcpp2Version } from "../../domain/types/OcppVersion";
 import { withoutUndefinedMembers } from "../../shared/withoutUndefinedMembers";
 import { hasPayloadSchema, payloadViolation } from "../../shared/ocppPayloads";
+import { SCHEMA_SETS } from "../../shared/ocppSchemaSets";
 import type { OcppSchemaVersion } from "../../shared/ocppPayloads";
 
 /** The schema version of a station's OCPP version. */
@@ -74,6 +74,10 @@ export function cannedResponse(
   );
 }
 
+function lowerFirst(value: string): string {
+  return `${value.charAt(0).toLowerCase()}${value.slice(1)}`;
+}
+
 /**
  * The `ctx.accepted` / `ctx.rejected` answers of every 1.6 action that has
  * one; the k6 export writes them into the generated project because the k6
@@ -87,10 +91,11 @@ export function cannedResponses16(): Record<
     string,
     { accepted?: Record<string, unknown>; rejected?: Record<string, unknown> }
   > = {};
-  for (const key of Object.keys(schemas.v16)) {
-    const m = /^(.+)ResponseV16$/.exec(key);
-    if (!m) continue;
-    const action = `${m[1].charAt(0).toUpperCase()}${m[1].slice(1)}`;
+  // In the order the generated schema record listed them (#1750 kept it).
+  const actions = Object.keys(SCHEMA_SETS.V16.response).sort((a, b) =>
+    lowerFirst(a).localeCompare(lowerFirst(b)),
+  );
+  for (const action of actions) {
     for (const kind of ["accepted", "rejected"] as const) {
       try {
         (out[action] ??= {})[kind] = cannedResponse(action, "OCPP-1.6J", kind);

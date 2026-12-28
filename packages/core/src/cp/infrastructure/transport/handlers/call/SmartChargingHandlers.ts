@@ -18,7 +18,6 @@
  *   it), not on the connector's electrical model (#323).
  */
 
-import { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
 import { HandlerCallError } from "../HandlerCallError";
 import { stationNow } from "../../stationNow";
 import type { CallHandler, HandlerContext } from "../MessageHandlerRegistry";
@@ -300,10 +299,7 @@ function requireSmartCharging(context: HandlerContext, action: string): void {
     `${action}: SmartCharging is not in SupportedFeatureProfiles → NotSupported`,
     LogType.OCPP,
   );
-  throw new HandlerCallError(
-    OCPPErrorCodeV16.NotSupported,
-    "SmartCharging is not supported",
-  );
+  throw new HandlerCallError("NotSupported", "SmartCharging is not supported");
 }
 
 /**
@@ -346,7 +342,7 @@ export class SetChargingProfileHandler implements CallHandler<
         LogType.OCPP,
       );
       throw new HandlerCallError(
-        OCPPErrorCodeV16.PropertyConstraintViolation,
+        "PropertyConstraintViolation",
         `connectorId ${connectorId} does not exist`,
       );
     }

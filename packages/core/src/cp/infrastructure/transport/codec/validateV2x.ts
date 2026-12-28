@@ -1,10 +1,10 @@
-import { OCPPErrorCodeV201 } from "@ocpp-cp-simulator/ocpp/enums";
 import { OCPP_2_0_1, OCPP_2_1 } from "../../../domain/types/OcppVersion";
 import { payloadViolation } from "../../../shared/ocppPayloads";
+import type { RpcErrorCode } from "@open-ocpp-stack/ocpp-ts/wire";
 
 /** What an inbound 2.0.1 / 2.1 CALL is answered with when its payload is invalid. */
 export interface InboundV2xViolation {
-  readonly errorCode: OCPPErrorCodeV201;
+  readonly errorCode: RpcErrorCode<"2.0.1">;
   readonly description: string;
 }
 
@@ -37,8 +37,8 @@ export function inboundV2xViolation(
   const detail = violation?.issues.map((issue) => issue.message).join("; ");
   return {
     errorCode:
-      (violation?.code as OCPPErrorCodeV201 | undefined) ??
-      OCPPErrorCodeV201.FormatViolation,
+      (violation?.code as RpcErrorCode<"2.0.1"> | undefined) ??
+      "FormatViolation",
     // OCPP-J 2.0.1 / 2.1 Part 4 §4.2.3: ErrorDescription is string[255].
     description: (detail
       ? `Invalid ${action} payload: ${detail}`

@@ -1,4 +1,4 @@
-import { schemas } from "@ocpp-cp-simulator/ocpp/index";
+import { SCHEMA_SETS } from "../../shared/ocppSchemaSets";
 import { OCPP_2_1 } from "../types/OcppVersion";
 
 type MeterValuesSchema = {
@@ -7,16 +7,14 @@ type MeterValuesSchema = {
 
 function enumOf(schema: unknown): ReadonlySet<string> {
   return new Set(
-    (schema as MeterValuesSchema).definitions?.MeasurandEnumType?.enum ?? [],
+    // Absent where a bundle leaves out the 2.x sets (the k6 engine).
+    (schema as MeterValuesSchema | undefined)?.definitions?.MeasurandEnumType
+      ?.enum ?? [],
   );
 }
 
-const MEASURANDS_V201 = enumOf(
-  (schemas.v201 as Record<string, unknown>).meterValuesRequestV201,
-);
-const MEASURANDS_V21 = enumOf(
-  (schemas.v21 as Record<string, unknown>).meterValuesRequestV21,
-);
+const MEASURANDS_V201 = enumOf(SCHEMA_SETS.V201.request.MeterValues);
+const MEASURANDS_V21 = enumOf(SCHEMA_SETS.V21.request.MeterValues);
 
 type MeterValuesV16Schema = {
   properties?: {
@@ -34,11 +32,9 @@ type MeterValuesV16Schema = {
 
 /** The 1.6 `Measurand` values (§7.31), from the vendored MeterValues schema. */
 export const MEASURANDS_V16: ReadonlySet<string> = new Set(
-  (
-    (schemas.v16 as Record<string, unknown>)
-      .meterValuesRequestV16 as MeterValuesV16Schema
-  ).properties?.meterValue?.items?.properties?.sampledValue?.items?.properties
-    ?.measurand?.enum ?? [],
+  (SCHEMA_SETS.V16.request.MeterValues as MeterValuesV16Schema).properties
+    ?.meterValue?.items?.properties?.sampledValue?.items?.properties?.measurand
+    ?.enum ?? [],
 );
 
 /**

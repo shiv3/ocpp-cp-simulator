@@ -31,7 +31,6 @@ import {
   transformResponseBefore16,
 } from "./v16RegistryDispatch";
 import { HandlerCallError } from "../handlers/HandlerCallError";
-import { OCPPErrorCodeV16 } from "@ocpp-cp-simulator/ocpp/index";
 
 export interface OCPPSoapServerTarget {
   readonly cpId: string;
@@ -219,8 +218,7 @@ export class OCPPSoapServer {
           // errata 3.39, an unknown connectorId).
           const sender =
             dispatchErr instanceof HandlerCallError &&
-            dispatchErr.errorCode ===
-              OCPPErrorCodeV16.PropertyConstraintViolation;
+            dispatchErr.errorCode === "PropertyConstraintViolation";
           throw new OCPPSoapFaultError(
             `Dispatch error for ${envelope.operation}: ${errorMessage(dispatchErr)}`,
             sender ? 400 : 500,

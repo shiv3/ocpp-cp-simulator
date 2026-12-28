@@ -230,6 +230,17 @@ imports the package is test support, `transport/__tests__/memoryCsms.ts`
 (see [Test support](#test-support-ocpp-rpctesting)). Since lot 4 (#1749)
 `codec/validateV16.ts` / `validateV2x.ts` take the error code from the SDK
 validator, not from the dialects' code tables.
+
+**Lot 9d: core no longer depends on `packages/ocpp`.** The error codes are the
+SDK's `rpcErrorCodes` and `RpcErrorCode<V>` (`@open-ocpp-stack/ocpp-ts/wire`)
+instead of the generated `OCPPErrorCodeV16` / `OCPPErrorCodeV201` enums; a code
+that was `OCPPErrorCodeV16.NotSupported` is the literal `"NotSupported"`. The
+schemas core reads (the call and answer catalogs, the 1.6-S dispatch table, the
+measurand lists, the k6 canned answers) come from the SDK's sets through
+`shared/ocppSchemaSets.ts` (`SCHEMA_SETS.V16.request.MeterValues`), the same
+JSON the validators compile. What still imports `packages/ocpp` is
+`packages/ocpp-rpc` and the CLI's MCP schema resources, which serve the
+vendored files byte for byte.
 Message ids and the three log lines are untouched, and the golden-wire suite
 passed without a re-recorded fixture.
 
@@ -276,8 +287,9 @@ and exits 1 with the stale, missing and extra files; CI runs it.
 The typed clients these maps were written for, `TypedRpcClient<Role>` in
 `packages/ocpp-rpc/src/typed.ts`, never had a consumer in the simulator; the
 SDK's sessions are typed by role and version instead. Lot 9b deleted them and
-their test. `OCPPWebSocket.ts` still reads `ActionsV16` for the 1.6 station's
-payload unions.
+their test. Since lot 9d the 1.6 station's payload unions
+(`v16/messagePayloadsV16.ts`) are built from the SDK's `CallAction`,
+`RequestOf` and `ResponseOf`, so core reads none of these maps.
 
 ## Malformed frames
 
@@ -611,7 +623,8 @@ What changes for the code:
   profile's periods, which its `SetChargingProfile` carried), the cast says so.
 - **Strict unions.** `OcppMessageRequestPayload` and `OcppMessageResponsePayload`
   (`OCPPWebSocket.ts`) are the 1.6 station's requests and responses
-  (`ActionsV16[ChargingStationCallActionV16]["request"]`, ...), where they named
+  (the SDK's `RequestOf<"1.6", A>` over the station's actions, in
+  `v16/messagePayloadsV16.ts` since lot 9d), where they named
   nine generated interfaces whose optional members let almost any object
   through. The one payload sent off-schema on purpose, a 1.6
   `LogStatusNotification` with the 2.0.1-only `AcceptedCanceled`, is cast where

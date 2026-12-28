@@ -136,6 +136,9 @@ class MemoryFacadeDatabase implements Database {
       return;
     }
 
+    // What a clear leaves behind: storedLogsInfo.bun.test.ts, on a database.
+    if (normalized.startsWith("INSERT INTO log_gaps")) return;
+
     if (normalized === "DELETE FROM logs WHERE cp_id = ?") {
       const cpId = String(params[0]);
       for (let index = this.logs.length - 1; index >= 0; index -= 1) {

@@ -247,6 +247,7 @@
   "scenarios.stepHelp.rawFrame": "上級者向け: WebSocket のテキストフレームを書いたとおりに 1 つ送り、たとえば途切れたメッセージや未知のアクションに対して CSMS が何をしたか (応答、切断、無応答) を記録します。このノード自体は実行を失敗させません。結果は CALLERROR コードのアサーションが判定します。このアサーションにはこのエディタのフォームがありません。シナリオ JSON の \"assertions\" に type \"callerror_code\" で記述してください。",
   "scenarios.stepHelp.stationReboot": "WebSocket を閉じ、ローカルリセット後のステーションと同じように再接続します。新しい接続は BootNotification から始まります。続けて「接続トリガー」で connected を待ってください。",
   "scenarios.stepHelp.frameRule": "この実行中、ステーション自身の送信フレームにルールをかけます。ペイロードの書き換え、紛失、遅延、保留、順序入れ替え、複製、またはCALLを送らずに自分で応答を返すことができます。releaseで保留中のフレームを送り出し、disarmまたは実行終了でルールを外します。",
+  "scenarios.stepHelp.stationOption": "この実行中、ステーションのオプションを1つ設定します。再接続時にBootNotificationを送るか、メーター値の小数点記号、空のサンプル、2.xのステータス報告方式、充電プロファイルを失う契機などです。設定は即座に有効になり、実行の終了、キャンセル、失敗、またはステーションの削除で解除されます。1台のステーションで複数の実行が同じオプションを設定した場合は後の書き込みが優先され、後の実行が終わると以前の値に戻ります。何も送信しません。",
   "scenarios.stepHelp.externalLimit": "サイトのエネルギー管理システムのように、ステーションに外部の電力制限を設定または解除します(electrical.limit.setのリース)。OCPP 2.xでSmartChargingCtrlr.ExternalControlSignalsEnabledがtrueのとき、ステーションはNotifyChargingLimitとClearedChargingLimitで通知します。項目: action(setまたはclear)、source、maxPowerWまたはmaxCurrentA、ttlMs、limitSource(EMS、SO、Other)、gridCritical。シナリオJSONで編集します。",
   "scenarios.stepHelp.callResponse": "この枝が保持している CSMS のコール（置き換え指定のCSMS コールトリガーの後）に、結果、エラー、無応答、または単純な Accepted / Rejected で応答します。",
   "scenarios.stepHelp.notification": "指定したペイロードで Heartbeat または StatusNotification を送ります。それ以外のメッセージには OCPP コールを使ってください。",

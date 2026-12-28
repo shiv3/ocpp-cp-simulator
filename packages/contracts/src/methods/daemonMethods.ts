@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ARRAY_1000, STR_256, STR_64K } from "../limits";
+import { ARRAY_1000, PER_STATION, STR_256, STR_64K } from "../limits";
 
 /** Largest OECS document `blueprint.import_oecs` takes, in UTF-16 units. */
 export const OECS_DOCUMENT_MAX_CHARS = 524_288;
@@ -8,8 +8,9 @@ import {
   simulatorConfigInputSchema,
   wireSimulatorConfigSchema,
 } from "../events";
-import { subscribeResultSchema } from "../envelope";
+import { subscribeParamsSchema, subscribeResultSchema } from "../envelope";
 import { connectionProbeResultSchema } from "../connectionProbe";
+import { storedLogsInfoSchema } from "../storedLogsInfo";
 import {
   tlsRootFingerprintSchema,
   tlsRootImportParamsSchema,
@@ -17,6 +18,11 @@ import {
   tlsRootSchema,
 } from "../tlsRoot";
 import { labelsSchema } from "../labels";
+import {
+  STATION_OPTION_PATHS,
+  stationOptionsSchema,
+  stationOptionsViewSchema,
+} from "../stationOptions";
 import { CHARGING_SESSION_OUTCOMES } from "../chargingSession";
 import { SCENARIO_RUN_EXECUTION_STATES, SCENARIO_VERDICTS } from "../scenario";
 import {
@@ -74,7 +80,7 @@ import {
 export const DAEMON_METHODS = {
   "cp.list": {
     params: cpListParamsSchema,
-    result: ARRAY_1000(cpListItemSchema),
+    result: PER_STATION(cpListItemSchema),
   },
   "cp.create": { params: createParamsSchema, result: ANY },
   // #1132: one WebSocket handshake as the station would open it, then closed.
@@ -190,6 +196,8 @@ export const DAEMON_METHODS = {
       droppedOpenSessions: ARRAY_1000(z.number().int()),
       appliedAvailability: ARRAY_1000(z.number().int()),
       droppedMessages: z.number().int(),
+      lapsedReservations: z.number().int(),
+      droppedProfiles: z.number().int(),
     }),
   },
   "cp.delete": {
@@ -241,6 +249,12 @@ export const DAEMON_METHODS = {
       order: z.enum(["asc", "desc"]).optional(),
     }),
     result: ANY,
+  },
+  // What `logs.get` cannot tell, being a plain list: whether lines are missing
+  // before the first one. Ask after `logs.get`, so the count is never too low.
+  "logs.info": {
+    params: z.object({ cpId: NON_EMPTY_STR }),
+    result: storedLogsInfoSchema,
   },
   "logs.clear": { params: z.object({ cpId: NON_EMPTY_STR }), result: ANY },
   "state.reset": { params: EMPTY, result: ANY },
@@ -353,6 +367,27 @@ export const DAEMON_METHODS = {
       status: z.enum(CONFIG_KEY_SET_STATUSES),
     }),
   },
+  // Station options of a running charge point (see `stationOptionsSchema`).
+  // `cp.options.set` writes the runtime layer: `set` gives values, `remove`
+  // names options whose runtime value goes (back to the layer below).
+  // `invalid_params` for a value the station's version refuses (a decimal
+  // comma on 2.x), `not_found` for an unknown cpId. Every option is read when
+  // a decision is made, so a write is in force at once.
+  "cp.options.get": {
+    params: z.object({ cpId: NON_EMPTY_STR }),
+    result: stationOptionsViewSchema,
+  },
+  "cp.options.set": {
+    params: z.object({
+      cpId: NON_EMPTY_STR,
+      set: stationOptionsSchema.optional(),
+      remove: z.array(z.enum(STATION_OPTION_PATHS)).max(10).optional(),
+    }),
+    result: stationOptionsViewSchema.extend({
+      /** The options this call wrote or removed, by dotted path. */
+      changed: z.array(z.enum(STATION_OPTION_PATHS)),
+    }),
+  },
   // #1156: a running charge point's installed variable monitors (OCPP 2.x
   // block N), monitoring level and base. Read-only; `supported` is false on a
   // 1.6 station. `not_found` for an unknown charge point.
@@ -433,7 +468,7 @@ export const DAEMON_METHODS = {
   // origin) that `cp.create` derives a missing callback URL from (#183).
   "server.info": { params: EMPTY, result: serverInfoSchema },
   "events.subscribe": {
-    params: z.object({ scope: STR_64K }),
+    params: subscribeParamsSchema,
     result: subscribeResultSchema,
   },
   "events.unsubscribe": { params: z.object({ scope: STR_64K }), result: ANY },

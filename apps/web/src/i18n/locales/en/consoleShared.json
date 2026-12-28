@@ -207,5 +207,10 @@
   "consoleShared.import.quality.MEASURED": "measured",
   "consoleShared.import.quality.DERIVED": "derived from measurements",
   "consoleShared.import.quality.ESTIMATED": "estimated",
-  "consoleShared.import.quality.UNKNOWN": "origin unknown"
+  "consoleShared.import.quality.UNKNOWN": "origin unknown",
+  "consoleShared.pager.label": "Pages",
+  "consoleShared.pager.position": "Page {{page}} of {{pages}}",
+  "consoleShared.pager.previous": "Previous",
+  "consoleShared.pager.next": "Next",
+  "consoleShared.combobox.more": "{{more}} more: type to narrow the list"
 }

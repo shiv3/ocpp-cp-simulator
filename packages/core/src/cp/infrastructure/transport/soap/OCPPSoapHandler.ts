@@ -603,6 +603,8 @@ export class OCPPSoapHandler implements IChargePointMessageHandler {
 
     this._logger.info(`SOAP POST ${operation}: ${xml}`, LogType.OCPP);
     this._chargePoint.notifyOutgoingCall(operation === "Heartbeat");
+    // What a request says is stored before the CSMS can know it.
+    this._chargePoint.stationStore.checkpoint();
 
     const timeoutMs =
       this._options.requestTimeoutMs ?? DEFAULT_SOAP_REQUEST_TIMEOUT_MS;

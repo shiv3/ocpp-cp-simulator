@@ -23,7 +23,7 @@ related:
   - local-authorization.md
   - ocpp-versions-and-transports.md
   - power-loss.md
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Operational timeline
@@ -208,8 +208,9 @@ alike, for connector profiles and for station-wide ones (1.6 `connectorId` 0,
   - `TransactionEnded` — a TxProfile, removed when its transaction stops,
     right after `transaction_stopped`; TxDefault and max profiles stay;
   - `ConnectionClosed` — station-wide profiles, which the charge point drops
-    when its connection closes (before `disconnected`); connector profiles
-    are kept;
+    on a reset, a power loss, a dispose, and when its connection closes only
+    with `smartCharging.profilesLostOn: connectionLoss` (before
+    `disconnected`); connector profiles are kept;
   - `ConnectorRemoved` — every profile of a connector being removed.
 - **Expiry.** The simulator ignores a profile past its `validTo` but never
   removes it, so `charging_profile_expired` reports the moment it stops

@@ -32,7 +32,7 @@ import type { ReconnectPolicy } from "../../shared/ReconnectPolicy";
 import type { Connector } from "../connector/Connector";
 import type { ConnectorWrite } from "../connector/ConnectorRecord";
 import { cancelPendingStarts } from "./pendingStarts";
-import { lifecycleDelayMs } from "./lifecycleTimings";
+import { lifecycleDelayMs, lifecycleFlag } from "./lifecycleTimings";
 
 /** B02.FR.07 / B03.FR.05: the wait the station picks itself when a
  *  non-Accepted answer carries interval 0. */
@@ -136,6 +136,7 @@ export interface BootLifecycleHost {
     | "reportConnectorStatus"
     | "connectorWiring"
     | "updateConnectorStatus"
+    | "faults"
   >;
   readonly state: BootState;
   readonly outage: () => OutageLifecycle;
@@ -185,6 +186,17 @@ export class BootLifecycle {
   constructor(private readonly host: BootLifecycleHost) {}
 
   /**
+   * What the CSMS was told by a boot: the payload, and where and as whom (the
+   * wire identity, `ocppIdentity`) it was sent. A reconnect that changes any of them boots
+   * again (OCPP-J 1.6 §5.4: an element changed; another CSMS does not know the
+   * station).
+   */
+  bootFingerprint(): string {
+    const cp = this.host.chargePoint;
+    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.ocppIdentity]);
+  }
+
+  /**
    * The BootNotification as it would be sent now (#929): the static boot
    * data, with `iccid` / `imsi` taken from the installed SIM when a modem
    * model is configured. Read at the moment of every boot and of the 2.x
@@ -192,16 +204,6 @@ export class BootLifecycle {
    * therefore shows up in the next real or triggered BootNotification and
    * never causes one by itself.
    */
-  /**
-   * What the CSMS was told by a boot: the payload, and where and as whom (the wire identity, `ocppIdentity`) it
-   * was sent. A reconnect that changes any of them boots again (OCPP-J 1.6
-   * §5.4: an element changed; another CSMS does not know the station).
-   */
-  bootFingerprint(): string {
-    const cp = this.host.chargePoint;
-    return JSON.stringify([this.bootPayload(), cp.wsUrl, cp.ocppIdentity]);
-  }
-
   bootPayload(): BootNotification {
     return bootNotificationFor(
       this.bootNotification,
@@ -403,6 +405,20 @@ export class BootLifecycle {
     if (retryAfterSeconds !== undefined) this.armBootRetry(retryAfterSeconds);
   }
 
+  /**
+   * 2.x: the BootNotification got no answer within `MessageTimeout`. With the
+   * gate closed until the first answer (B01.FR.08) the station sends nothing
+   * else, so it asks again after the fallback interval (the same wait as a
+   * Rejected answer without an interval; `bootRetryLimit` caps the attempts).
+   * A close of the socket is handled by `bootUnanswered` at the next open.
+   */
+  onBootAnswerLost(): void {
+    if (!isOcpp2Version(this.host.ocppVersion())) return;
+    if (!this.host.state.bootUnanswered) return;
+    if (!this.host.chargePoint.isOnline()) return;
+    this.armBootRetry(FALLBACK_RETRY_SECONDS);
+  }
+
   markBootRejected(retryAfterSeconds: number): void {
     this.host.state.bootAccepted = false;
     this.host.outbox().setBootStatus({
@@ -428,12 +444,47 @@ export class BootLifecycle {
     }
     this.bootRetries++;
     // Re-send BootNotification.req once the interval elapses (§4.2).
+    this.scheduleRetry(retryAfterSeconds * 1000);
+  }
+
+  private scheduleRetry(delayMs: number): void {
     const timers = this.host.timers();
     if (!this.bootRetryRegistered) {
       this.bootRetryRegistered = true;
       timers.register("bootRetry", () => this.host.chargePoint.boot());
     }
-    timers.arm("bootRetry", retryAfterSeconds * 1000);
+    timers.arm("bootRetry", delayMs);
+  }
+
+  /** The re-send a station of a snapshot waited for, at the time it was due. */
+  resumeRetry(dueAt: number): void {
+    this.scheduleRetry(Math.max(0, dueAt - this.host.clock().now()));
+  }
+
+  /** A connection opened while the station waits for that re-send: it is as
+   *  silent as it was before, until then. */
+  waitForRetry(): void {
+    const retry = this.host.timers().snapshot().deadlines.bootRetry;
+    this.host
+      .outbox()
+      .setBootStatus(
+        this.host.state.bootPending || !retry
+          ? { status: "Pending" }
+          : { status: "Rejected", retryAfter: new Date(retry.dueAt) },
+      );
+  }
+
+  /** `fingerprint`, taken elsewhere, as one told to the CSMS this station is
+   *  configured for: a snapshot does not carry the address, so whoever goes on
+   *  with its connection says that it is the same CSMS. */
+  atThisCsms(fingerprint: string | null): string | null {
+    if (fingerprint === null) return null;
+    try {
+      const [payload, , identity] = JSON.parse(fingerprint) as unknown[];
+      return JSON.stringify([payload, this.host.chargePoint.wsUrl, identity]);
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -460,6 +511,7 @@ export class BootLifecycle {
         this.bootRetries = 0;
         this.host.logger().info("Boot notification accepted", LogType.OCPP);
         this.host.state.bootedWith = this.host.state.bootSentFingerprint;
+        this.host.outage().keepReservations();
         this.host.clearOutage();
         this.markBootAccepted();
         break;
@@ -474,10 +526,11 @@ export class BootLifecycle {
             LogType.OCPP,
           );
         // Stay quiet but keep the WebSocket open. 1.6: no retry timer, the
-        // CSMS moves the station on. 2.x B02.FR.07/08: BootNotification
-        // again after the interval, or after the Rejected fallback when 0.
+        // CSMS moves the station on (unless `retryBootAfterPending`). 2.x
+        // B02.FR.07/08: BootNotification again after the interval, or after the Rejected fallback when 0.
         this.markBootPending(
-          isOcpp2Version(this.host.ocppVersion())
+          isOcpp2Version(this.host.ocppVersion()) ||
+            lifecycleFlag(this.host.chargePoint.engine, "retryBootAfterPending")
             ? interval > 0
               ? interval
               : FALLBACK_RETRY_SECONDS
@@ -537,39 +590,65 @@ export class BootLifecycle {
     // reboot would suggest energy flowed after the restart, so the recovery's
     // own Finishing / Available is the first thing the CSMS hears (#811).
     const ending = this.host.power().connectorsEndedByPowerRecovery();
-    this.host.chargePoint.connectors.forEach((connector) => {
-      if (ending.has(connector.id)) return;
-      // Reset to its free status only when this is a fresh post-boot state —
-      // i.e. autoReset is enabled AND no transaction is in flight. A
-      // connector that was restored from `connector_runtime` with an
-      // active transaction must keep its persisted status (typically
-      // Preparing → Charging) so the CSMS-side view stays consistent
-      // with the resumed transaction id; otherwise the CSMS sees us
-      // bounce Charging → Available and the transaction is orphaned.
-      // (See `restoreConnectorRuntimeFromDatabase` for the persisted
-      // shape and `Connector.restoreRuntimeSnapshot` for how the
-      // private fields are restored ahead of this StatusNotification.)
-      if (
-        connector.availability !== "Inoperative" &&
-        connector.autoResetToAvailable &&
-        !connector.hasRunningTransaction
-      ) {
-        // With a cable in it is not Available: Preparing (1.6 §4.9 A2, 2.x
-        // Occupied), or still Reserved while a reservation holds it.
-        const free = this.host.chargePoint.statusWhenFree(connector.id);
-        const reserved =
-          free !== OCPPStatus.Available &&
-          connector.status === OCPPStatus.Reserved &&
-          this.host.chargePoint.reservationManager.hasReservationOn(
-            connector.id,
-          );
-        if (!reserved) {
-          this.host.chargePoint.updateConnectorStatus(connector.id, free);
+    this.host.statusControl().writeBootStatuses(() => {
+      this.host.chargePoint.connectors.forEach((connector) => {
+        if (ending.has(connector.id)) return;
+        // A boot does not repair the connector: its current state is Faulted
+        // (1.6 §4.9, 2.x B01.FR.05).
+        this.host.chargePoint.faults.restoreError(connector.id);
+        if (this.host.chargePoint.faults.blocks(connector.id)) {
+          if (connector.status === OCPPStatus.Faulted) {
+            this.host.chargePoint.reportConnectorStatus(connector.id);
+          } else {
+            this.host.chargePoint.updateConnectorStatus(
+              connector.id,
+              OCPPStatus.Faulted,
+            );
+          }
           return;
         }
-      }
-      this.host.chargePoint.reportConnectorStatus(connector.id);
+        // Reset to its free status only when this is a fresh post-boot state —
+        // i.e. autoReset is enabled AND no transaction is in flight. A
+        // connector that was restored from `connector_runtime` with an
+        // active transaction must keep its persisted status (typically
+        // Preparing → Charging) so the CSMS-side view stays consistent
+        // with the resumed transaction id; otherwise the CSMS sees us
+        // bounce Charging → Available and the transaction is orphaned.
+        // (See `restoreConnectorRuntimeFromDatabase` for the persisted
+        // shape and `Connector.restoreRuntimeSnapshot` for how the
+        // private fields are restored ahead of this StatusNotification.)
+        if (
+          connector.availability !== "Inoperative" &&
+          connector.autoResetToAvailable &&
+          !connector.hasRunningTransaction
+        ) {
+          // A reservation that came through the restart is Reserved again
+          // (2.x B11.FR.05); a fault above came first and keeps its status.
+          if (this.host.outage().holdsReservation(connector.id)) {
+            this.host.chargePoint.updateConnectorStatus(
+              connector.id,
+              OCPPStatus.Reserved,
+            );
+            return;
+          }
+          // With a cable in it is not Available: Preparing (1.6 §4.9 A2, 2.x
+          // Occupied), or still Reserved while a reservation holds it.
+          const free = this.host.chargePoint.statusWhenFree(connector.id);
+          const reserved =
+            free !== OCPPStatus.Available &&
+            connector.status === OCPPStatus.Reserved &&
+            this.host.chargePoint.reservationManager.hasReservationOn(
+              connector.id,
+            );
+          if (!reserved) {
+            this.host.chargePoint.updateConnectorStatus(connector.id, free);
+            return;
+          }
+        }
+        this.host.chargePoint.reportConnectorStatus(connector.id);
+      });
     });
+    this.host.outage().endLapsedReservations();
     // The connector 0 write above already holds an Unavailable station; the
     // setter would also cascade it onto the connectors, which a connector named
     // Operative since must keep out of (1.6 §5.2).

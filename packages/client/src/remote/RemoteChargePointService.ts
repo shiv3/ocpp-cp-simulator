@@ -1,4 +1,5 @@
 import type { ResponseOverrideRequest } from "@ocpp-cp-simulator/core/cp/domain/charge-point/responseOverrideRequest";
+import type { StoredLogsInfo } from "@ocpp-cp-simulator/contracts/storedLogsInfo";
 import type { ConnectionProbeResult } from "@ocpp-cp-simulator/contracts/connectionProbe";
 import type { ModemWire } from "@ocpp-cp-simulator/contracts/events";
 import type { ModemCommand as ModemCommandInput } from "@ocpp-cp-simulator/contracts/modem";
@@ -22,6 +23,8 @@ import type {
 } from "@ocpp-cp-simulator/contracts/methods";
 import type { VehicleProfile } from "@ocpp-cp-simulator/core/cp/domain/vehicle/VehicleProfile";
 import { io, type Socket } from "socket.io-client";
+import { authFromUrl } from "./authFromUrl";
+import type { StationSummaryHandler } from "./StationSummarySubscription";
 import type {
   DataTransferData,
   DataTransferResult,
@@ -104,6 +107,7 @@ import type {
 import {
   RpcFailure,
   type EventEnvelope,
+  type EventKind,
   type Labels,
   type Params,
   type Result,
@@ -123,7 +127,7 @@ import {
 import { RemoteConnectorRpc } from "./RemoteConnectorRpc";
 import { RemoteRpcTransport } from "./RemoteRpcTransport";
 import { RemoteScenarioRpc } from "./RemoteScenarioRpc";
-import { toVehicleCatalogError } from "./rpcErrors";
+import { nullIfUnknownMethod, toVehicleCatalogError } from "./rpcErrors";
 import { toWireCreateParams, toWireProbeParams } from "./wireCreateParams";
 import { cpListItemToSnapshot, toChargePointSnapshot } from "./snapshotMapping";
 
@@ -150,24 +154,6 @@ export type RemoteRegistrySubscriptionEvent =
       change: RegistryEventEnvelope["change"];
       cp?: ChargePointSnapshot;
     };
-
-function authFromUrl(
-  serverUrl: string,
-): { username: string; password: string } | undefined {
-  try {
-    const url = new URL(serverUrl);
-    if (url.username || url.password) {
-      return {
-        username: decodeURIComponent(url.username),
-        password: decodeURIComponent(url.password),
-      };
-    }
-  } catch {
-    // Ignore malformed credentials here; socket.io will surface connection
-    // errors through the normal connect_error path.
-  }
-  return undefined;
-}
 
 export class RemoteChargePointService implements ChargePointService {
   private readonly socket: Socket;
@@ -988,6 +974,11 @@ export class RemoteChargePointService implements ChargePointService {
     return this.subscriptions.subscribeRegistry(handler);
   }
 
+  /** The live state of every station as a list shows it. */
+  subscribeSummaries(handler: StationSummaryHandler): () => void {
+    return this.subscriptions.subscribeSummaries(handler);
+  }
+
   async createChargePoint(params: CreateChargePointParams): Promise<void> {
     await this.rpc("cp.create", toWireCreateParams(params));
   }
@@ -1091,6 +1082,10 @@ export class RemoteChargePointService implements ChargePointService {
   async listStoredLogs(cpId: string): Promise<StoredLogEntry[]> {
     const rows = await this.rpc("logs.get", { cpId });
     return Array.isArray(rows) ? (rows as StoredLogEntry[]) : [];
+  }
+
+  async getStoredLogsInfo(cpId: string): Promise<StoredLogsInfo | null> {
+    return this.rpc("logs.info", { cpId }).catch(nullIfUnknownMethod);
   }
 
   async listScenarioRuns(query: ScenarioRunQuery): Promise<ScenarioRunPage> {
@@ -1252,8 +1247,9 @@ export class RemoteChargePointService implements ChargePointService {
   subscribeRawEvents(
     scope: string,
     handler: (event: EventEnvelope) => void,
+    events?: readonly EventKind[],
   ): Promise<() => void> {
-    return this.transport.subscribeRawEvents(scope, handler);
+    return this.transport.subscribeRawEvents(scope, handler, events);
   }
 
   dispose(): void {

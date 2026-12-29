@@ -1,0 +1,73 @@
+# Temporary: evidence for the Bun qualification (#1038). Runs the checks the
+# normal jobs do not make (the pair without --isolate, the failure-cause
+# probe, the bench). Delete this file before the qualification PR is merged.
+name: Bun qualification (temporary)
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/bun-qualify.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .tool-versions
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Versions
+        run: |
+          bun --version
+          git diff --exit-code bun.lock
+
+      - name: Check 1, the three files of #833
+        run: >-
+          bun test --isolate
+          packages/core/src/cp/infrastructure/transport/__tests__/handshakeRefusal.bun.test.ts
+          packages/core/src/cp/infrastructure/transport/__tests__/tlsSecurityProfiles.bun.test.ts
+          packages/core/src/cp/infrastructure/transport/__tests__/v201LocalAuthList.bun.test.ts
+
+      - name: Check 2, goldenWire and engineLifecycle without --isolate
+        run: |
+          set -o pipefail
+          time bun test --timeout 120000 --reporter=junit --reporter-outfile=pair.xml \
+            packages/core/src/test/goldenWire/goldenWire.bun.test.ts \
+            packages/core/src/test/regression/engineLifecycle.bun.test.ts
+          grep -o 'testcase name="[^"]*"[^>]*time="[0-9.]*"' pair.xml \
+            | sed -E 's/.*name="([^"]*)".*time="([0-9.]*)"/\2 \1/' | sort -rn | head -5
+
+      - name: Check 2, the same pair with --isolate
+        run: |
+          time bun test --isolate --timeout 120000 \
+            packages/core/src/test/goldenWire/goldenWire.bun.test.ts \
+            packages/core/src/test/regression/engineLifecycle.bun.test.ts
+
+      - name: Check 3, failure causes (compare with repro/bun-1.4.x/README.md)
+        run: bun repro/bun-1.4.x/ws-failure-causes.ts
+
+      - name: Check 4, operator disconnect close code on the wire
+        run: >-
+          bun test --isolate
+          packages/core/src/cp/infrastructure/transport/__tests__/operatorDisconnectClose.bun.test.ts
+
+      - name: Check 8, engine scale
+        run: bun scripts/bench/engineScale.ts --mode cp --n 1000 --hours 1
